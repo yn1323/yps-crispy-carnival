@@ -6,18 +6,31 @@ import { Tour, type TourHandle } from "@/src/components/ui/Tour";
 import type { ShiftData } from "@/src/domains/shift/types";
 import { BOARD_NOTICE_LEAVE_MS, BOARD_NOTICE_MS, BoardNotice, type BoardNoticeKind } from "./BoardNotice";
 import { HandsOnTourNextContext, HandsOnTourTooltip } from "./HandsOnTourTooltip";
-import { getHandsOnStepIndex, HANDS_ON_WORK_SET_STEP, type HandsOnVariant } from "./progress";
+import {
+  getHandsOnSpStepIndex,
+  getHandsOnStepIndex,
+  HANDS_ON_SP_WORK_SET_STEP,
+  HANDS_ON_WORK_SET_STEP,
+  type HandsOnVariant,
+} from "./progress";
+import { SpGuide } from "./SpGuide";
 import {
   HANDS_ON_POSITIONS,
   HANDS_ON_SUBMISSION_PATTERN,
   HANDS_ON_TIME_RANGE,
   type HandsOnScenario,
   runHandsOnAutoCreate,
+  SATO_STAFF_NAME,
 } from "./scenario";
 import { TodoCard } from "./TodoCard";
 import {
   HANDS_ON_HALL_CHIP,
   HANDS_ON_KITCHEN_MENU_ITEM,
+  HANDS_ON_SP_AUTO_CREATE_SUBMIT,
+  HANDS_ON_SP_CONFIRM_ITEM,
+  HANDS_ON_SP_GUIDE_STEPS,
+  HANDS_ON_SP_TIME_ROW,
+  HANDS_ON_SP_TODO_COUNT,
   HANDS_ON_TODO_INDEX,
   HANDS_ON_TODO_LABELS,
   HANDS_ON_TOUR_STEPS,
@@ -46,6 +59,41 @@ const buildArriveCss = (staffIds: string[]) =>
     .join("\n");
 
 const TOUR_DELAY_MS = 900;
+
+/** スマートフォンで、開いている画面とメニューから読む、案内を進めるための状態。 */
+type SpScreenState = {
+  editingSato: boolean;
+  timesChosen: boolean;
+  actionsMenuOpen: boolean;
+  autoCreateOpen: boolean;
+};
+
+const CLOSED_SP_SCREEN: SpScreenState = {
+  editingSato: false,
+  timesChosen: false,
+  actionsMenuOpen: false,
+  autoCreateOpen: false,
+};
+
+const readSpScreenState = (): SpScreenState => {
+  const timeRow = document.querySelector(HANDS_ON_SP_TIME_ROW);
+  const title = timeRow?.closest('[role="dialog"]')?.querySelector('[data-scope="dialog"][data-part="title"]');
+  // 勤務を編集する画面の題は「佐藤 大輔のシフト  12/1(火)」の形で、誰の勤務かを示す。
+  const editingSato = title?.textContent?.startsWith(`${SATO_STAFF_NAME}のシフト`) ?? false;
+  const selects = timeRow ? Array.from(timeRow.querySelectorAll("select")) : [];
+  return {
+    editingSato,
+    timesChosen: editingSato && selects.length >= 2 && selects.every((select) => select.value !== ""),
+    actionsMenuOpen: document.querySelector(HANDS_ON_SP_CONFIRM_ITEM) !== null,
+    autoCreateOpen: document.querySelector(HANDS_ON_SP_AUTO_CREATE_SUBMIT) !== null,
+  };
+};
+
+const isSameSpScreen = (a: SpScreenState, b: SpScreenState) =>
+  a.editingSato === b.editingSato &&
+  a.timesChosen === b.timesChosen &&
+  a.actionsMenuOpen === b.actionsMenuOpen &&
+  a.autoCreateOpen === b.autoCreateOpen;
 
 /** 上の段の手順から、シフト表を操作する。 */
 export type BoardStepHandle = {
@@ -92,8 +140,9 @@ export const BoardStep = ({ variant, scenario, completedShifts, isBackdrop, onCo
   const [autoCreated, setAutoCreated] = useState(start.isCompleted);
   const applyShiftsRef = useRef<((update: (current: ShiftData[]) => ShiftData[]) => void) | null>(null);
   const tourRef = useRef<TourHandle>(null);
-  // 吹き出しはPCだけに出す。スマートフォンでは右下の「やること」で進める。
+  // PCは吹き出しと右下の「やること」で案内する。スマートフォンは下に浮かせた案内で、手順を1つずつ出す。
   const isPc = useBreakpointValue({ base: false, lg: true }) ?? false;
+  const [spScreen, setSpScreen] = useState(CLOSED_SP_SCREEN);
 
   const arriveStaffIds = useMemo(
     () =>
@@ -121,18 +170,38 @@ export const BoardStep = ({ variant, scenario, completedShifts, isBackdrop, onCo
     };
   }, [arrives, arriveDoneMs]);
 
-  // スマートフォンには吹き出しがなく「次へ」を押せないため、読むだけの手順と右上のホールは済んだものとして進める。
-  const stepIndex = getHandsOnStepIndex({
-    variant,
-    shifts,
-    day1,
-    acknowledged: acknowledged || !isPc,
-    autoCreated,
-    hallStoryRead: hallStoryRead || !isPc,
-    hallPicked: hallPicked || !isPc,
-    kitchenStoryRead: kitchenStoryRead || !isPc,
-    rangeMenuOpen,
-  });
+  const stepIndex = isPc
+    ? getHandsOnStepIndex({
+        variant,
+        shifts,
+        day1,
+        acknowledged,
+        autoCreated,
+        hallStoryRead,
+        hallPicked,
+        kitchenStoryRead,
+        rangeMenuOpen,
+      })
+    : getHandsOnSpStepIndex({ variant, shifts, day1, acknowledged, autoCreated, ...spScreen });
+
+  // スマートフォンで、勤務を編集する画面、時刻の選択、「保存・確定」のメニュー、自動作成の画面を見て、手順を進める。
+  useEffect(() => {
+    if (isPc || isBackdrop) return;
+    const update = () => {
+      const next = readSpScreenState();
+      setSpScreen((current) => (isSameSpScreen(current, next) ? current : next));
+    };
+    update();
+    const observer = new MutationObserver(update);
+    observer.observe(document.body, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      // 時刻を選ぶと、選ぶ欄から「選択してください」の表示が外れる。
+      attributeFilter: ["data-state", "data-placeholder-shown"],
+    });
+    return () => observer.disconnect();
+  }, [isPc, isBackdrop]);
 
   // くわしく表示で、右上のホールを押したことと、勤務の範囲のメニューが開いていることを見て、話の手順を進める。
   useEffect(() => {
@@ -198,12 +267,12 @@ export const BoardStep = ({ variant, scenario, completedShifts, isBackdrop, onCo
     const previous = previousStepRef.current;
     previousStepRef.current = stepIndex;
     if (isPraisedRef.current || isBackdrop) return;
-    const workSetStep = HANDS_ON_WORK_SET_STEP[variant];
+    const workSetStep = (isPc ? HANDS_ON_WORK_SET_STEP : HANDS_ON_SP_WORK_SET_STEP)[variant];
     if (previous <= workSetStep && stepIndex > workSetStep) {
       isPraisedRef.current = true;
       showNotice("praise");
     }
-  }, [stepIndex, isBackdrop, showNotice, variant]);
+  }, [stepIndex, isBackdrop, showNotice, variant, isPc]);
   const noticeNode = notice ? <BoardNotice key={notice.kind} kind={notice.kind} leaving={notice.leaving} /> : null;
 
   const detailActions = useMemo<ShiftFormDetailActions>(
@@ -248,13 +317,14 @@ export const BoardStep = ({ variant, scenario, completedShifts, isBackdrop, onCo
     showSuccessToast({ title: "保存しました" });
   }, []);
 
-  // 吹き出しの「次へ」。いまの手順が読むだけの手順なら、それを終えたことにする。
+  // 吹き出しとスマートフォンの案内の「次へ」。いまの手順が読むだけの手順なら、それを終えたことにする。
   const handleNext = useCallback(() => {
     if (stepIndex === 0) setAcknowledged(true);
-    if (variant !== "detail") return;
+    // くわしく表示の話の手順は、PCの吹き出しにだけある。
+    if (!isPc || variant !== "detail") return;
     if (stepIndex === 1) setHallStoryRead(true);
     if (stepIndex === 4) setKitchenStoryRead(true);
-  }, [stepIndex, variant]);
+  }, [stepIndex, variant, isPc]);
 
   return (
     // 動きを終えたあとも残すと重なりの基準（stacking context）が残り、範囲を選んだときのメニューが吹き出しの暗い面の下に入る。
@@ -289,13 +359,21 @@ export const BoardStep = ({ variant, scenario, completedShifts, isBackdrop, onCo
           {noticeNode}
         </Box>
       )}
-      {!isBackdrop && (
+      {!isBackdrop && isPc && (
         <TodoCard
           labels={HANDS_ON_TODO_LABELS[variant]}
           current={HANDS_ON_TODO_INDEX[variant][stepIndex] ?? stepIndex}
           raised={variant === "detail"}
           zIndex={TODO_Z_INDEX}
+        />
+      )}
+      {!isBackdrop && !isPc && isTourReady && (
+        <SpGuide
+          step={HANDS_ON_SP_GUIDE_STEPS[variant][stepIndex]}
+          todoCount={HANDS_ON_SP_TODO_COUNT[variant]}
+          dims={!isFreePlay}
           notice={noticeNode}
+          onNext={handleNext}
         />
       )}
       {!isBackdrop && isPc && isTourReady && !isFreePlay && (

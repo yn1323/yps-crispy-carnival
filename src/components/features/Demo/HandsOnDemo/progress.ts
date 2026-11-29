@@ -79,6 +79,47 @@ export const getHandsOnStepIndex = ({
   return 3;
 };
 
+type SpStepInput = Pick<StepInput, "variant" | "shifts" | "day1" | "acknowledged" | "autoCreated"> & {
+  /** 佐藤さんの勤務を編集する画面が開いている。 */
+  editingSato: boolean;
+  /** 佐藤さんの勤務を編集する画面で、開始と終了の両方を選んでいる。 */
+  timesChosen: boolean;
+  /** 「保存・確定」のメニューが開いている。 */
+  actionsMenuOpen: boolean;
+  /** くわしく表示で、自動作成の画面が開いている。 */
+  autoCreateOpen: boolean;
+};
+
+/**
+ * スマートフォンで、いま案内する手順の番号を返す。勤務はカードをタップして開く画面で入れ、確定はメニューから行う。
+ * スマートフォンでは範囲をドラッグできないため、休憩とキッチンに変える手順は案内しない。
+ * どちらも：0 希望を確かめる、1 佐藤さんのカードをタップする、2 開始と終了を選ぶ、3 「変更する」を押す。
+ * シンプル：4 「保存・確定」を押す、5 「シフトを確定」を押す。
+ * くわしく：4 「保存・確定」を押す、5 「シフトを自動作成」を押す、6 「作成する」を押す、
+ * 7 「保存・確定」を押す、8 「シフトを確定」を押す。
+ */
+export const getHandsOnSpStepIndex = ({
+  variant,
+  shifts,
+  day1,
+  acknowledged,
+  autoCreated,
+  editingSato,
+  timesChosen,
+  actionsMenuOpen,
+  autoCreateOpen,
+}: SpStepInput): number => {
+  if (!acknowledged) return 0;
+  // 自動作成は手で入れた勤務も作り直すため、作り終えたら確定へ進める。
+  if (variant === "detail" && autoCreated) return actionsMenuOpen ? 8 : 7;
+  if (workSegments(findShift(shifts, SATO_STAFF_ID, day1)).length === 0) {
+    if (!editingSato) return 1;
+    return timesChosen ? 3 : 2;
+  }
+  if (variant === "detail" && autoCreateOpen) return 6;
+  return actionsMenuOpen ? 5 : 4;
+};
+
 /**
  * シフト表の手順を終えたときの下書き。シフト表を通らずに、上の段から「確定シフトを送る」へ移ったときに送る。
  * シンプル：佐藤さんの初日に希望どおりの勤務を入れ、渡辺さんの初日に休憩を入れる。
@@ -113,6 +154,8 @@ export const buildHandsOnCompletedShifts = (variant: HandsOnVariant, scenario: H
 
 /** 佐藤さんの勤務を入れる手順の番号。この手順を終えたときに褒める。 */
 export const HANDS_ON_WORK_SET_STEP: Record<HandsOnVariant, number> = { simple: 1, detail: 3 };
+/** スマートフォンで、佐藤さんの勤務を入れる最後の手順（「変更する」を押す）の番号。 */
+export const HANDS_ON_SP_WORK_SET_STEP: Record<HandsOnVariant, number> = { simple: 3, detail: 3 };
 
 export type ConfirmRow = {
   /** 「11/30(月)」の形。 */

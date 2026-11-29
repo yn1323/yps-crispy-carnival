@@ -90,3 +90,55 @@ export const ReturnsToBoardWithoutGuide: Story = {
     await expect(screen.findByRole("alertdialog", undefined, { timeout: 1500 })).rejects.toThrow();
   },
 };
+
+const mobileGlobals = { viewport: { value: "mobile2", isRotated: false } };
+
+/** 暗くした面が、その位置の一番上にあるか。押しても後ろの操作へ届かない。 */
+const expectDimmedAt = async (element: HTMLElement) => {
+  await waitFor(() => {
+    const rect = element.getBoundingClientRect();
+    const top = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+    expect(top?.closest("[data-hands-on-sp-guide]")).not.toBeNull();
+  });
+};
+
+/**
+ * スマートフォンでは、下に浮かせた案内で手順を1つずつ出し、押す場所のまわりを暗くする。
+ * 暗くした所は押しても反応しない。勤務を編集する画面と「保存・確定」のメニューを開いている間も、同じ案内で進める。
+ */
+export const PhoneGuide: Story = {
+  globals: mobileGlobals,
+  parameters: { screenshot: { skip: true } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole("button", { name: "シフトを作る" }));
+
+    const guide = await screen.findByRole("region", { name: "やること" }, { timeout: 5000 });
+    await expect(guide).toHaveTextContent("点線が希望シフトです");
+    await expectDimmedAt(canvas.getByRole("button", { name: "表示設定" }));
+
+    await userEvent.click(within(guide).getByRole("button", { name: "次へ" }));
+    await expect(guide).toHaveTextContent("佐藤さんのカードをタップしましょう");
+    await userEvent.click(canvas.getByRole("button", { name: "佐藤 大輔の勤務を追加" }));
+
+    const sheet = within(await screen.findByRole("dialog", { name: /^佐藤 大輔のシフト/ }));
+    await expect(guide).toHaveTextContent("開始と終了で、17:00〜22:00を選びましょう");
+    await expectDimmedAt(sheet.getByRole("button", { name: "キャンセル" }));
+    await userEvent.click(sheet.getByRole("combobox", { name: "開始時間" }));
+    await userEvent.click(await sheet.findByRole("option", { name: "17:00" }));
+    await userEvent.click(sheet.getByRole("combobox", { name: "終了時間" }));
+    await userEvent.click(await sheet.findByRole("option", { name: "22:00" }));
+    await waitFor(() => expect(guide).toHaveTextContent("「変更する」を押しましょう"));
+    await userEvent.click(sheet.getByRole("button", { name: "変更する" }));
+
+    await waitFor(() => expect(guide).toHaveTextContent("「保存・確定」を押しましょう"));
+    await expect(within(guide).getByRole("status")).toHaveTextContent("佐藤さんのシフトを設定しました！");
+    await userEvent.click(canvas.getByRole("button", { name: "保存・確定" }));
+    await waitFor(() => expect(guide).toHaveTextContent("「シフトを確定」を押しましょう"));
+    await expectDimmedAt(await screen.findByRole("menuitem", { name: /下書きを保存/ }));
+    await userEvent.click(screen.getByRole("menuitem", { name: /シフトを確定/ }));
+
+    await expect(await canvas.findByRole("status")).toHaveTextContent("確定したシフトを自動で送ります");
+    await expect(screen.queryByRole("region", { name: "やること" })).not.toBeInTheDocument();
+  },
+};

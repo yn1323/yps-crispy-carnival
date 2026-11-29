@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PositionSegment, ShiftData } from "@/src/domains/shift/types";
-import { buildConfirmRows, buildHandsOnCompletedShifts, getHandsOnStepIndex } from "./progress";
+import { buildConfirmRows, buildHandsOnCompletedShifts, getHandsOnSpStepIndex, getHandsOnStepIndex } from "./progress";
 import {
   BREAK_STAFF_ID,
   buildHandsOnScenario,
@@ -132,6 +132,69 @@ describe("くわしく表示の案内の手順", () => {
 
   it("「次へ」を押すまでは、自動作成を終えていても希望を確かめる手順にとどまる", () => {
     expect(step("detail", [], { acknowledged: false, autoCreated: true })).toBe(0);
+  });
+});
+
+type SpStepFlags = {
+  acknowledged?: boolean;
+  autoCreated?: boolean;
+  editingSato?: boolean;
+  timesChosen?: boolean;
+  actionsMenuOpen?: boolean;
+  autoCreateOpen?: boolean;
+};
+
+const spStep = (variant: "simple" | "detail", shifts: ShiftData[], flags: SpStepFlags = {}) =>
+  getHandsOnSpStepIndex({
+    variant,
+    shifts,
+    day1: DAY1,
+    acknowledged: flags.acknowledged ?? true,
+    autoCreated: flags.autoCreated ?? false,
+    editingSato: flags.editingSato ?? false,
+    timesChosen: flags.timesChosen ?? false,
+    actionsMenuOpen: flags.actionsMenuOpen ?? false,
+    autoCreateOpen: flags.autoCreateOpen ?? false,
+  });
+
+describe("スマートフォンの案内の手順", () => {
+  const satoWork = [shift(SATO_STAFF_ID, DAY1, [segment("17:00", "22:00")])];
+
+  it("「次へ」を押すまでは、勤務を入れていても希望を確かめる手順にとどまる", () => {
+    expect(spStep("simple", satoWork, { acknowledged: false })).toBe(0);
+    expect(spStep("detail", [], { acknowledged: false, autoCreated: true })).toBe(0);
+  });
+
+  it("佐藤さんの初日に勤務がなければ、カードをタップし、開始と終了を選び、「変更する」を押す順に進める", () => {
+    for (const variant of ["simple", "detail"] as const) {
+      expect(spStep(variant, [])).toBe(1);
+      expect(spStep(variant, [], { editingSato: true })).toBe(2);
+      expect(spStep(variant, [], { editingSato: true, timesChosen: true })).toBe(3);
+    }
+  });
+
+  it("開始と終了を選んでも、編集する画面を閉じたら、カードをタップする手順へ戻す", () => {
+    expect(spStep("simple", [], { timesChosen: true })).toBe(1);
+  });
+
+  it("佐藤さんのほかの日に勤務があっても、初日になければカードをタップする手順にする", () => {
+    expect(spStep("simple", [shift(SATO_STAFF_ID, "2026-12-02", [segment("17:00", "22:00")])])).toBe(1);
+  });
+
+  it("シンプル表示では、佐藤さんの初日に勤務を入れたら、「保存・確定」から確定する手順にする", () => {
+    expect(spStep("simple", satoWork)).toBe(4);
+    expect(spStep("simple", satoWork, { actionsMenuOpen: true })).toBe(5);
+  });
+
+  it("くわしく表示では、佐藤さんの初日に勤務を入れたら、「保存・確定」から自動作成する手順にする", () => {
+    expect(spStep("detail", satoWork)).toBe(4);
+    expect(spStep("detail", satoWork, { actionsMenuOpen: true })).toBe(5);
+    expect(spStep("detail", satoWork, { autoCreateOpen: true })).toBe(6);
+  });
+
+  it("くわしく表示で自動作成を終えたら、手で入れた勤務によらず「保存・確定」から確定する手順にする", () => {
+    expect(spStep("detail", [], { autoCreated: true })).toBe(7);
+    expect(spStep("detail", satoWork, { autoCreated: true, actionsMenuOpen: true })).toBe(8);
   });
 });
 

@@ -30,10 +30,18 @@ const storyStep = (content: string): TourStep => ({
   data: { showsNext: true, story: true } satisfies HandsOnTourStepData,
 });
 
+/** 最初の手順の文。PCの吹き出しとスマートフォンの案内でそろえる。 */
+const REQUEST_TITLE = "点線が希望シフトです";
+/** くわしく表示は、勤務のバーをポジションの色で描くため、緑とは書かない。 */
+const REQUEST_CONTENT: Record<HandsOnVariant, string> = {
+  simple: "実際の勤務時間は緑で表示します。",
+  detail: "実際の勤務時間はポジションの色で表示します。",
+};
+
 const REQUEST_STEP = {
   target: rowOf(SATO_STAFF_ID),
   placement: "bottom",
-  title: "点線が希望シフトです",
+  title: REQUEST_TITLE,
   data: { showsNext: true } satisfies HandsOnTourStepData,
 } as const;
 
@@ -52,7 +60,7 @@ const CONFIRM_STEP = {
 
 export const HANDS_ON_TOUR_STEPS: Record<HandsOnVariant, TourStep[]> = {
   simple: [
-    { ...REQUEST_STEP, content: "実際の勤務時間は緑で表示します。" },
+    { ...REQUEST_STEP, content: REQUEST_CONTENT.simple },
     { ...SET_WORK_TIME_STEP, placement: "bottom" },
     {
       target: rowOf(BREAK_STAFF_ID),
@@ -63,10 +71,10 @@ export const HANDS_ON_TOUR_STEPS: Record<HandsOnVariant, TourStep[]> = {
     },
     CONFIRM_STEP,
   ],
-  // くわしく表示もシンプル表示の最初の吹き出しにそろえる。勤務のバーはポジションの色で描くため、緑とは書かない。
+  // くわしく表示もシンプル表示の最初の吹き出しにそろえる。
   // そのあとは、佐藤さんにホールを任せ、途中をキッチンに変える話に沿って進める。
   detail: [
-    { ...REQUEST_STEP, content: "実際の勤務時間はポジションの色で表示します。" },
+    { ...REQUEST_STEP, content: REQUEST_CONTENT.detail },
     storyStep("佐藤さんに17時〜22時にホールを担当してもらいます。"),
     { target: HANDS_ON_HALL_CHIP, placement: "bottom-end", content: "右上のホールを押しましょう" },
     { target: rowOf(SATO_STAFF_ID), placement: "bottom", content: "17時〜22時をドラッグしましょう" },
@@ -94,3 +102,71 @@ export const HANDS_ON_TODO_INDEX: Record<HandsOnVariant, number[]> = {
   simple: [0, 1, 2, 3],
   detail: [0, 1, 1, 1, 2, 2, 2, 3, 4],
 };
+
+/**
+ * スマートフォンの案内の1手順。下に浮かせた案内に文を出し、`target`のまわりを暗くして照らす。
+ * todo：やることの何番目にあたるか（0から数える）。いくつかの手順で1つの項目を進める。
+ * showsNext：案内に「次へ」を出す。読むだけで、進める操作がない手順に付ける。
+ */
+export type HandsOnSpGuideStep = {
+  target: string;
+  title: string;
+  content?: string;
+  todo: number;
+  showsNext?: boolean;
+};
+
+const OPEN_DIALOG = '[role="dialog"][data-state="open"]';
+const OPEN_MENU = '[data-scope="menu"][data-part="content"][data-state="open"]';
+/** 勤務を編集する画面の、1つ目の勤務時間の行。 */
+export const HANDS_ON_SP_TIME_ROW = `${OPEN_DIALOG} [data-tour="sp-shift-row-0"]`;
+/** スマートフォンの「保存・確定」のメニューを開くボタン。 */
+export const HANDS_ON_SP_ACTIONS_MENU = '[data-tour="sp-actions-menu"]';
+/** 開いている「保存・確定」のメニューの「シフトを確定」。 */
+export const HANDS_ON_SP_CONFIRM_ITEM = `${OPEN_MENU} [data-tour="confirm-button"]`;
+/** 開いている自動作成の画面の「作成する」。 */
+export const HANDS_ON_SP_AUTO_CREATE_SUBMIT = `${OPEN_DIALOG} [data-tour="auto-create-submit"]`;
+
+const spRequestStep = (variant: HandsOnVariant): HandsOnSpGuideStep => ({
+  target: rowOf(SATO_STAFF_ID),
+  title: REQUEST_TITLE,
+  content: REQUEST_CONTENT[variant],
+  todo: 0,
+  showsNext: true,
+});
+
+const SP_EDIT_STEPS: HandsOnSpGuideStep[] = [
+  { target: rowOf(SATO_STAFF_ID), title: "佐藤さんのカードをタップしましょう", todo: 1 },
+  { target: HANDS_ON_SP_TIME_ROW, title: "開始と終了で、17:00〜22:00を選びましょう", todo: 1 },
+  // 共通のダイアログでは、決める側のボタンを後ろの枠に置く。
+  { target: `${OPEN_DIALOG} [data-dialog-action="end"] > button`, title: "「変更する」を押しましょう", todo: 1 },
+];
+
+/** 「保存・確定」でメニューを開き、その中の項目を押す2つの手順。 */
+const spMenuSteps = (item: string, title: string, todo: number): HandsOnSpGuideStep[] => [
+  { target: HANDS_ON_SP_ACTIONS_MENU, title: "「保存・確定」を押しましょう", todo },
+  { target: item, title, todo },
+];
+
+/** スマートフォンの案内。手順の番号は、progress.tsの`getHandsOnSpStepIndex`と同じ並びにする。 */
+export const HANDS_ON_SP_GUIDE_STEPS: Record<HandsOnVariant, HandsOnSpGuideStep[]> = {
+  simple: [
+    spRequestStep("simple"),
+    ...SP_EDIT_STEPS,
+    ...spMenuSteps(HANDS_ON_SP_CONFIRM_ITEM, "「シフトを確定」を押しましょう", 2),
+  ],
+  detail: [
+    spRequestStep("detail"),
+    ...SP_EDIT_STEPS,
+    ...spMenuSteps(
+      `${OPEN_MENU} [data-part="item"][data-value="auto-create"]`,
+      "「シフトを自動作成」を押しましょう",
+      2,
+    ),
+    { target: HANDS_ON_SP_AUTO_CREATE_SUBMIT, title: "「作成する」を押しましょう", todo: 2 },
+    ...spMenuSteps(HANDS_ON_SP_CONFIRM_ITEM, "「シフトを確定」を押しましょう", 3),
+  ],
+};
+
+/** スマートフォンのやることの数。シンプル：希望を確かめる、勤務時間を設定する、確定する。くわしく：確定の前に自動で作る。 */
+export const HANDS_ON_SP_TODO_COUNT: Record<HandsOnVariant, number> = { simple: 3, detail: 4 };

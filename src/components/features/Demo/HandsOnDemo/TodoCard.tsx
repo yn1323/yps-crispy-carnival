@@ -1,29 +1,25 @@
 import { Box, Flex, Portal, Text } from "@chakra-ui/react";
-import type { ReactNode } from "react";
 import { StepCircle } from "./StepCircle";
 
 type Props = {
   labels: string[];
   current: number;
-  /** くわしく表示では、表の下の必要人数の帯を隠さないよう、PCでは上へずらす。 */
+  /** くわしく表示では、表の下の必要人数の帯を隠さないよう、上へずらす。 */
   raised: boolean;
   zIndex: number;
-  /** スマートフォンで、カードのすぐ上に出す知らせ。PCはシフト表の上の中央に出すため、ここでは出さない。 */
-  notice?: ReactNode;
 };
 
-/** 右下に、シフト表でやることを並べる。終えた手順にはチェックを付け、いまの手順を太字にする。 */
-export const TodoCard = ({ labels, current, raised, zIndex, notice }: Props) => (
+/** PCで、右下にシフト表でやることを並べる。終えた手順にはチェックを付け、いまの手順を太字にする。 */
+export const TodoCard = ({ labels, current, raised, zIndex }: Props) => (
   <Portal>
     <Box
       as="section"
       aria-label="やること"
       position="fixed"
-      right={{ base: 3, lg: 6 }}
-      left={{ base: 3, lg: "auto" }}
-      bottom={{ base: 3, lg: raised ? 28 : 6 }}
+      right={6}
+      bottom={raised ? 28 : 6}
       zIndex={zIndex}
-      w={{ base: "auto", lg: "248px" }}
+      w="248px"
       bg="white"
       borderRadius="xl"
       borderWidth="1px"
@@ -32,17 +28,6 @@ export const TodoCard = ({ labels, current, raised, zIndex, notice }: Props) => 
       px={4}
       py={3}
     >
-      {notice && (
-        <Box
-          position="absolute"
-          bottom="calc(100% + 8px)"
-          left="50%"
-          transform="translateX(-50%)"
-          display={{ base: "block", lg: "none" }}
-        >
-          {notice}
-        </Box>
-      )}
       <Text fontSize="xs" fontWeight="bold" color="gray.500">
         やること
       </Text>
