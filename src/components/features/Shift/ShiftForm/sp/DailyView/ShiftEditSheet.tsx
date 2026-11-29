@@ -282,7 +282,7 @@ const SingleRangeFields = ({ row, errors, timeOptions, onChange }: RangeFieldsPr
   const rowErrors = errors?.rows[row.key];
 
   return (
-    <VStack role="group" aria-labelledby={workTimeLabelId} gap={1.5} align="stretch">
+    <VStack role="group" aria-labelledby={workTimeLabelId} gap={1.5} align="stretch" data-tour="sp-shift-row-0">
       <Text id={workTimeLabelId} textStyle="sm" fontWeight="medium" color="gray.700">
         勤務時間
       </Text>
@@ -357,6 +357,7 @@ const MultipleRangeFields = ({
             key={row.key}
             role="group"
             aria-labelledby={rowLabelId}
+            data-tour={`sp-shift-row-${index}`}
             templateColumns="minmax(0, 1fr) auto"
             columnGap={2}
             rowGap={2}

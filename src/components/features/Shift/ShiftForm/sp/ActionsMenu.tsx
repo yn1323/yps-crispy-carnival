@@ -57,6 +57,7 @@ export function ActionsMenu({
           flexShrink={0}
           whiteSpace="nowrap"
           aria-label={label}
+          data-tour="sp-actions-menu"
           aria-busy={isBusy}
           disabled={isBusy}
           loading={isBusy}

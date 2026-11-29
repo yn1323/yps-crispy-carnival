@@ -109,6 +109,7 @@ export const AutoCreateDialog = ({
           endAction={
             <Button
               colorPalette="teal"
+              data-tour="auto-create-submit"
               loading={isCreating}
               disabled={isRequirementMissing}
               onClick={async () => {
