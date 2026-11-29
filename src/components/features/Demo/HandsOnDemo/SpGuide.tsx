@@ -193,7 +193,14 @@ export const SpGuide = ({ step, todoCount, dims, notice, onNext }: Props) => {
         pointerEvents="auto"
       >
         {notice && (
-          <Box position="absolute" bottom="calc(100% + 8px)" left="50%" transform="translateX(-50%)">
+          // 知らせは見せるだけにし、重なったカードやボタンを押せるようにする。
+          <Box
+            position="absolute"
+            bottom="calc(100% + 8px)"
+            left="50%"
+            transform="translateX(-50%)"
+            pointerEvents="none"
+          >
             {notice}
           </Box>
         )}
