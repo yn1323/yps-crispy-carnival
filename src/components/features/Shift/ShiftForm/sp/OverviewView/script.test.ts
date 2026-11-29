@@ -151,13 +151,13 @@ describe("buildOverviewViewModel", () => {
         staffSortMode,
       }).weeks[0].rows[2].staffRows.map((row) => row.key);
 
-    it("「固定」と、並び替えを渡さない場合は、勤務の時刻にかかわらず、決めた並び順で出す", () => {
+    it("「固定」では、勤務の時刻にかかわらず、決めた並び順で出す", () => {
       expect(staffKeys("fixed")).toEqual(["late-staff", "early-staff"]);
-      expect(staffKeys()).toEqual(["late-staff", "early-staff"]);
     });
 
-    it("「勤務時間順」では、日別と同じく、勤務の早い順に出す", () => {
+    it("「勤務時間順」と、並び替えを渡さない場合は、日別と同じく、勤務の早い順に出す", () => {
       expect(staffKeys("workTime")).toEqual(["early-staff", "late-staff"]);
+      expect(staffKeys()).toEqual(["early-staff", "late-staff"]);
     });
   });
 

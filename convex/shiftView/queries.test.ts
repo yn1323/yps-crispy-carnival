@@ -93,7 +93,7 @@ describe("shiftView/queries", () => {
         periodStart: "2026-07-20",
         periodEnd: "2026-07-26",
         staffs: [{ _id: ids.staffId, name: "閲覧スタッフ" }],
-        shiftStaffSortMode: "fixed",
+        shiftStaffSortMode: "workTime",
         positions: [{ _id: ids.positionId, name: "ホール", color: "#3b82f6", isDefault: true }],
         assignments: [
           {
@@ -163,12 +163,12 @@ describe("shiftView/queries", () => {
 
       const before = await getData();
       expect(before?.staffs.map((staff) => staff._id)).toEqual([ids.staffId, laterStaffId]);
-      expect(before?.shiftStaffSortMode).toBe("fixed");
+      expect(before?.shiftStaffSortMode).toBe("workTime");
 
       await t.run(async (ctx) => {
         const shop = await ctx.db.get(ids.shopId);
         if (!shop) throw new Error("shop fixture was not found");
-        await ctx.db.patch(ids.shopId, { shiftStaffSortMode: "workTime" });
+        await ctx.db.patch(ids.shopId, { shiftStaffSortMode: "fixed" });
         await ctx.db.insert("organizationStaffOrderStates", {
           organizationId: shop.organizationId,
           revision: 1,
@@ -216,7 +216,7 @@ describe("shiftView/queries", () => {
 
       const after = await getData();
       expect(after?.staffs.map((staff) => staff._id)).toEqual([laterStaffId, ids.staffId]);
-      expect(after?.shiftStaffSortMode).toBe("workTime");
+      expect(after?.shiftStaffSortMode).toBe("fixed");
     });
 
     it("並び順を決めていない店舗では、あとから登録した管理者のスタッフも登録順のまま返し、管理者を先にしない", async () => {

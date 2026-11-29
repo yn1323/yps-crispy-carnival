@@ -413,16 +413,16 @@ describe("表示の初期状態", () => {
 });
 
 describe("スタッフの並び替え", () => {
-  it("店舗が選んだ並び替えを渡し、まだ選んでいない店舗は「固定」にする", () => {
+  it("店舗が選んだ並び替えを渡し、まだ選んでいない店舗は「勤務時間順」にする", () => {
     const unset = renderInitialized({ staffing: emptyStaffing });
-    expect(unset.result.current.viewModel.shiftForm.staffSortMode).toBe("fixed");
+    expect(unset.result.current.viewModel.shiftForm.staffSortMode).toBe("workTime");
 
-    const workTime = renderInitialized({ data: { ...data, shiftStaffSortMode: "workTime" }, staffing: emptyStaffing });
-    expect(workTime.result.current.viewModel.shiftForm.staffSortMode).toBe("workTime");
+    const fixed = renderInitialized({ data: { ...data, shiftStaffSortMode: "fixed" }, staffing: emptyStaffing });
+    expect(fixed.result.current.viewModel.shiftForm.staffSortMode).toBe("fixed");
   });
 
   it("表示設定で変えると、保存を待たずに画面を切り替え、選んだ並び替えを店舗へ保存する", async () => {
-    const { result } = renderInitialized({ staffing: emptyStaffing });
+    const { result } = renderInitialized({ data: { ...data, shiftStaffSortMode: "fixed" }, staffing: emptyStaffing });
 
     await act(async () => result.current.viewModel.shiftForm.detailActions.requestStaffSortModeChange?.("workTime"));
 
@@ -436,7 +436,7 @@ describe("スタッフの並び替え", () => {
     const { result, rerender } = renderHook(
       ({ current }: { current: ShiftBoardData }) =>
         useShiftBoardPageController(current, recruitmentId, undefined, undefined, emptyStaffing),
-      { wrapper: Scope, initialProps: { current: data } },
+      { wrapper: Scope, initialProps: { current: { ...data, shiftStaffSortMode: "fixed" } } },
     );
     expect(result.current.viewModel.shiftForm.staffSortMode).toBe("fixed");
 
@@ -449,7 +449,7 @@ describe("スタッフの並び替え", () => {
 
   it("保存できなければ、元の並び替えへ戻して誤りを伝える", async () => {
     mocks.setShiftStaffSortMode.mockRejectedValue(new Error("failed"));
-    const { result } = renderInitialized({ staffing: emptyStaffing });
+    const { result } = renderInitialized({ data: { ...data, shiftStaffSortMode: "fixed" }, staffing: emptyStaffing });
 
     await act(async () => result.current.viewModel.shiftForm.detailActions.requestStaffSortModeChange?.("workTime"));
 

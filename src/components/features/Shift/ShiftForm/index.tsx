@@ -135,7 +135,7 @@ type ShiftFormProps = {
    */
   onChromeHiddenChange?: (isHidden: boolean) => void;
   /**
-   * 店舗が選んだスタッフの並び替え。省くと「固定」（スタッフのページで決めた並び順のまま）にする。
+   * 店舗が選んだスタッフの並び替え。省くと「勤務時間順」（勤務と希望の時刻が早い順）にする。
    * 表示設定で変えるには、`detailActions.requestStaffSortModeChange`を渡す。
    */
   staffSortMode?: StaffSortMode;

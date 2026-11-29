@@ -9,6 +9,7 @@ import type { ShiftFormDetailActions } from "@/src/components/features/Shift/Shi
 import { showErrorToast, showSuccessToast } from "@/src/components/shared/feedback";
 import { toaster } from "@/src/components/ui/toaster";
 import { applyAutoAssignments } from "@/src/domains/shift/autoAssignments";
+import { DEFAULT_STAFF_SORT_MODE } from "@/src/domains/shift/constants";
 import type { PositionType, ShiftData, StaffSortMode, StaffType } from "@/src/domains/shift/types";
 import type { AutoCreateFailureReason, AutoCreateMethod, AutoCreateResult } from "@/src/domains/webMeasurement";
 import { useShopMutation } from "@/src/hooks/useShopMutation";
@@ -252,7 +253,7 @@ export const useShiftBoardDetailActions = ({
   );
   // スタッフの並び替え（固定 / 勤務時間順）。店舗に保存し、管理者全員と全端末で共通にする。
   // 押してすぐ並びが変わるよう、先に画面を切り替えてから保存し、保存できなければ元へ戻す。
-  const savedStaffSortMode: StaffSortMode = data.shiftStaffSortMode ?? "fixed";
+  const savedStaffSortMode: StaffSortMode = data.shiftStaffSortMode ?? DEFAULT_STAFF_SORT_MODE;
   const [staffSortMode, setStaffSortMode] = useState<StaffSortMode>(savedStaffSortMode);
   useEffect(() => {
     setStaffSortMode(savedStaffSortMode);

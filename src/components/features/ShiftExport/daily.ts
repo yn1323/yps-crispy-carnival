@@ -1,4 +1,5 @@
 import { getEffectiveBreaks } from "@/src/domains/shift/breaks";
+import { DEFAULT_STAFF_SORT_MODE } from "@/src/domains/shift/constants";
 import { getWeekdayLabel } from "@/src/domains/shift/date";
 import { buildPositionStaffingBands } from "@/src/domains/shift/staffing";
 import { isSupportedShiftTime, minutesToTime, timeToMinutes } from "@/src/domains/shift/time";
@@ -198,7 +199,8 @@ export function buildExportDaily(data: ShiftExportData, dates: readonly ExportDa
     if (entries.length === 0) continue;
     // 「固定」は、スタッフの並び順（data.staffsの順）のままにする。
     // 「勤務時間順」は、開始と終了の早い順にする。並べ替えは安定なので、開始と終了が同じ人はスタッフの並び順のままになる。
-    if (data.staffSortMode === "workTime") {
+    // 並び替えを省いたデータは、まだ選んでいない店舗と同じく「勤務時間順」にする。
+    if ((data.staffSortMode ?? DEFAULT_STAFF_SORT_MODE) === "workTime") {
       entries.sort((a, b) => a.firstStart - b.firstStart || a.lastEnd - b.lastEnd);
     }
 

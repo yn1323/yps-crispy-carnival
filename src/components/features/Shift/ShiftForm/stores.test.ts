@@ -1325,6 +1325,7 @@ describe("日別のスタッフの並び（dailySortedStaffsAtom）", () => {
 
   it("「固定」では、勤務があっても決めた並び順のままにする。「勤務時間順」へ変えると、表示中の日の並びを勤務の早い順に決め直す", () => {
     const store = createSortStore();
+    store.set(applyStaffSortModeAtom, "fixed");
 
     store.set(selectDateWithDailyStaffOrderAtom, date);
     expect(staffOrder(store)).toEqual([first.id, second.id, third.id]);

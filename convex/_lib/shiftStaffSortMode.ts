@@ -10,4 +10,4 @@ export const shiftStaffSortModeValidator = v.union(v.literal("fixed"), v.literal
 export type ShiftStaffSortMode = Infer<typeof shiftStaffSortModeValidator>;
 
 /** 店舗がまだ選んでいない場合の並び替え。 */
-export const DEFAULT_SHIFT_STAFF_SORT_MODE: ShiftStaffSortMode = "fixed";
+export const DEFAULT_SHIFT_STAFF_SORT_MODE: ShiftStaffSortMode = "workTime";

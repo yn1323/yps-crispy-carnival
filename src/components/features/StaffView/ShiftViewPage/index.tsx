@@ -3,7 +3,7 @@ import { useMemo } from "react";
 import type { Id } from "@/convex/_generated/dataModel";
 import type { ShiftSubmissionPattern } from "@/convex/shop/schemas";
 import { ShiftForm } from "@/src/components/features/Shift/ShiftForm";
-import { DEFAULT_POSITION } from "@/src/domains/shift/constants";
+import { DEFAULT_POSITION, DEFAULT_STAFF_SORT_MODE } from "@/src/domains/shift/constants";
 import { getDateRange } from "@/src/domains/shift/date";
 import type { ShiftData, StaffSortMode, StaffType, TimeRange } from "@/src/domains/shift/types";
 
@@ -117,7 +117,7 @@ export function ShiftViewPage({
   positions,
   assignments,
   timeRange,
-  staffSortMode = "fixed",
+  staffSortMode = DEFAULT_STAFF_SORT_MODE,
 }: Props) {
   const dates = useMemo(() => getDateRange(periodStart, periodEnd), [periodStart, periodEnd]);
 

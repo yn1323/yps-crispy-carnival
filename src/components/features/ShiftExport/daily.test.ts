@@ -50,6 +50,11 @@ describe("buildExportDaily", () => {
     ]);
     expect(daily.sheets[1].rows.map(({ staffName }) => staffName)).toEqual(["山本 さくら"]);
     expect(daily.sheets.map(({ workerLabel }) => workerLabel)).toEqual(["出勤 5人", "出勤 1人"]);
+    // 並び替えを省いても「勤務時間順」になる。
+    const { staffSortMode: _omitted, ...withoutMode } = createDailyExportFixture();
+    expect(build(withoutMode).sheets[0].rows.map(({ staffName }) => staffName)).toEqual(
+      daily.sheets[0].rows.map(({ staffName }) => staffName),
+    );
   });
 
   it("並び替えが「固定」のときは、開始の早い順にせず、スタッフの並び順のまま並べる", () => {
@@ -63,11 +68,6 @@ describe("buildExportDaily", () => {
       "鈴木 太郎",
       "佐藤 一郎",
     ]);
-    // 並び替えを省いても「固定」になる。
-    const { staffSortMode: _omitted, ...withoutMode } = createDailyExportFixture();
-    expect(build(withoutMode).sheets[0].rows.map(({ staffName }) => staffName)).toEqual(
-      sheet.rows.map(({ staffName }) => staffName),
-    );
   });
 
   it("ポジションの切り替えと休憩を、左から右の順の区間にする", () => {

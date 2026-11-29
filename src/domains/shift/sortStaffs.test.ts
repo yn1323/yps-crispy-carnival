@@ -157,10 +157,7 @@ describe("sortDailyStaffs", () => {
 
   test("固定：勤務や希望があってもなくても、決めた並び順のままにする", () => {
     const savedOrder = ["staff-f", "staff-e", "staff-d", "staff-c", "staff-b", "staff-a"];
-    expect(
-      sortDailyStaffs({ staffs: reordered, shiftByStaffId: mixedDay(), mode: "time" }).map((staff) => staff.id),
-    ).toEqual(savedOrder);
-    // 並び替えを省くと「固定」になる。パターン選択も同じ並びになる。
+    // 時間指定とパターン選択のどちらも、同じ並びになる。
     for (const mode of ["time", "shiftType"] as const) {
       expect(
         sortDailyStaffs({ staffs: reordered, shiftByStaffId: mixedDay(), mode, staffSortMode: "fixed" }).map(
@@ -172,23 +169,25 @@ describe("sortDailyStaffs", () => {
 
   test("固定：希望も勤務もまだ入っていない日は、全員を決めた並び順にする", () => {
     const submitted = reordered.map((staff) => ({ ...staff, isSubmitted: true }));
-    expect(sortDailyStaffs({ staffs: submitted, shiftByStaffId: new Map(), mode: "time" }).map((s) => s.id)).toEqual([
-      "staff-f",
-      "staff-e",
-      "staff-d",
-      "staff-c",
-      "staff-b",
-      "staff-a",
-    ]);
+    expect(
+      sortDailyStaffs({ staffs: submitted, shiftByStaffId: new Map(), mode: "time", staffSortMode: "fixed" }).map(
+        (s) => s.id,
+      ),
+    ).toEqual(["staff-f", "staff-e", "staff-d", "staff-c", "staff-b", "staff-a"]);
   });
 
   test("勤務時間順：時刻が同じ人どうしと、休み希望・未提出のまとまりは、決めた並び順にする", () => {
     // 勤務ありは 9時始まりのBとC（同じ時刻）→ 10時始まりのA。BとCは決めた並び順（Cが先）。
+    const workTimeOrder = ["staff-c", "staff-b", "staff-a", "staff-e", "staff-d", "staff-f"];
     expect(
       sortDailyStaffs({ staffs: reordered, shiftByStaffId: mixedDay(), mode: "time", staffSortMode: "workTime" }).map(
         (staff) => staff.id,
       ),
-    ).toEqual(["staff-c", "staff-b", "staff-a", "staff-e", "staff-d", "staff-f"]);
+    ).toEqual(workTimeOrder);
+    // 並び替えを省くと「勤務時間順」になる。
+    expect(
+      sortDailyStaffs({ staffs: reordered, shiftByStaffId: mixedDay(), mode: "time" }).map((staff) => staff.id),
+    ).toEqual(workTimeOrder);
 
     // 休み希望が2人（AとD）いる日は、決めた並び順（Dが先）になる。
     const restDay = indexShiftsByStaffIdForDate(

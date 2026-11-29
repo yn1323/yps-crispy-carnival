@@ -1,3 +1,4 @@
+import { DEFAULT_STAFF_SORT_MODE } from "./constants";
 import { isLegacyCompatibleWorkPosition } from "./positions";
 import { groupShiftsByDate, indexShiftsByStaffId } from "./shiftLookup";
 import { timeToMinutes } from "./time";
@@ -15,7 +16,7 @@ type SortDailyStaffsParams = {
   staffs: StaffType[];
   shiftByStaffId?: ReadonlyMap<string, ShiftData | undefined>;
   mode: DailyStaffSortMode;
-  /** 店舗が選んだ並び替え。省くと「固定」として扱う。 */
+  /** 店舗が選んだ並び替え。省くと「勤務時間順」として扱う。 */
   staffSortMode?: StaffSortMode;
 };
 
@@ -159,7 +160,7 @@ export const sortDailyStaffs = ({
   staffs,
   shiftByStaffId,
   mode,
-  staffSortMode = "fixed",
+  staffSortMode = DEFAULT_STAFF_SORT_MODE,
 }: SortDailyStaffsParams): StaffType[] => {
   if (staffSortMode !== "workTime" || mode === "dateOnly") return [...staffs].sort(compareDefaultStaffOrder);
 

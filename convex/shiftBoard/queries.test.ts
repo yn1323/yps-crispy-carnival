@@ -445,7 +445,7 @@ describe("shiftBoard/queries", () => {
     expect((await getData())?.shiftDetailMode).toBe(false);
   });
 
-  it("店舗が選んだスタッフの並び替えを返す。まだ選んでいない店舗は「固定」を返す", async () => {
+  it("店舗が選んだスタッフの並び替えを返す。まだ選んでいない店舗は「勤務時間順」を返す", async () => {
     const t = convexTest(schema, modules);
     const { shopId, recruitmentId } = await t.run(async (ctx) => {
       const { shopId } = await seedManagerShop(ctx, { subject: "manager_staff_sort", shopName: "テスト店舗" });
@@ -469,11 +469,11 @@ describe("shiftBoard/queries", () => {
         refreshDayKey: QUERY_REFRESH_DAY_KEY,
       });
 
-    expect((await getData())?.shiftStaffSortMode).toBe("fixed");
-
-    await t.run(async (ctx) => ctx.db.patch(shopId, { shiftStaffSortMode: "workTime" }));
-
     expect((await getData())?.shiftStaffSortMode).toBe("workTime");
+
+    await t.run(async (ctx) => ctx.db.patch(shopId, { shiftStaffSortMode: "fixed" }));
+
+    expect((await getData())?.shiftStaffSortMode).toBe("fixed");
   });
 
   it("シフト対象外スタッフはシフト表に含めない", async () => {

@@ -6,6 +6,7 @@ import {
   SHIFT_DATE_NOTE_MAX_LENGTH,
 } from "@/convex/constants";
 import { shiftSubmissionPatternSchema } from "@/convex/shop/schemas";
+import { DEFAULT_STAFF_SORT_MODE } from "@/src/domains/shift/constants";
 import { buildExportSchedule } from "./script";
 import type { ShiftExportData } from "./types";
 
@@ -71,8 +72,8 @@ const dataSchema = z.object({
     .default([]),
   // デプロイ前に保存した一時データにはないため、「シンプル」として読み、ポジションを出さない。
   isDetailMode: z.boolean().default(false),
-  // デプロイ前に保存した一時データにはないため、「固定」として読む。
-  staffSortMode: z.enum(["fixed", "workTime"]).default("fixed"),
+  // デプロイ前に保存した一時データにはないため、まだ選んでいない店舗と同じく「勤務時間順」として読む。
+  staffSortMode: z.enum(["fixed", "workTime"]).default(DEFAULT_STAFF_SORT_MODE),
 });
 export const snapshotSchema = z.object({
   version: z.literal(1),

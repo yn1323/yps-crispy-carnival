@@ -6,6 +6,7 @@ import { getAssignmentWarningSettingText } from "@/src/components/shared/ShiftAs
 import { issueCountByDate } from "@/src/domains/shift/assignmentIssues";
 import type { AssignmentWarning } from "@/src/domains/shift/assignmentWarnings";
 import { applyBreakRange, type MinuteRange } from "@/src/domains/shift/breaks";
+import { DEFAULT_STAFF_SORT_MODE } from "@/src/domains/shift/constants";
 import { removeDateOnlyAssignment, setDateOnlyAssignment } from "@/src/domains/shift/dateOnlyAssignments";
 import { isPositionsUnsplit, mergeAdjacentPositions, resolveDefaultPosition } from "@/src/domains/shift/operations";
 import { collectNewcomerStaffIdsByPositionId } from "@/src/domains/shift/positionSkills";
@@ -80,7 +81,7 @@ export const selectedDateAtom = atom<string>("");
 export const sortModeAtom = atom<SortMode>("default");
 export const lockedDailyStaffOrderAtom = atom<{ date: string; staffIds: string[] } | null>(null);
 // 店舗が選んだスタッフの並び替え。置く側がpropsで渡し、表示設定で変えると置く側が保存して渡し直す。
-export const staffSortModeAtom = atom<StaffSortMode>("fixed");
+export const staffSortModeAtom = atom<StaffSortMode>(DEFAULT_STAFF_SORT_MODE);
 
 // ==========================================
 // シフトデータ

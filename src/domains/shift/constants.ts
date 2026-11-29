@@ -1,3 +1,5 @@
+import type { StaffSortMode } from "./types";
+
 export const DEFAULT_POSITION = {
   id: "default",
   name: "シフト",
@@ -11,6 +13,12 @@ export const BREAK_POSITION = {
   color: "#6b7280", // gray-500
   isDefault: false,
 } as const;
+
+/**
+ * 店舗がまだスタッフの並び替えを選んでいない場合の並べ方。並べ方を受け取らない画面と出力にも使う。
+ * Convexの`DEFAULT_SHIFT_STAFF_SORT_MODE`と同じ値にする。
+ */
+export const DEFAULT_STAFF_SORT_MODE: StaffSortMode = "workTime";
 
 // アラート閾値
 export const WEEK_HOURS_LIMIT = 40 * 60; // 週40時間（分）

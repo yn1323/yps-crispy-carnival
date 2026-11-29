@@ -3,6 +3,7 @@ import { useEffect, useRef } from "react";
 import type { AssignmentIssue } from "@/convex/shiftBoard/validation";
 import type { ShiftSubmissionPattern } from "@/convex/shop/schemas";
 import type { AssignmentWarning } from "@/src/domains/shift/assignmentWarnings";
+import { DEFAULT_STAFF_SORT_MODE } from "@/src/domains/shift/constants";
 import { resolveInitialSelectedDate } from "@/src/domains/shift/date";
 import { indexShiftsByStaffId } from "@/src/domains/shift/shiftLookup";
 import { sortDailyStaffs } from "@/src/domains/shift/sortStaffs";
@@ -52,7 +53,7 @@ type UseShiftFormInitParams = {
   validationIssues?: AssignmentIssue[];
   validationWarnings?: AssignmentWarning[];
   newcomerOnlyPeriods?: NewcomerOnlyPeriod[];
-  /** 店舗が選んだスタッフの並び替え。省くと「固定」にする。 */
+  /** 店舗が選んだスタッフの並び替え。省くと「勤務時間順」にする。 */
   staffSortMode?: StaffSortMode;
 };
 
@@ -77,7 +78,7 @@ export const useShiftFormInit = ({
   validationIssues,
   validationWarnings,
   newcomerOnlyPeriods,
-  staffSortMode = "fixed",
+  staffSortMode = DEFAULT_STAFF_SORT_MODE,
 }: UseShiftFormInitParams) => {
   const setConfig = useSetAtom(shiftConfigAtom);
   const setShifts = useSetAtom(replaceShiftDraftsAtom);

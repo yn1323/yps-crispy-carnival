@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { type ComponentProps, useState } from "react";
 import { expect, userEvent, waitFor, within } from "storybook/test";
+import { DEFAULT_STAFF_SORT_MODE } from "@/src/domains/shift/constants";
 import type { StaffSortMode } from "@/src/domains/shift/types";
 import { ShiftForm } from "..";
 import {
@@ -19,7 +20,7 @@ type ShiftFormArgs = ComponentProps<typeof ShiftForm>;
  * argsに`detailActions.requestStaffSortModeChange`がある場合だけ、選んだ並び替えを受け取って渡し直す。
  */
 const StaffSortHarness = (args: ShiftFormArgs) => {
-  const [staffSortMode, setStaffSortMode] = useState<StaffSortMode>(args.staffSortMode ?? "fixed");
+  const [staffSortMode, setStaffSortMode] = useState<StaffSortMode>(args.staffSortMode ?? DEFAULT_STAFF_SORT_MODE);
   const detailActions = args.detailActions?.requestStaffSortModeChange
     ? { ...args.detailActions, requestStaffSortModeChange: setStaffSortMode }
     : args.detailActions;
@@ -76,7 +77,7 @@ const expectSortModeChangesOrder = async (canvasElement: HTMLElement, fixedOrder
 /** PCの時間指定で、「固定」は勤務のある人も決めた並び順のまま、「勤務時間順」は勤務の早い順に並ぶ。 */
 export const ChangesOrderOnDesktop: Story = {
   name: "Changes Order On Desktop",
-  args: sortableArgs,
+  args: { ...sortableArgs, staffSortMode: "fixed" },
   globals: desktopGlobals,
   play: async ({ canvasElement }) => expectSortModeChangesOrder(canvasElement, SAVED_ORDER),
 };
@@ -84,7 +85,7 @@ export const ChangesOrderOnDesktop: Story = {
 /** スマートフォンの時間指定では、見出しごとの中の並びが変わる。 */
 export const ChangesOrderOnMobile: Story = {
   name: "Changes Order On Mobile",
-  args: sortableArgs,
+  args: { ...sortableArgs, staffSortMode: "fixed" },
   globals: mobileGlobals,
   play: async ({ canvasElement }) => expectSortModeChangesOrder(canvasElement, SAVED_ORDER_IN_SECTIONS),
 };

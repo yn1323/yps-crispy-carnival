@@ -186,8 +186,9 @@ describe("出力データの受け渡し", () => {
       ),
     ).toThrow();
   });
-  it("勤務のポジションと休憩、表示と並び替えの選択を受け渡し、これらを持たない旧形式の一時データは「シンプル」「固定」として読む", () => {
-    const fixture = createDailyExportFixture();
+  it("勤務のポジションと休憩、表示と並び替えの選択を受け渡し、これらを持たない旧形式の一時データは「シンプル」「勤務時間順」として読む", () => {
+    // 受け渡した値と旧形式の既定値を見分けられるよう、並び替えは既定と違う「固定」にする。
+    const fixture = createDailyExportFixture({ staffSortMode: "fixed" });
     const snapshot = createSnapshot(fixture, scope);
 
     // 日別のバーに使う値を、受け渡しで落とさない。
@@ -196,7 +197,7 @@ describe("出力データの受け渡し", () => {
       positionId: "kitchen",
       breaks: [{ startTime: "16:00", endTime: "16:30" }],
     });
-    expect(snapshot.data).toMatchObject({ isDetailMode: true, staffSortMode: "workTime" });
+    expect(snapshot.data).toMatchObject({ isDetailMode: true, staffSortMode: "fixed" });
 
     const {
       positions: _positions,
@@ -209,7 +210,7 @@ describe("出力データの受け渡し", () => {
       assignments: rest.assignments.map(({ positionId: _positionId, breaks: _breaks, ...assignment }) => assignment),
     };
     const legacy = validateSnapshot({ ...snapshot, data: legacyData }, scope).data;
-    expect(legacy).toEqual({ ...legacyData, positions: [], isDetailMode: false, staffSortMode: "fixed" });
+    expect(legacy).toEqual({ ...legacyData, positions: [], isDetailMode: false, staffSortMode: "workTime" });
 
     expect(() => validateSnapshot({ ...snapshot, data: { ...snapshot.data, staffSortMode: "name" } }, scope)).toThrow();
   });

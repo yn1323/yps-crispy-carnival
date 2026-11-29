@@ -51,7 +51,7 @@ const shiftBoardDataValidator = v.object({
   shopId: v.id("shops"),
   // 店舗がシフト表で最後に選んだ表示。trueは「くわしく」、falseは「シンプル」、nullはまだ選んでいない。
   shiftDetailMode: v.union(v.boolean(), v.null()),
-  // 店舗が選んだスタッフの並び替え。まだ選んでいない店舗は「固定」で返す。
+  // 店舗が選んだスタッフの並び替え。まだ選んでいない店舗は「勤務時間順」で返す。
   shiftStaffSortMode: shiftStaffSortModeValidator,
   // スタッフのページで決めた並び順。並び順が有効でない組織は、管理者を先にした登録順。画面の並びと出力の両方に使う。
   exportStaffOrder: v.array(v.id("staffs")),
