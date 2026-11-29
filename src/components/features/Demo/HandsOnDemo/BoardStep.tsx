@@ -346,6 +346,9 @@ export const BoardStep = ({ variant, scenario, completedShifts, isBackdrop, onCo
         onShiftsChange={handleShiftsChange}
         onSaveDraft={handleSaveDraft}
         onConfirm={handleConfirm}
+        // 案内と、届いた希望を行ごとに並べる動きは、シナリオのスタッフの順で作ってある。
+        // 並べ方を省くと「勤務時間順」になって行の順が変わるため、「固定」を渡す。
+        staffSortMode="fixed"
       />
       {noticeNode && (
         <Box

@@ -189,6 +189,9 @@ export const DemoShiftBoardPage = ({ baseDate, headerStart, heading, height = "1
           onConfirm={handleOpenConfirm}
           onShiftsChange={setShifts}
           onViewModeChange={setViewMode}
+          // 案内はデモのスタッフの順で並んだ行を、上から順に指す。
+          // 並べ方を省くと「勤務時間順」になって行の順が変わるため、「固定」を渡す。
+          staffSortMode="fixed"
         />
       </Box>
 

@@ -91,6 +91,37 @@ export const ReturnsToBoardWithoutGuide: Story = {
   },
 };
 
+/**
+ * 12/1の行をシナリオのスタッフの順（「固定」）に並べたもの。休み希望の鈴木さん、加藤さん、山田さんは、表の下にたたむ。
+ * 「勤務時間順」なら、勤務の早い順に並び替わる。
+ */
+const DAY1_STAFF_ORDER = ["渡辺 優子", "高橋 翔太", "中村 真理", "伊藤 健一", "田中 次郎", "佐藤 大輔", "小林 あかり"];
+
+/** シフト表に並んだスタッフの名前を、上から順に返す。 */
+const readStaffOrder = (canvasElement: HTMLElement): string[] =>
+  within(canvasElement)
+    .getAllByText((content) => DAY1_STAFF_ORDER.includes(content))
+    .map((element) => element.textContent ?? "");
+
+/**
+ * シフト表の行は勤務と希望の時刻によらず、シナリオのスタッフの順（「固定」）で並ぶ。
+ * 案内と、届いた希望を行ごとに並べる動きを、この順で作ってあるため。
+ */
+export const ListsStaffInScenarioOrder: Story = {
+  parameters: { screenshot: { skip: true } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole("button", { name: "シフトを作る" }));
+
+    // 届いた希望を並べ終えて操作できるようになってから、並びを確かめる。
+    await waitFor(
+      () => expect(screen.getAllByRole("status").map((status) => status.textContent)).toContain("ここから操作できます"),
+      { timeout: 5000 },
+    );
+    await expect(readStaffOrder(canvasElement)).toEqual(DAY1_STAFF_ORDER);
+  },
+};
+
 const mobileGlobals = { viewport: { value: "mobile2", isRotated: false } };
 
 /** 暗くした面が、その位置の一番上にあるか。押しても後ろの操作へ届かない。 */
