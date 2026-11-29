@@ -1,8 +1,7 @@
-import { Box, Container, Flex, Grid, Heading, Icon, Image, SimpleGrid, Stack, Text, VStack } from "@chakra-ui/react";
+import { Box, Container, Flex, Grid, Heading, Icon, SimpleGrid, Stack, Text, VStack } from "@chakra-ui/react";
 import type { IconType } from "react-icons";
 import { LuBellRing, LuMail, LuSendHorizontal, LuSmartphone, LuSparkles } from "react-icons/lu";
-import heroPcImage from "@/src/assets/hero-pc.webp";
-import heroSpImage from "@/src/assets/hero-sp.webp";
+import { ProductHeroVisual } from "@/src/components/shared/ProductHeroVisual";
 import { TrialReassurance } from "@/src/components/shared/TrialReassurance";
 import { DemoButton } from "../DemoButton";
 import { SignupButton } from "../SignupButton";
@@ -79,7 +78,11 @@ export const HeroSection = () => (
           </VStack>
         </VStack>
 
-        <HeroVisual />
+        <ProductHeroVisual
+          maxW={{ base: "640px", md: "760px", lg: "none" }}
+          minH={{ base: "360px", md: "500px", lg: "420px", xl: "520px" }}
+          mx={{ base: "auto", lg: 0 }}
+        />
       </Grid>
 
       <SimpleGrid
@@ -95,50 +98,6 @@ export const HeroSection = () => (
         ))}
       </SimpleGrid>
     </Container>
-  </Box>
-);
-
-const HeroVisual = () => (
-  <Box
-    position="relative"
-    w="full"
-    maxW={{ base: "640px", md: "760px", lg: "none" }}
-    minH={{ base: "360px", md: "500px", lg: "420px", xl: "520px" }}
-    mx={{ base: "auto", lg: 0 }}
-  >
-    <Box
-      position="absolute"
-      insetBlockStart="4%"
-      insetInlineStart="8%"
-      insetInlineEnd="-18%"
-      h="86%"
-      bg="#eaf8f6"
-      borderRadius="48px 0 0 48px"
-    />
-    <Box position="absolute" insetInlineStart="0" insetInlineEnd="12%" insetBlockStart="12%">
-      <Image
-        src={heroPcImage}
-        alt="シフトリのPCシフト表画面"
-        w="full"
-        aspectRatio={2048 / 1365}
-        objectFit="contain"
-        fetchPriority="high"
-        decoding="async"
-        filter="drop-shadow(0 24px 32px rgba(15, 23, 42, 0.18))"
-      />
-    </Box>
-    <Box position="absolute" insetInlineEnd="0" insetBlockEnd="1%" w={{ base: "31%", xl: "30%" }} minW="190px">
-      <Image
-        src={heroSpImage}
-        alt="スマホで希望シフトを提出する画面"
-        w="full"
-        aspectRatio={720 / 1280}
-        objectFit="contain"
-        fetchPriority="high"
-        decoding="async"
-        filter="drop-shadow(0 22px 30px rgba(15, 23, 42, 0.22))"
-      />
-    </Box>
   </Box>
 );
 

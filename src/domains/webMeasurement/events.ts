@@ -22,7 +22,10 @@ export const publicCtaIds = [
   "bottom_help",
   "article_cta",
   "feature_hero_signup",
+  "feature_video_signup",
+  "feature_video_help",
   "feature_bottom_signup",
+  "feature_bottom_help",
   "feature_hero_demo",
   "feature_demo",
 ] as const;

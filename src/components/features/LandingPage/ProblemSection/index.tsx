@@ -31,7 +31,7 @@ const problems: Array<{ icon: IconType; title: string; body: string }> = [
 export const ProblemSection = () => (
   <Box as="section" bg="#fbfefe" borderTopWidth="1px" borderColor="gray.100" py={{ base: 14, md: 20 }}>
     <Container maxW="7xl">
-      <SectionHeading phrases={["シフト回収で", "困ってませんか？"]} textAlign="center" />
+      <SectionHeading phrases={["シフト作成で", "困っていませんか？"]} textAlign="center" />
 
       <Grid
         templateColumns={{ base: "minmax(0, 1fr)", lg: "minmax(0, 1fr) minmax(0, 1fr)" }}

@@ -15,17 +15,11 @@ export const FeaturesOverviewSection = () => (
     scrollMarginTop={LANDING_HEADER_SCROLL_MARGIN_TOP}
   >
     <Container maxW="7xl">
-      <SectionHeading phrases={["シフトリの主な機能"]} textAlign="center" />
+      <SectionHeading phrases={["シフトリの機能"]} textAlign="center" />
 
       <SimpleGrid columns={{ base: 1, md: 2, lg: 3 }} gap={4} mt={{ base: 8, md: 10 }}>
         {PRODUCT_FEATURES.map((feature) => (
-          <FeatureLinkCard
-            key={feature.slug}
-            href={feature.href}
-            icon={feature.icon}
-            title={feature.name}
-            body={feature.summary}
-          />
+          <FeatureLinkCard key={feature.slug} href={feature.href} icon={feature.icon} title={feature.name} />
         ))}
       </SimpleGrid>
 
@@ -46,17 +40,7 @@ export const FeaturesOverviewSection = () => (
   </Box>
 );
 
-const FeatureLinkCard = ({
-  href,
-  icon,
-  title,
-  body,
-}: {
-  href: string;
-  icon: IconType;
-  title: string;
-  body: string;
-}) => (
+const FeatureLinkCard = ({ href, icon, title }: { href: string; icon: IconType; title: string }) => (
   <LinkBox
     as="article"
     display="flex"
@@ -76,10 +60,16 @@ const FeatureLinkCard = ({
       <Text as="h3" color="gray.950" fontSize="lg" fontWeight="bold" lineHeight="1.5">
         <LinkOverlay href={href}>{title}</LinkOverlay>
       </Text>
-      <Text color="gray.700" fontSize="sm" lineHeight="1.8">
-        {body}
-      </Text>
-      <Flex align="center" gap={1.5} mt="auto" pt={1} color="teal.700" fontSize="sm" fontWeight="bold">
+      <Flex
+        align="center"
+        justify="flex-end"
+        gap={1.5}
+        mt="auto"
+        pt={1}
+        color="teal.700"
+        fontSize="sm"
+        fontWeight="bold"
+      >
         詳しく見る
         <Icon as={LuArrowRight} boxSize={4} aria-hidden />
       </Flex>

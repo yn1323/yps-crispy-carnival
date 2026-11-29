@@ -17,7 +17,7 @@ export const MidCtaSection = () => (
         <Heading as="h2" fontSize={{ base: "xl", md: "2xl" }} lineHeight="1.5" letterSpacing="0">
           スタッフへの連絡は
           <Box as="span" display="block" color="teal.700">
-            シフトリに任せよう
+            シフトリにおまかせ！
           </Box>
         </Heading>
         {/* PCでは、ボタンを下の2つの条件の幅の中央に置き、ボタンだけが左に寄って見えないようにする。 */}
@@ -27,7 +27,10 @@ export const MidCtaSection = () => (
             <SignupButton measurementCtaId="flow_signup" />
             <DemoButton measurementCtaId="flow_demo" />
           </Stack>
-          <TrialReassurance />
+          {/* スマートフォンでは条件の一覧をボタンの幅に広げず、一覧の塊を中央に置いて行頭のチェックをそろえる。 */}
+          <Box alignSelf="center">
+            <TrialReassurance />
+          </Box>
         </VStack>
       </Stack>
     </Container>
