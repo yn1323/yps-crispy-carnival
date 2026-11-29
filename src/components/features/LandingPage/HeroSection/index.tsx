@@ -32,7 +32,7 @@ export const HeroSection = () => (
         >
           <VStack align={{ base: "center", lg: "start" }} gap={{ base: 4, md: 5 }}>
             <Text color="teal.700" fontSize={{ base: "sm", md: "md" }} fontWeight="bold" lineHeight="1.6">
-              お店・施設のシフト管理ツール
+              らくらくシフト管理
             </Text>
             <Heading
               as="h1"
@@ -42,13 +42,13 @@ export const HeroSection = () => (
             >
               {/* 文節の途中で折り返さないよう、1行目を文節ごとのinline-blockにする。 */}
               <Box as="span" display="inline-block">
-                希望シフトを
+                LINEで集めた
               </Box>
               <Box as="span" display="inline-block">
-                LINEで集めて
+                希望シフトを
               </Box>
               <Box as="span" display="block" color="teal.600">
-                そのままシフト表に
+                そのままシフトに
               </Box>
             </Heading>
 
@@ -59,7 +59,7 @@ export const HeroSection = () => (
               lineHeight="1.9"
               fontWeight="semibold"
             >
-              スタッフは届くリンクから提出するだけです
+              シフトも自動で作成
             </Text>
           </VStack>
 
