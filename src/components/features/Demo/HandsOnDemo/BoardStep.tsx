@@ -9,7 +9,7 @@ import { HandsOnTourNextContext, HandsOnTourTooltip } from "./HandsOnTourTooltip
 import {
   getHandsOnSpStepIndex,
   getHandsOnStepIndex,
-  HANDS_ON_BREAK_MENU_STEP,
+  HANDS_ON_LAYER_STEPS,
   HANDS_ON_SP_WORK_SET_STEP,
   type HandsOnVariant,
 } from "./progress";
@@ -24,6 +24,7 @@ import {
 } from "./scenario";
 import { TodoCard } from "./TodoCard";
 import {
+  HANDS_ON_AUTO_CREATE_SUBMIT,
   HANDS_ON_BREAK_MENU_ITEM,
   HANDS_ON_HALL_CHIP,
   HANDS_ON_KITCHEN_MENU_ITEM,
@@ -137,6 +138,7 @@ export const BoardStep = ({ variant, scenario, completedShifts, isBackdrop, onCo
   const [hallPicked, setHallPicked] = useState(start.isCompleted);
   const [kitchenStoryRead, setKitchenStoryRead] = useState(start.isCompleted);
   const [rangeMenuOpen, setRangeMenuOpen] = useState(false);
+  const [autoCreateOpen, setAutoCreateOpen] = useState(false);
   const [autoCreated, setAutoCreated] = useState(start.isCompleted);
   const applyShiftsRef = useRef<((update: (current: ShiftData[]) => ShiftData[]) => void) | null>(null);
   const tourRef = useRef<TourHandle>(null);
@@ -181,6 +183,7 @@ export const BoardStep = ({ variant, scenario, completedShifts, isBackdrop, onCo
         hallPicked,
         kitchenStoryRead,
         rangeMenuOpen,
+        autoCreateOpen,
       })
     : getHandsOnSpStepIndex({ variant, shifts, day1, acknowledged, autoCreated, ...spScreen });
 
@@ -204,14 +207,17 @@ export const BoardStep = ({ variant, scenario, completedShifts, isBackdrop, onCo
   }, [isPc, isBackdrop]);
 
   // 勤務の範囲をドラッグして開いたメニューに、次に選ぶ項目（シンプル表示は「休憩」、くわしく表示は「キッチン」）が
-  // 出ていることを見て、その項目を選ぶ手順へ進める。くわしく表示では、右上のホールを押したことも見る。
+  // 出ていることを見て、その項目を選ぶ手順へ進める。くわしく表示では、右上のホールを押したことと、
+  // 自動作成の画面が開いていることも見る。
   useEffect(() => {
     if (isBackdrop) return;
     const menuItem = variant === "detail" ? HANDS_ON_KITCHEN_MENU_ITEM : HANDS_ON_BREAK_MENU_ITEM;
-    const updateMenu = () =>
+    const updateMenu = () => {
       setRangeMenuOpen(
         document.querySelector(`[data-scope="menu"][data-part="content"][data-state="open"] ${menuItem}`) !== null,
       );
+      setAutoCreateOpen(document.querySelector(HANDS_ON_AUTO_CREATE_SUBMIT) !== null);
+    };
     const observer = new MutationObserver(updateMenu);
     observer.observe(document.body, {
       subtree: true,
@@ -229,18 +235,18 @@ export const BoardStep = ({ variant, scenario, completedShifts, isBackdrop, onCo
     };
   }, [variant, isBackdrop]);
 
-  // シンプル表示で、開いたメニューの「休憩」を照らしている間は、暗くした面を押してもメニューを閉じない。
-  // メニューは外側の押下で閉じるため、暗くした面と吹き出しの押下をここで止めて伝えない。
-  const isBreakMenuStep = isPc && variant === "simple" && !isBackdrop && stepIndex === HANDS_ON_BREAK_MENU_STEP;
+  // 開いたメニューや画面の中を照らしている間は、暗くした面を押しても、メニューや画面を閉じない。
+  // どちらも外側の押下で閉じるため、暗くした面と吹き出しの押下をここで止めて伝えない。
+  const isLayerStep = isPc && !isBackdrop && !isFreePlay && HANDS_ON_LAYER_STEPS[variant].includes(stepIndex);
   useEffect(() => {
-    if (!isBreakMenuStep) return;
-    const keepMenuOpen = (event: PointerEvent) => {
+    if (!isLayerStep) return;
+    const keepLayerOpen = (event: PointerEvent) => {
       if (event.target instanceof Element && event.target.closest(`#${TOUR_PORTAL_ELEMENT_ID}`))
         event.stopPropagation();
     };
-    window.addEventListener("pointerdown", keepMenuOpen, true);
-    return () => window.removeEventListener("pointerdown", keepMenuOpen, true);
-  }, [isBreakMenuStep]);
+    window.addEventListener("pointerdown", keepLayerOpen, true);
+    return () => window.removeEventListener("pointerdown", keepLayerOpen, true);
+  }, [isLayerStep]);
 
   // スマートフォンで、画面の下の案内のすぐ上に数秒だけ出す知らせ。あとから出す知らせが、前の知らせに替わる。
   // PCでは、場面を操作で進めるようにしたため、操作できることの知らせも褒める演出も出さない。

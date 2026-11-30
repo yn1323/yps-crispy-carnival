@@ -19,6 +19,8 @@ const rowOf = (staffId: string) => `[data-tour="shift-row-${staffId}"]`;
 
 /** くわしく表示の右上で、ドラッグで入れるポジションを選ぶボタンのうち、ホール。 */
 export const HANDS_ON_HALL_CHIP = `[data-tour="range-position-${HANDS_ON_POSITIONS[0].id}"]`;
+/** 開いている自動作成の画面の「作成する」。 */
+export const HANDS_ON_AUTO_CREATE_SUBMIT = '[role="dialog"][data-state="open"] [data-tour="auto-create-submit"]';
 /** 勤務の範囲をドラッグしたときに開くメニューの、キッチンの項目。 */
 export const HANDS_ON_KITCHEN_MENU_ITEM = `[data-scope="menu"][data-part="item"][data-value="position:${HANDS_ON_KITCHEN_ID}"]`;
 /** 勤務の範囲をドラッグしたときに開くメニューの、休憩の項目。 */
@@ -28,6 +30,18 @@ export const HANDS_ON_BREAK_MENU_ITEM = '[data-scope="menu"][data-part="item"][d
  * メニューのほかの項目も暗くする。
  */
 const MENU_ITEM_TOUR_Z_INDEX = 1100;
+/** 開いたダイアログ（1400）の中のボタンを照らすときの重なり順。ダイアログのほかの所も暗くする。 */
+const DIALOG_TOUR_Z_INDEX = 1450;
+
+/** 開いたメニューの中の項目を照らす手順。メニューのほかの項目も暗くし、照らした項目だけを選べるようにする。 */
+const menuItemStep = (target: string, content: string): TourStep => ({
+  target,
+  placement: "left",
+  content,
+  zIndex: MENU_ITEM_TOUR_Z_INDEX,
+  // 照らす範囲をメニューの幅に収め、メニューの外の後ろの行を照らさない。
+  spotlightPadding: 0,
+});
 
 /** 佐藤さんの行に、人のアイコンを添えて話を出す手順。 */
 const storyStep = (content: string): TourStep => ({
@@ -85,14 +99,7 @@ export const HANDS_ON_TOUR_STEPS: Record<HandsOnVariant, TourStep[]> = {
       content: "渡辺さんの勤務の12時から13時をドラッグしましょう。",
     },
     // 開いたメニューの「休憩」を照らす。メニューと重ならないよう、項目の左に出す。
-    {
-      target: HANDS_ON_BREAK_MENU_ITEM,
-      placement: "left",
-      content: "「休憩」を選びましょう",
-      zIndex: MENU_ITEM_TOUR_Z_INDEX,
-      // 照らす範囲をメニューの幅に収め、メニューの外の後ろの行を照らさない。
-      spotlightPadding: 0,
-    },
+    menuItemStep(HANDS_ON_BREAK_MENU_ITEM, "「休憩」を選びましょう"),
     CONFIRM_STEP,
   ],
   // くわしく表示もシンプル表示の最初の吹き出しにそろえる。
@@ -105,12 +112,19 @@ export const HANDS_ON_TOUR_STEPS: Record<HandsOnVariant, TourStep[]> = {
     storyStep("やっぱり18時〜20時はキッチンを担当してもらいましょう。"),
     { target: rowOf(SATO_STAFF_ID), placement: "bottom", content: "18時〜20時をドラッグしましょう" },
     // 範囲のメニューは選んだ範囲の下に開く。メニューと重ならないよう、項目の左に出す。
-    { target: HANDS_ON_KITCHEN_MENU_ITEM, placement: "left", content: "キッチンを選択しましょう" },
+    menuItemStep(HANDS_ON_KITCHEN_MENU_ITEM, "キッチンを選択しましょう"),
     {
       target: '[data-tour="auto-create-button"]',
       placement: "bottom-end",
-      title: "自動で作る",
-      content: "「自動作成」を押すと、希望と必要人数から下書きを作れます。",
+      title: "自動作成も可能です",
+      content: "「自動作成」を押すと、希望と必要人数から下書きを作成します。",
+    },
+    // 開いた自動作成の画面の「作成する」を照らす。画面のほかの所も暗くし、「作成する」だけを押せるようにする。
+    {
+      target: HANDS_ON_AUTO_CREATE_SUBMIT,
+      placement: "bottom-end",
+      content: "「作成する」を押しましょう",
+      zIndex: DIALOG_TOUR_Z_INDEX,
     },
     CONFIRM_STEP,
   ],
@@ -124,7 +138,7 @@ export const HANDS_ON_TODO_LABELS: Record<HandsOnVariant, string[]> = {
 /** 吹き出しの手順の番号ごとに、「やること」のどの項目にあたるか。いくつかの吹き出しで1つの項目を進めることがある。 */
 export const HANDS_ON_TODO_INDEX: Record<HandsOnVariant, number[]> = {
   simple: [0, 1, 2, 2, 3],
-  detail: [0, 1, 1, 1, 2, 2, 2, 3, 4],
+  detail: [0, 1, 1, 1, 2, 2, 2, 3, 3, 4],
 };
 
 /**
@@ -149,7 +163,7 @@ export const HANDS_ON_SP_ACTIONS_MENU = '[data-tour="sp-actions-menu"]';
 /** 開いている「保存・確定」のメニューの「シフトを確定」。 */
 export const HANDS_ON_SP_CONFIRM_ITEM = `${OPEN_MENU} [data-tour="confirm-button"]`;
 /** 開いている自動作成の画面の「作成する」。 */
-export const HANDS_ON_SP_AUTO_CREATE_SUBMIT = `${OPEN_DIALOG} [data-tour="auto-create-submit"]`;
+export const HANDS_ON_SP_AUTO_CREATE_SUBMIT = HANDS_ON_AUTO_CREATE_SUBMIT;
 
 const spRequestStep = (variant: HandsOnVariant): HandsOnSpGuideStep => ({
   target: rowOf(SATO_STAFF_ID),

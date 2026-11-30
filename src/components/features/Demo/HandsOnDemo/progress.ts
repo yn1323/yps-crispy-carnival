@@ -33,6 +33,8 @@ type StepInput = {
   kitchenStoryRead: boolean;
   /** 勤務の範囲をドラッグして開くメニューに、次に選ぶ項目（シンプル表示は「休憩」、くわしく表示は「キッチン」）が出ている。 */
   rangeMenuOpen: boolean;
+  /** くわしく表示で、自動作成の画面が開いている。 */
+  autoCreateOpen: boolean;
 };
 
 const findShift = (shifts: ShiftData[], staffId: string, date: string) =>
@@ -45,7 +47,8 @@ const workSegments = (shift: ShiftData | undefined) => shift?.positions.filter(i
  * シンプル：0 希望を確かめる、1 勤務時間を設定する、2 渡辺さんの12時〜13時をドラッグする、3 開いたメニューで「休憩」を選ぶ、
  * 4 確定する。
  * くわしく：0 希望を確かめる、1 ホールを任せる話、2 右上のホールを押す、3 17時〜22時をドラッグする、
- * 4 キッチンに変える話、5 18時〜20時をドラッグする、6 キッチンを選ぶ、7 自動で作る、8 確定する。
+ * 4 キッチンに変える話、5 18時〜20時をドラッグする、6 キッチンを選ぶ、7 「自動作成」を押す、
+ * 8 開いた画面の「作成する」を押す、9 確定する。
  * くわしく表示は話の順に進めるが、先に勤務やキッチンを入れたときは、その先の手順へ進める。
  */
 export const getHandsOnStepIndex = ({
@@ -58,18 +61,19 @@ export const getHandsOnStepIndex = ({
   hallPicked,
   kitchenStoryRead,
   rangeMenuOpen,
+  autoCreateOpen,
 }: StepInput): number => {
   if (!acknowledged) return 0;
 
   if (variant === "detail") {
     // 自動作成は手で入れた勤務も作り直すため、作り終えたら確定へ進める。
-    if (autoCreated) return 8;
+    if (autoCreated) return 9;
     const satoWork = workSegments(findShift(shifts, SATO_STAFF_ID, day1));
     if (satoWork.length === 0) {
       if (!hallStoryRead) return 1;
       return hallPicked ? 3 : 2;
     }
-    if (satoWork.some((segment) => segment.positionId === HANDS_ON_KITCHEN_ID)) return 7;
+    if (satoWork.some((segment) => segment.positionId === HANDS_ON_KITCHEN_ID)) return autoCreateOpen ? 8 : 7;
     if (!kitchenStoryRead) return 4;
     return rangeMenuOpen ? 6 : 5;
   }
@@ -153,8 +157,11 @@ export const buildHandsOnCompletedShifts = (variant: HandsOnVariant, scenario: H
   });
 };
 
-/** シンプル表示のPCで、開いたメニューの「休憩」を選ぶ手順の番号。 */
-export const HANDS_ON_BREAK_MENU_STEP = 3;
+/**
+ * PCで、開いたメニューや画面の中を照らす手順の番号。シンプル表示はメニューの「休憩」、
+ * くわしく表示はメニューの「キッチン」と、自動作成の画面の「作成する」。
+ */
+export const HANDS_ON_LAYER_STEPS: Record<HandsOnVariant, readonly number[]> = { simple: [3], detail: [6, 8] };
 /** スマートフォンで、佐藤さんの勤務を入れる最後の手順（「変更する」を押す）の番号。この手順を終えたときに褒める。 */
 export const HANDS_ON_SP_WORK_SET_STEP: Record<HandsOnVariant, number> = { simple: 3, detail: 3 };
 

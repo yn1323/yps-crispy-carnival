@@ -44,6 +44,7 @@ type StepFlags = {
   hallPicked?: boolean;
   kitchenStoryRead?: boolean;
   rangeMenuOpen?: boolean;
+  autoCreateOpen?: boolean;
 };
 
 const step = (variant: "simple" | "detail", shifts: ShiftData[], flags: StepFlags = {}) =>
@@ -57,6 +58,7 @@ const step = (variant: "simple" | "detail", shifts: ShiftData[], flags: StepFlag
     hallPicked: flags.hallPicked ?? false,
     kitchenStoryRead: flags.kitchenStoryRead ?? false,
     rangeMenuOpen: flags.rangeMenuOpen ?? false,
+    autoCreateOpen: flags.autoCreateOpen ?? false,
   });
 
 describe("シンプル表示の案内の手順", () => {
@@ -128,8 +130,13 @@ describe("くわしく表示の案内の手順", () => {
     expect(step("detail", kitchenWork, { kitchenStoryRead: true, rangeMenuOpen: true })).toBe(7);
   });
 
+  it("自動作成の画面が開いたら、「作成する」を押す手順にする", () => {
+    expect(step("detail", kitchenWork, { autoCreateOpen: true })).toBe(8);
+  });
+
   it("自動作成を終えたら、手で入れた勤務によらず確定する手順にする", () => {
-    expect(step("detail", [], { autoCreated: true })).toBe(8);
+    expect(step("detail", [], { autoCreated: true })).toBe(9);
+    expect(step("detail", [], { autoCreated: true, autoCreateOpen: true })).toBe(9);
   });
 
   it("「次へ」を押すまでは、自動作成を終えていても希望を確かめる手順にとどまる", () => {
