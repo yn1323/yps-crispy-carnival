@@ -51,13 +51,20 @@ export const HandsOnTourTooltip = ({ index, size, step, tooltipProps }: TooltipR
       ) : (
         <>
           {step.title && (
-            <Text textStyle="md" fontWeight={700} color="gray.900" lineHeight="1.45">
+            <Text textStyle="md" fontWeight={700} color="gray.900" lineHeight="1.45" wordBreak="auto-phrase">
               {step.title}
             </Text>
           )}
           {step.content &&
             (step.title ? (
-              <Text mt={1.5} textStyle="bodySm" color="gray.600" lineHeight="1.75" whiteSpace="pre-line">
+              <Text
+                mt={1.5}
+                textStyle="bodySm"
+                color="gray.600"
+                lineHeight="1.75"
+                whiteSpace="pre-line"
+                wordBreak="auto-phrase"
+              >
                 {step.content}
               </Text>
             ) : (
@@ -67,6 +74,11 @@ export const HandsOnTourTooltip = ({ index, size, step, tooltipProps }: TooltipR
               </Text>
             ))}
         </>
+      )}
+      {data?.note && (
+        <Text mt={1.5} textStyle="xs" color="gray.500" lineHeight="1.6" wordBreak="auto-phrase">
+          {data.note}
+        </Text>
       )}
       <Flex mt={3} align="center" justify="space-between" gap={3}>
         <Text textStyle="caption" fontWeight={600} color="gray.400" fontVariantNumeric="tabular-nums">

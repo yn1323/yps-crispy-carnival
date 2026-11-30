@@ -14,6 +14,7 @@ const meta = {
     deadlineLabel: "11/30(月) 23:59",
     periodStart: "2026-12-01",
     confirmRows: [],
+    showsPositionNote: false,
     onNext: () => {},
   },
   parameters: { layout: "fullscreen" },
@@ -44,14 +45,12 @@ export const Sent: Story = {
   },
 };
 
-/** 照らす案内を「次へ」で最後まで進める。吹き出しは、位置を決めてから現れる。 */
+/** 照らす案内を「次へ」で進める。吹き出しは、位置を決めてから現れる。 */
 const walkTour = async (texts: string[]) => {
   for (const text of texts) {
     await waitFor(() => expect(screen.getByText(text)).toBeVisible(), { timeout: 3000 });
     await userEvent.click(screen.getByRole("button", { name: "次へ" }));
   }
-  // 最後の「次へ」で、照らす案内を片付ける。
-  await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
 };
 
 /**
@@ -59,12 +58,15 @@ const walkTour = async (texts: string[]) => {
  */
 export const StaffMessage: Story = {
   args: { scene: "staffMessage" },
-  play: () =>
-    walkTour([
+  play: async () => {
+    await walkTour([
       "スタッフごとに専用のお知らせが届きます",
       "お知らせには提出期限が入ります",
       "リンクから提出画面へ進みます",
-    ]),
+    ]);
+    // 最後の「次へ」で、照らす案内を片付ける。
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+  },
 };
 
 /** 希望が届いたとき。スタッフからシフトリへ、カレンダーのアイコンが飛ぶ。 */
@@ -89,16 +91,30 @@ const CONFIRM_ROWS = [
 
 /**
  * 確定のお知らせ。シフト表で入れた勤務を日ごとに並べ、勤務がない日は休みにする。
- * スタッフの名前、その人の勤務、「全員のシフトを確認する」の順に照らし、「次へ」で1つずつ説明する。
+ * スタッフの名前、その人の勤務、「全員のシフトを確認する」の順に照らして説明する。
+ * 最後は「次へ」を出さず、照らした「全員のシフトを確認する」を押してもらう。
  */
 export const ConfirmMessage: Story = {
   args: { scene: "confirmMessage", confirmRows: CONFIRM_ROWS },
-  play: () =>
-    walkTour([
-      "スタッフごとにシフトが届きます",
-      "個別の勤務日・時間が届きます",
-      "先ほどの全体画面のシフトも必要に応じて確認できます",
-    ]),
+  play: async ({ canvasElement }) => {
+    await walkTour(["スタッフごとにシフトが届きます", "個別の勤務日・時間が届きます"]);
+    await waitFor(() => expect(screen.getByText("先ほどの全体画面のシフトも必要に応じて確認できます")).toBeVisible(), {
+      timeout: 3000,
+    });
+    await expect(screen.queryByRole("button", { name: "次へ" })).not.toBeInTheDocument();
+    await expect(within(canvasElement).getByRole("button", { name: "全員のシフトを確認する" })).toBeEnabled();
+  },
+};
+
+/** くわしく表示の確定のお知らせ。勤務の説明に、ポジションは「全員のシフトを確認」から見られることを添える。 */
+export const ConfirmMessageWithPositionNote: Story = {
+  args: { scene: "confirmMessage", confirmRows: CONFIRM_ROWS, showsPositionNote: true },
+  play: async () => {
+    await walkTour(["スタッフごとにシフトが届きます"]);
+    await waitFor(() => expect(screen.getByText("※ポジションは「全員のシフトを確認」から見れます")).toBeVisible(), {
+      timeout: 3000,
+    });
+  },
 };
 
 export const ConfirmMessageMobile: Story = {

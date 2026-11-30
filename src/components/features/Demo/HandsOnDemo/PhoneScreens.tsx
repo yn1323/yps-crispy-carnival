@@ -50,24 +50,12 @@ export const PhoneFrame = ({ scale, animatesResize = false, children }: PhoneFra
 const LINE_BACKGROUND = "#8aa6c8";
 const LINE_HEADER_BACKGROUND = "#7690b3";
 
-/** お知らせの下のボタンの見た目。押せるボタンにするときも、見せるだけのときも同じにする。 */
-const CTA_STYLE = {
-  w: "full",
-  bg: "teal.600",
-  color: "white",
-  borderRadius: "md",
-  py: 2,
-  textAlign: "center",
-  fontSize: "xs",
-  fontWeight: "bold",
-} as const;
-
 type LineChatProps = {
   title: string;
   children: ReactNode;
   cta: string;
-  /** 渡すと、下のボタンを押せるボタンにする。 */
-  onCtaClick?: () => void;
+  /** 下のボタンを押した。 */
+  onCtaClick: () => void;
   /** 下のボタンを照らすときの目印（`data-tour`）。 */
   ctaTour: string;
 };
@@ -93,28 +81,29 @@ const LineChat = ({ title, children, cta, onCtaClick, ctaTour }: LineChatProps) 
           {children}
         </Box>
         <Box borderTopWidth="1px" borderColor="gray.200" px={4} py={3}>
-          {onCtaClick ? (
-            <chakra.button
-              type="button"
-              {...CTA_STYLE}
-              data-tour={ctaTour}
-              cursor="pointer"
-              _hover={{ bg: "teal.700" }}
-              _focusVisible={{
-                outlineWidth: "2px",
-                outlineStyle: "solid",
-                outlineColor: "teal.500",
-                outlineOffset: "2px",
-              }}
-              onClick={onCtaClick}
-            >
-              {cta}
-            </chakra.button>
-          ) : (
-            <Box {...CTA_STYLE} data-tour={ctaTour}>
-              {cta}
-            </Box>
-          )}
+          <chakra.button
+            type="button"
+            w="full"
+            bg="teal.600"
+            color="white"
+            borderRadius="md"
+            py={2}
+            textAlign="center"
+            fontSize="xs"
+            fontWeight="bold"
+            data-tour={ctaTour}
+            cursor="pointer"
+            _hover={{ bg: "teal.700" }}
+            _focusVisible={{
+              outlineWidth: "2px",
+              outlineStyle: "solid",
+              outlineColor: "teal.500",
+              outlineOffset: "2px",
+            }}
+            onClick={onCtaClick}
+          >
+            {cta}
+          </chakra.button>
         </Box>
       </Box>
     </Box>
@@ -165,6 +154,8 @@ type ConfirmProps = {
   staffName: string;
   periodLabel: string;
   rows: ConfirmRow[];
+  /** 「全員のシフトを確認する」を押した。 */
+  onCtaClick: () => void;
 };
 
 /** 確定のお知らせで照らす場所の目印（`data-tour`）。スタッフの名前、その人の勤務、全員のシフトを見るボタン。 */
@@ -174,11 +165,15 @@ export const CONFIRM_MESSAGE_TOUR_TARGETS = {
   all: "confirm-message-all",
 } as const;
 
-/** 確定すると、スタッフに届くお知らせ。その人の勤務を日ごとに並べる。 */
-export const LineConfirmScreen = ({ shopName, staffName, periodLabel, rows }: ConfirmProps) => (
+/**
+ * 確定すると、スタッフに届くお知らせ。その人の勤務を日ごとに並べる。
+ * 「全員のシフトを確認する」を押すと、閲覧だけのシフト画面へ進む。
+ */
+export const LineConfirmScreen = ({ shopName, staffName, periodLabel, rows, onCtaClick }: ConfirmProps) => (
   <LineChat
     title={`${shopName}\n✅ シフト確定`}
     cta="全員のシフトを確認する"
+    onCtaClick={onCtaClick}
     ctaTour={CONFIRM_MESSAGE_TOUR_TARGETS.all}
   >
     <Text fontSize="xs" color="gray.900" data-tour={CONFIRM_MESSAGE_TOUR_TARGETS.staff}>

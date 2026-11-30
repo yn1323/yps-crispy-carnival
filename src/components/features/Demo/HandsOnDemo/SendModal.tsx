@@ -330,23 +330,36 @@ const StaffAnswerNotice = ({ step }: { step: HandsOnStaffSubmitStep }) => {
 };
 
 /**
- * お知らせで照らして説明する場所と文。「次へ」で1つずつ進め、最後の「次へ」で次の場面へ進む。
- * 文は1文だけなので、見出しを付けず、見出しと同じ強さで見せる。
+ * お知らせで照らして説明する場所と文。「次へ」で1つずつ進める。
+ * 文が1文だけのときは見出しを付けず、見出しと同じ強さで見せる。
+ * press：「次へ」を出さず、照らしたボタンを押して次の場面へ進む。添える文で、押すよう促す。
+ * note：本文の下に、小さめの灰色の文字で添える注記。
  */
-type PhoneTourNote = readonly [target: string, content: string];
+type PhoneTourNote = { target: string; text: string; press?: string; note?: string };
 
 /** スタッフに届いた提出依頼のお知らせ。最後の「希望シフトを提出する」は、照らしている間は押しても進める。 */
-const RECRUIT_MESSAGE_NOTES: readonly PhoneTourNote[] = [
-  [RECRUIT_MESSAGE_TOUR_TARGETS.staff, "スタッフごとに専用のお知らせが届きます"],
-  [RECRUIT_MESSAGE_TOUR_TARGETS.deadline, "お知らせには提出期限が入ります"],
-  [RECRUIT_MESSAGE_TOUR_TARGETS.cta, "リンクから提出画面へ進みます"],
+const RECRUIT_MESSAGE_NOTES: PhoneTourNote[] = [
+  { target: RECRUIT_MESSAGE_TOUR_TARGETS.staff, text: "スタッフごとに専用のお知らせが届きます" },
+  { target: RECRUIT_MESSAGE_TOUR_TARGETS.deadline, text: "お知らせには提出期限が入ります" },
+  { target: RECRUIT_MESSAGE_TOUR_TARGETS.cta, text: "リンクから提出画面へ進みます" },
 ];
 
-/** スタッフに届いた確定のお知らせ。 */
-const CONFIRM_MESSAGE_NOTES: readonly PhoneTourNote[] = [
-  [CONFIRM_MESSAGE_TOUR_TARGETS.staff, "スタッフごとにシフトが届きます"],
-  [CONFIRM_MESSAGE_TOUR_TARGETS.shifts, "個別の勤務日・時間が届きます"],
-  [CONFIRM_MESSAGE_TOUR_TARGETS.all, "先ほどの全体画面のシフトも必要に応じて確認できます"],
+/**
+ * スタッフに届いた確定のお知らせ。最後は「全員のシフトを確認する」を押してもらい、閲覧だけのシフト画面へ進む。
+ * くわしく表示では、お知らせにポジションが出ないことを、勤務の説明に添える。
+ */
+const buildConfirmMessageNotes = (showsPositionNote: boolean): PhoneTourNote[] => [
+  { target: CONFIRM_MESSAGE_TOUR_TARGETS.staff, text: "スタッフごとにシフトが届きます" },
+  {
+    target: CONFIRM_MESSAGE_TOUR_TARGETS.shifts,
+    text: "個別の勤務日・時間が届きます",
+    note: showsPositionNote ? "※ポジションは「全員のシフトを確認」から見れます" : undefined,
+  },
+  {
+    target: CONFIRM_MESSAGE_TOUR_TARGETS.all,
+    text: "先ほどの全体画面のシフトも必要に応じて確認できます",
+    press: "ボタンを押してみましょう。",
+  },
 ];
 
 /**
@@ -355,20 +368,21 @@ const CONFIRM_MESSAGE_NOTES: readonly PhoneTourNote[] = [
  */
 const PHONE_TOUR_OFFSET = { base: 10, lg: 56 } as const;
 
-const buildPhoneTourSteps = (notes: readonly PhoneTourNote[], offset: number): TourStep[] =>
-  notes.map(([target, content]) => ({
+const buildPhoneTourSteps = (notes: PhoneTourNote[], offset: number): TourStep[] =>
+  notes.map(({ target, text, press, note }) => ({
     target: `[data-tour="${target}"]`,
     placement: "right",
     offset,
-    content,
-    data: { showsNext: true } satisfies HandsOnTourStepData,
+    // 押すよう促す文を添えるときは、説明を見出しにして、促す文を本文にする。
+    ...(press ? { title: text, content: press } : { content: text }),
+    data: { showsNext: !press, note } satisfies HandsOnTourStepData,
   }));
 
 /** 枠を開く動きを終えてから照らす。動きの途中で照らすと、照らす場所がずれる。 */
 const PHONE_TOUR_DELAY_MS = 600;
 
 /** お知らせを照らす案内。シフト表の吹き出しと同じく、照らした所のほかは暗くし、押しても反応しない。 */
-const PhoneTour = ({ notes, onNext }: { notes: readonly PhoneTourNote[]; onNext: () => void }) => {
+const PhoneTour = ({ notes, onNext }: { notes: PhoneTourNote[]; onNext: () => void }) => {
   const tourRef = useRef<TourHandle>(null);
   const [isReady, setReady] = useState(false);
   const [stepIndex, setStepIndex] = useState(0);
@@ -439,6 +453,7 @@ type PhoneViewProps = {
   deadlineLabel: string;
   periodStart: string;
   confirmRows: ConfirmRow[];
+  showsPositionNote: boolean;
   onNext: () => void;
 };
 
@@ -452,9 +467,11 @@ const PhoneView = ({
   deadlineLabel,
   periodStart,
   confirmRows,
+  showsPositionNote,
   onNext,
 }: PhoneViewProps) => {
   const [staffProgress, setStaffProgress] = useState<HandsOnStaffSubmitProgress>({ progress: 0, step: "choose" });
+  const confirmMessageNotes = useMemo(() => buildConfirmMessageNotes(showsPositionNote), [showsPositionNote]);
   // 提出画面を自動で操作している間だけ、「自動で再生中」と下の線を出す。提出を押す番になったら外す。
   const isAutoPlaying = scene === "staffAnswer" && staffProgress.step !== "submit" && staffProgress.step !== "update";
   const scale = usePhoneScale(area, isAutoPlaying);
@@ -486,13 +503,19 @@ const PhoneView = ({
             </>
           )}
           {scene === "confirmMessage" && (
-            <LineConfirmScreen shopName={shopName} staffName={staffName} periodLabel={periodLabel} rows={confirmRows} />
+            <LineConfirmScreen
+              shopName={shopName}
+              staffName={staffName}
+              periodLabel={periodLabel}
+              rows={confirmRows}
+              onCtaClick={onNext}
+            />
           )}
         </PhoneFrame>
       </Flex>
       {isAutoPlaying && <AutoPlayProgress progress={staffProgress.progress} />}
       {scene === "staffMessage" && <PhoneTour notes={RECRUIT_MESSAGE_NOTES} onNext={onNext} />}
-      {scene === "confirmMessage" && <PhoneTour notes={CONFIRM_MESSAGE_NOTES} onNext={onNext} />}
+      {scene === "confirmMessage" && <PhoneTour notes={confirmMessageNotes} onNext={onNext} />}
     </Box>
   );
 };
@@ -505,6 +528,8 @@ type Props = {
   deadlineLabel: string;
   periodStart: string;
   confirmRows: ConfirmRow[];
+  /** 確定のお知らせの説明に、ポジションは「全員のシフトを確認」から見られることを添えるか。くわしく表示で添える。 */
+  showsPositionNote: boolean;
   /** 場面の中で、次へ進む操作をした。 */
   onNext: () => void;
 };

@@ -60,11 +60,19 @@ describe("体験デモの場面の流れ", () => {
     expect(run(at("staffMessage"), { type: "advance", from: "sent" })).toEqual(at("staffMessage"));
   });
 
-  it("シフト表で確定すると、その時の下書きを持って送る場面へ進み、お知らせを経て完成の画面で止まる", () => {
+  it("シフト表で確定すると、その時の下書きを持って送る場面へ進み、お知らせと閲覧だけのシフト画面を経て完成の画面で止まる", () => {
     const sent = run(at("board"), { type: "confirm", shifts: confirmedShifts });
     expect(sent).toEqual(at("confirmSent", { confirmedShifts }));
 
-    const praise = run(sent, { type: "advance", from: "confirmSent" }, { type: "advance", from: "confirmMessage" });
+    const praise = run(
+      sent,
+      { type: "advance", from: "confirmSent" },
+      { type: "advance", from: "confirmMessage" },
+      { type: "advance", from: "confirmView" },
+    );
+    expect(run(sent, { type: "advance", from: "confirmSent" }, { type: "advance", from: "confirmMessage" })).toEqual(
+      at("confirmView", { confirmedShifts }),
+    );
     expect(praise).toEqual(at("praise", { confirmedShifts }));
     expect(run(praise, { type: "advance", from: "praise" })).toBe(praise);
   });
@@ -95,7 +103,7 @@ describe("上の段の手順を押したとき", () => {
     },
   );
 
-  it.each(["confirmSent", "confirmMessage", "praise"] as const)(
+  it.each(["confirmSent", "confirmMessage", "confirmView", "praise"] as const)(
     "%sから2を押すと、確定した下書きと作り直しの番号を残したまま、シフト表へ戻る",
     (scene) => {
       expect(run(at(scene, { confirmedShifts, runId: 2 }), { type: "jump", chapter: 2 })).toEqual(
@@ -111,7 +119,7 @@ describe("上の段の手順を押したとき", () => {
     },
   );
 
-  it.each(["confirmMessage", "praise"] as const)(
+  it.each(["confirmMessage", "confirmView", "praise"] as const)(
     "%sから3を押すと、確定した下書きを残したまま、確定したシフトを送る場面からやり直す",
     (scene) => {
       expect(run(at(scene, { confirmedShifts, runId: 2 }), { type: "jump", chapter: 3 })).toEqual(
@@ -144,6 +152,7 @@ describe("上の段の手順", () => {
     ["board", 2],
     ["confirmSent", 3],
     ["confirmMessage", 3],
+    ["confirmView", 3],
     ["praise", 4],
   ] as const)("%sは%iにする", (scene, chapter) => {
     expect(getHandsOnChapter(scene)).toBe(chapter);

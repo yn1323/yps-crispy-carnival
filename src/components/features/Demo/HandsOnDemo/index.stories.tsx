@@ -79,16 +79,20 @@ export const JumpsBetweenChapters: Story = {
     const shifts = (await canvas.findByText("▼あなたのシフト")).parentElement as HTMLElement;
     await expect(within(shifts).getAllByText("17:00-22:00")).toHaveLength(2);
 
-    // 照らして説明する3つを「次へ」で進めると、完成の画面へ進む。
-    for (const text of [
-      "スタッフごとにシフトが届きます",
-      "個別の勤務日・時間が届きます",
-      "先ほどの全体画面のシフトも必要に応じて確認できます",
-    ]) {
+    // 照らして説明する2つを「次へ」で進め、3つ目で「全員のシフトを確認する」を押すと、閲覧だけのシフト画面へ進む。
+    for (const text of ["スタッフごとにシフトが届きます", "個別の勤務日・時間が届きます"]) {
       // 吹き出しは、位置を決めてから現れる。
       await waitFor(() => expect(screen.getByText(text)).toBeVisible(), { timeout: 3000 });
       await userEvent.click(screen.getByRole("button", { name: "次へ" }));
     }
+    await waitFor(() => expect(screen.getByText("先ほどの全体画面のシフトも必要に応じて確認できます")).toBeVisible(), {
+      timeout: 3000,
+    });
+    await userEvent.click(canvas.getByRole("button", { name: "全員のシフトを確認する" }));
+
+    // 閲覧だけの画面の案内の「終了する」で、完成の画面へ進む。
+    const guide = await screen.findByRole("region", { name: "スタッフが見る画面の案内" });
+    await userEvent.click(within(guide).getByRole("button", { name: "終了する" }));
     await expect(await canvas.findByRole("heading", { name: "シフトの完成です！" })).toBeInTheDocument();
   },
 };

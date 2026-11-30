@@ -6,8 +6,9 @@ import { BREAK_STAFF_ID, HANDS_ON_KITCHEN_ID, HANDS_ON_POSITIONS, SATO_STAFF_ID 
 /**
  * showsNext：吹き出しに「次へ」を出す。読むだけで、進める操作がない手順に付ける。
  * story：人のアイコンを添えて、話の流れとして見せる。
+ * note：本文の下に、小さめの灰色の文字で添える注記。
  */
-export type HandsOnTourStepData = { showsNext?: boolean; story?: boolean };
+export type HandsOnTourStepData = { showsNext?: boolean; story?: boolean; note?: string };
 
 /**
  * 吹き出しの重なり順。範囲を選んだときのメニュー（Chakraのdropdown、1000）、自動作成と休憩のダイアログを、

@@ -10,6 +10,7 @@ export type HandsOnScene =
   | "board"
   | "confirmSent"
   | "confirmMessage"
+  | "confirmView"
   | "praise";
 
 export type HandsOnFlowState = {
@@ -23,7 +24,7 @@ export type HandsOnFlowState = {
 export type HandsOnFlowEvent =
   | { type: "start" }
   /**
-   * 場面の中で、次へ進む操作をした。送る場面とお知らせのボタン、スタッフの提出、確定のお知らせの最後の「次へ」である。
+   * 場面の中で、次へ進む操作をした。送る場面とお知らせのボタン、スタッフの提出、閲覧だけのシフト画面の「終了する」である。
    * `from`の場面のままのときだけ進め、続けて押しても1つだけ進める。
    */
   | { type: "advance"; from: HandsOnScene }
@@ -38,7 +39,8 @@ const NEXT_SCENE: Partial<Record<HandsOnScene, HandsOnScene>> = {
   staffAnswer: "collected",
   collected: "board",
   confirmSent: "confirmMessage",
-  confirmMessage: "praise",
+  confirmMessage: "confirmView",
+  confirmView: "praise",
 };
 
 export const initialHandsOnFlowState: HandsOnFlowState = { scene: "start", confirmedShifts: null, runId: 0 };
@@ -80,6 +82,7 @@ export const getHandsOnChapter = (scene: HandsOnScene): 1 | 2 | 3 | 4 => {
       return 2;
     case "confirmSent":
     case "confirmMessage":
+    case "confirmView":
       return 3;
     case "praise":
       return 4;

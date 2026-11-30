@@ -3,6 +3,7 @@ import { type Dispatch, type RefObject, useCallback, useMemo, useReducer, useRef
 import { formatDateWithWeekday } from "@/src/domains/shift/date";
 import type { ShiftData } from "@/src/domains/shift/types";
 import { BoardStep, type BoardStepHandle } from "./BoardStep";
+import { ConfirmViewScene } from "./ConfirmViewScene";
 import {
   getHandsOnChapter,
   type HandsOnFlowEvent,
@@ -38,7 +39,8 @@ type ScenesProps = {
 const HandsOnScenes = ({ variant, periodStart, state, dispatch, boardRef }: ScenesProps) => {
   const scenario = useMemo(() => buildHandsOnScenario(periodStart), [periodStart]);
   const { scene } = state;
-  const isConfirmScene = scene === "confirmSent" || scene === "confirmMessage" || scene === "praise";
+  const isConfirmScene =
+    scene === "confirmSent" || scene === "confirmMessage" || scene === "confirmView" || scene === "praise";
   const showsBoard = scene === "board" || isConfirmScene;
   // 送る下書き。シフト表を通らずに上の段から移ったときは、手順を終えたときの下書きを送る。
   const sentShifts = useMemo(
@@ -79,8 +81,12 @@ const HandsOnScenes = ({ variant, periodStart, state, dispatch, boardRef }: Scen
           deadlineLabel={`${formatDateWithWeekday(scenario.deadline)} 23:59`}
           periodStart={periodStart}
           confirmRows={confirmRows}
+          showsPositionNote={variant === "detail"}
           onNext={handleNext}
         />
+      )}
+      {scene === "confirmView" && sentShifts && (
+        <ConfirmViewScene variant={variant} scenario={scenario} shifts={sentShifts} onFinish={handleNext} />
       )}
       {scene === "praise" && <PraiseScene onContinue={handleContinue} />}
     </>
