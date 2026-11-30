@@ -196,18 +196,6 @@ export const AutoCreateDialog = ({
             )}
           </Stack>
         )}
-        {isRequirementMissing && (
-          <Box borderWidth="1px" borderColor="orange.200" bg="orange.50" borderRadius="md" px={3} py={2.5}>
-            <Text fontSize="sm" lineHeight="tall" color="gray.800">
-              自動作成には必要人数の設定が必要です
-            </Text>
-            {onOpenSetup && (
-              <Button variant="plain" size="sm" h="auto" p={0} mt={1} color="teal.700" onClick={onOpenSetup}>
-                必要人数設定を開く
-              </Button>
-            )}
-          </Box>
-        )}
         {showsAi && (
           <Text fontSize="xs" lineHeight="tall" color="gray.600">
             ※AIに送られる情報は、
@@ -227,6 +215,19 @@ export const AutoCreateDialog = ({
             </LegalDocumentLink>
             で確認できます。
           </Text>
+        )}
+        {/* 必要人数がないことの知らせは、AIに送られる情報の案内の下に出す。 */}
+        {isRequirementMissing && (
+          <Box borderWidth="1px" borderColor="orange.200" bg="orange.50" borderRadius="md" px={3} py={2.5}>
+            <Text fontSize="sm" lineHeight="tall" color="gray.800">
+              自動作成には必要人数の設定が必要です
+            </Text>
+            {onOpenSetup && (
+              <Button variant="plain" size="sm" h="auto" p={0} mt={1} color="teal.700" onClick={onOpenSetup}>
+                必要人数設定を開く
+              </Button>
+            )}
+          </Box>
         )}
       </Stack>
     </Dialog>
