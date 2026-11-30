@@ -50,16 +50,20 @@ const ARRIVE_DURATION_S = 0.55;
  * 届いた希望を並べる動き。並べ終えたら外し、そのあとドラッグで出す範囲の表示には動きを付けない。
  * 外さないと、ドラッグ中の範囲の表示まで、行ごとにずらした時間だけ見えなくなる。
  */
-const buildArriveCss = (staffIds: string[]) =>
+const buildArriveCss = (staffIds: string[], timeScale: number) =>
   staffIds
     .map(
       (staffId, index) =>
         // 行の2つ目の子が時間の欄で、その中の2つ目以降が希望の枠と勤務のバーである。
-        `[data-tour="shift-row-${staffId}"] > :nth-child(2) > :nth-child(n+2) { animation: hodArrive ${ARRIVE_DURATION_S}s cubic-bezier(.2,.8,.2,1) ${(ARRIVE_START_S + index * ARRIVE_STEP_S).toFixed(2)}s both; }`,
+        `[data-tour="shift-row-${staffId}"] > :nth-child(2) > :nth-child(n+2) { animation: hodArrive ${(ARRIVE_DURATION_S * timeScale).toFixed(3)}s cubic-bezier(.2,.8,.2,1) ${((ARRIVE_START_S + index * ARRIVE_STEP_S) * timeScale).toFixed(3)}s both; }`,
     )
     .join("\n");
 
 const TOUR_DELAY_MS = 900;
+/** 届いた希望を並べ終えてから、案内を出すまでの間。 */
+const TOUR_AFTER_ARRIVE_MS = 300;
+/** スマートフォンでは、シフト表を開いてから最初の案内を出すまでの時間を、PCの半分にする。 */
+const SP_TIME_SCALE = 0.5;
 
 /** スマートフォンで、開いている画面とメニューから読む、案内を進めるための状態。 */
 type SpScreenState = {
@@ -155,7 +159,10 @@ export const BoardStep = ({ variant, scenario, completedShifts, isBackdrop, onCo
         .map((staff) => staff.id),
     [scenario.staffs, initialShifts, day1],
   );
-  const arriveDoneMs = Math.round((ARRIVE_START_S + arriveStaffIds.length * ARRIVE_STEP_S + ARRIVE_DURATION_S) * 1000);
+  const timeScale = isPc ? 1 : SP_TIME_SCALE;
+  const arriveDoneMs = Math.round(
+    (ARRIVE_START_S + arriveStaffIds.length * ARRIVE_STEP_S + ARRIVE_DURATION_S) * 1000 * timeScale,
+  );
 
   const [isTourReady, setTourReady] = useState(false);
   // 確定したあとの場面の後ろに置かれたら、案内は終えたものとする。そこからシフト表へ戻ったときは、
@@ -166,13 +173,14 @@ export const BoardStep = ({ variant, scenario, completedShifts, isBackdrop, onCo
   }, [isBackdrop]);
   const [isArriving, setArriving] = useState(arrives);
   useEffect(() => {
-    const tourTimer = window.setTimeout(() => setTourReady(true), arrives ? arriveDoneMs + 300 : TOUR_DELAY_MS);
+    const tourDelayMs = arrives ? arriveDoneMs + TOUR_AFTER_ARRIVE_MS * timeScale : TOUR_DELAY_MS * timeScale;
+    const tourTimer = window.setTimeout(() => setTourReady(true), tourDelayMs);
     const arriveTimer = arrives ? window.setTimeout(() => setArriving(false), arriveDoneMs) : undefined;
     return () => {
       window.clearTimeout(tourTimer);
       if (arriveTimer !== undefined) window.clearTimeout(arriveTimer);
     };
-  }, [arrives, arriveDoneMs]);
+  }, [arrives, arriveDoneMs, timeScale]);
 
   const stepIndex = isPc
     ? getHandsOnStepIndex({
@@ -356,7 +364,7 @@ export const BoardStep = ({ variant, scenario, completedShifts, isBackdrop, onCo
     // 動きを終えたあとも残すと重なりの基準（stacking context）が残り、範囲を選んだときのメニューが吹き出しの暗い面の下に入る。
     // そのため、終えたあとは動きを残さない（backwards）。
     <Box h="full" style={{ animation: "hodSceneIn .4s ease-out backwards" }}>
-      {isArriving && <style>{buildArriveCss(arriveStaffIds)}</style>}
+      {isArriving && <style>{buildArriveCss(arriveStaffIds, timeScale)}</style>}
       <ShiftForm
         shopId="hands-on-demo-shop"
         staffs={scenario.staffs}
