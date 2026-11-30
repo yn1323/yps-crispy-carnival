@@ -99,7 +99,7 @@ export const JumpsBetweenChapters: Story = {
 
 /**
  * 確定したあとの場面からシフト表へ戻ると、案内を終えたものとして、吹き出しと暗くした面を出さない。
- * 「まだシフトを操作してみる」と同じく、どこでも自由に操作できるようにするため。
+ * 「シフト作成をもっとよく見る」と同じく、どこでも自由に操作できるようにするため。
  */
 export const ReturnsToBoardWithoutGuide: Story = {
   parameters: { screenshot: { skip: true } },

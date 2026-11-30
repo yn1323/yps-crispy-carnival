@@ -126,13 +126,13 @@ const Crackers = () => {
 };
 
 type Props = {
-  /** 「まだシフトを操作してみる」を押した。シフト表へ戻り、確定した下書きのまま操作を続ける。 */
+  /** 「シフト作成をもっとよく見る」を押した。シフト表へ戻り、確定した下書きのまま操作を続ける。 */
   onContinue: () => void;
 };
 
 /**
  * シフトの完成を、シフトリのロゴと、紙吹雪とクラッカーで祝う。主の行動は「シフトリを使ってみる」で、
- * 白抜きの「まだシフトを操作してみる」から、シフト表へ戻って操作を続けることもできる。
+ * 白抜きの「シフト作成をもっとよく見る」から、シフト表へ戻って操作を続けることもできる。
  */
 export const PraiseScene = ({ onContinue }: Props) => (
   <Flex
@@ -201,7 +201,7 @@ export const PraiseScene = ({ onContinue }: Props) => (
           fontWeight="bold"
           onClick={onContinue}
         >
-          まだシフトを操作してみる
+          シフト作成をもっとよく見る
         </Button>
       </Flex>
     </Flex>
