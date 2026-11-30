@@ -19,14 +19,20 @@ describe("体験デモの募集の期間", () => {
     expect(getHandsOnPeriodStart(today)).toBe(expected);
   });
 
-  it("2週間の日付と、ボタン、お知らせ、提出期限の表示を作る", () => {
+  it("1週間の日付と、ボタン、お知らせ、提出期限の表示を作る", () => {
     const scenario = buildHandsOnScenario("2026-12-01");
 
-    expect(scenario.dates).toHaveLength(14);
-    expect(scenario.dates[0]).toBe("2026-12-01");
-    expect(scenario.dates[13]).toBe("2026-12-14");
-    expect(scenario.startLabel).toBe("12/1〜12/14の募集を開始");
-    expect(scenario.periodLabel).toBe("12/1(火)〜12/14(月)");
+    expect(scenario.dates).toEqual([
+      "2026-12-01",
+      "2026-12-02",
+      "2026-12-03",
+      "2026-12-04",
+      "2026-12-05",
+      "2026-12-06",
+      "2026-12-07",
+    ]);
+    expect(scenario.startLabel).toBe("12/1〜12/7の募集を開始");
+    expect(scenario.periodLabel).toBe("12/1(火)〜12/7(月)");
     expect(scenario.deadline).toBe("2026-11-30");
   });
 });
@@ -67,7 +73,7 @@ describe("体験デモのスタッフと希望", () => {
   it("くわしく表示の必要人数は、平日と土日でテンプレートを分ける", () => {
     const templateNames = scenario.staffing.days.map((day) => [day.date, day.templateName]);
 
-    expect(templateNames.slice(0, 7)).toEqual([
+    expect(templateNames).toEqual([
       ["2026-12-01", "平日"],
       ["2026-12-02", "平日"],
       ["2026-12-03", "平日"],
@@ -92,7 +98,7 @@ describe("体験デモのスタッフと希望", () => {
     }).toEqual({
       staffName: "佐藤 大輔",
       periodStart: "2026-12-01",
-      periodEnd: "2026-12-14",
+      periodEnd: "2026-12-07",
       deadline: "2026-11-30",
       hasSubmitted: false,
       existingRequests: [],

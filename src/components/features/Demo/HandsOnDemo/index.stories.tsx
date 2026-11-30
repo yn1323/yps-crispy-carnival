@@ -26,14 +26,22 @@ export const StartMobile: Story = {
   },
 };
 
-/** 募集を開始すると、提出依頼を送る場面に進み、上の段の手順は1のままにする。 */
+/**
+ * 募集を開始すると、提出依頼を送る場面に進む。どの場面も利用者の操作で進み、上の段の手順は1のままにする。
+ * 送る動きを終えると見出しの場所が「提出LINEを見てみる」に替わり、押すとスタッフに届いたお知らせへ進む。
+ * お知らせの「希望シフトを提出する」を押すと、スタッフの提出画面へ進む。
+ */
 export const StartsRecruitment: Story = {
   parameters: { screenshot: { skip: true } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(await canvas.findByRole("button", { name: "12/1〜12/14の募集を開始" }));
-
+    await userEvent.click(await canvas.findByRole("button", { name: "12/1〜12/7の募集を開始" }));
     await expect(await canvas.findByRole("status")).toHaveTextContent("提出依頼を自動で送ります");
+
+    await userEvent.click(await canvas.findByRole("button", { name: "提出LINEを見てみる" }, { timeout: 5000 }));
+    await userEvent.click(await canvas.findByRole("button", { name: "希望シフトを提出する" }));
+
+    await expect(await canvas.findByTitle("スタッフが希望を出す画面")).toBeInTheDocument();
     await expect(canvas.getByRole("button", { current: "step" })).toHaveAccessibleName("希望シフトを集める");
   },
 };
@@ -50,20 +58,26 @@ export const JumpsBetweenChapters: Story = {
 
     await expect(await screen.findByRole("region", { name: "やること" })).toBeInTheDocument();
     await expect(canvas.getByRole("button", { current: "step" })).toHaveAccessibleName("シフトを作る");
-    // 届いた希望を並べ終えて操作できるようになると、知らせを出す。
-    await waitFor(
-      () => expect(screen.getAllByRole("status").map((status) => status.textContent)).toContain("ここから操作できます"),
-      { timeout: 5000 },
-    );
+    // 届いた希望を並べ終えると、吹き出しで案内を始める。
+    await expect(await screen.findByText("点線が希望シフトです", undefined, { timeout: 5000 })).toBeInTheDocument();
 
     await userEvent.click(canvas.getByRole("button", { name: "確定シフトを送る" }));
     await expect(await canvas.findByRole("status")).toHaveTextContent("確定したシフトを自動で送ります");
     await expect(canvas.getByRole("button", { current: "step" })).toHaveAccessibleName("確定シフトを送る");
 
-    // 送る場面は決まった時間で、届いたお知らせへ進む。
-    const caption = await canvas.findByText("スタッフに届いたお知らせ", undefined, { timeout: 6000 });
+    // 送る動きを終えると見出しの場所に出るボタンで、届いたお知らせへ進む。
+    await userEvent.click(await canvas.findByRole("button", { name: "確定したシフトを見る" }, { timeout: 5000 }));
     // シフト表で何もしていないため、佐藤さんの勤務は、始まりの下書きにある3日目と5日目だけが届く。
-    await expect(within(caption.parentElement as HTMLElement).getAllByText("17:00-22:00")).toHaveLength(2);
+    const shifts = (await canvas.findByText("▼あなたのシフト")).parentElement as HTMLElement;
+    await expect(within(shifts).getAllByText("17:00-22:00")).toHaveLength(2);
+
+    // 照らして説明する3つを「次へ」で進めると、完成の画面へ進む。
+    for (const text of ["スタッフごとにシフトが届きます", "その人の勤務時間が届きます", "全員のシフトも確認できます"]) {
+      // 吹き出しは、位置を決めてから現れる。
+      await waitFor(() => expect(screen.getByText(text)).toBeVisible(), { timeout: 3000 });
+      await userEvent.click(screen.getByRole("button", { name: "次へ" }));
+    }
+    await expect(await canvas.findByRole("heading", { name: "シフトの完成です！" })).toBeInTheDocument();
   },
 };
 
@@ -83,11 +97,9 @@ export const ReturnsToBoardWithoutGuide: Story = {
     await expect(await canvas.findByRole("status")).toHaveTextContent("確定したシフトを自動で送ります");
     await userEvent.click(canvas.getByRole("button", { name: "シフトを作る" }));
 
-    await waitFor(() =>
-      expect(screen.getAllByRole("status").map((status) => status.textContent)).toContain("ここから操作できます"),
-    );
-    // 吹き出し（react-joyrideのalertdialog）を出さない。
-    await expect(screen.findByRole("alertdialog", undefined, { timeout: 1500 })).rejects.toThrow();
+    await expect(await screen.findByRole("region", { name: "やること" })).toBeInTheDocument();
+    // 吹き出し（react-joyrideのalertdialog）を出さない。吹き出しを出すまでの待ち時間より長く確かめる。
+    await expect(screen.findByRole("alertdialog", undefined, { timeout: 2000 })).rejects.toThrow();
   },
 };
 
@@ -113,11 +125,8 @@ export const ListsStaffInScenarioOrder: Story = {
     const canvas = within(canvasElement);
     await userEvent.click(await canvas.findByRole("button", { name: "シフトを作る" }));
 
-    // 届いた希望を並べ終えて操作できるようになってから、並びを確かめる。
-    await waitFor(
-      () => expect(screen.getAllByRole("status").map((status) => status.textContent)).toContain("ここから操作できます"),
-      { timeout: 5000 },
-    );
+    // 届いた希望を並べ終えて、吹き出しで案内を始めてから、並びを確かめる。
+    await screen.findByText("点線が希望シフトです", undefined, { timeout: 5000 });
     await expect(readStaffOrder(canvasElement)).toEqual(DAY1_STAFF_ORDER);
   },
 };

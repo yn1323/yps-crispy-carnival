@@ -1,18 +1,29 @@
-import { Box, Flex, Text } from "@chakra-ui/react";
+import { Box, chakra, Flex, Text } from "@chakra-ui/react";
 import type { ReactNode } from "react";
-import { Cursor } from "./Cursor";
+import { HANDS_ON_PRESS_TARGET_ATTRIBUTE } from "./motion";
 import type { ConfirmRow } from "./progress";
 
 /** スマートフォンの枠。中の画面は幅280px、高さ540pxで描き、`scale`で全体を拡大する。 */
 export const PHONE_FRAME_SIZE = { width: 300, height: 560 } as const;
 export const PHONE_SCREEN_SIZE = { width: 280, height: 540 } as const;
 
-export const PhoneFrame = ({ scale, children }: { scale: number; children: ReactNode }) => (
+/** 枠の大きさを変えるときに、なめらかに変える時間。 */
+const RESIZE_TRANSITION = ".35s ease";
+
+type PhoneFrameProps = {
+  scale: number;
+  /** 場面の途中で大きさを変えるときに、なめらかに変える。場面を開いたときの大きさには使わない。 */
+  animatesResize?: boolean;
+  children: ReactNode;
+};
+
+export const PhoneFrame = ({ scale, animatesResize = false, children }: PhoneFrameProps) => (
   <Box
     w={`${PHONE_FRAME_SIZE.width * scale}px`}
     h={`${PHONE_FRAME_SIZE.height * scale}px`}
     flexShrink={0}
     position="relative"
+    style={animatesResize ? { transition: `width ${RESIZE_TRANSITION}, height ${RESIZE_TRANSITION}` } : undefined}
   >
     <Box
       position="absolute"
@@ -24,7 +35,11 @@ export const PhoneFrame = ({ scale, children }: { scale: number; children: React
       bg="gray.900"
       p="10px"
       boxShadow="xl"
-      style={{ transform: `scale(${scale})`, transformOrigin: "top left" }}
+      style={{
+        transform: `scale(${scale})`,
+        transformOrigin: "top left",
+        transition: animatesResize ? `transform ${RESIZE_TRANSITION}` : undefined,
+      }}
     >
       <Box w="full" h="full" borderRadius="28px" overflow="hidden" bg="white" position="relative">
         {children}
@@ -33,38 +48,35 @@ export const PhoneFrame = ({ scale, children }: { scale: number; children: React
   </Box>
 );
 
-/** 押せる場所だと分かるよう、カーソルが近づいてクリックする動きを繰り返す。 */
-const TapHint = () => (
-  <Box position="absolute" left="70%" top="36%" w={0} h={0} pointerEvents="none" aria-hidden>
-    <Box
-      position="absolute"
-      left="-14px"
-      top="-14px"
-      boxSize={7}
-      borderRadius="full"
-      borderWidth="3px"
-      borderColor="whiteAlpha.900"
-      style={{ animation: "hodTapRipple 2.2s ease-out infinite" }}
-    />
-    <Cursor style={{ animation: "hodTapHand 2.2s ease-in-out infinite" }} />
-  </Box>
-);
-
 const LINE_BACKGROUND = "#8aa6c8";
 const LINE_HEADER_BACKGROUND = "#7690b3";
 
-/** LINEのトークに届いたお知らせ。文面は製品が送るお知らせと同じにする。 */
-const LineChat = ({
-  title,
-  children,
-  cta,
-  showsTapHint = false,
-}: {
+/** お知らせの下のボタンの見た目。押せるボタンにするときも、見せるだけのときも同じにする。 */
+const CTA_STYLE = {
+  w: "full",
+  bg: "teal.600",
+  color: "white",
+  borderRadius: "md",
+  py: 2,
+  textAlign: "center",
+  fontSize: "xs",
+  fontWeight: "bold",
+} as const;
+
+type LineChatProps = {
   title: string;
   children: ReactNode;
   cta: string;
-  showsTapHint?: boolean;
-}) => (
+  /** 渡すと、下のボタンを押せるボタンにする。 */
+  onCtaClick?: () => void;
+  /** 下のボタンに光の輪を広げ、押す場所だと示す。 */
+  highlightsCta?: boolean;
+  /** 下のボタンを照らすときの目印（`data-tour`）。 */
+  ctaTour?: string;
+};
+
+/** LINEのトークに届いたお知らせ。文面は製品が送るお知らせと同じにする。 */
+const LineChat = ({ title, children, cta, onCtaClick, highlightsCta = false, ctaTour }: LineChatProps) => (
   <Box h="full" bg={LINE_BACKGROUND}>
     <Flex align="center" justify="space-between" px={4} py={3} bg={LINE_HEADER_BACKGROUND} color="white">
       <Text fontSize="sm" fontWeight="bold">
@@ -84,20 +96,29 @@ const LineChat = ({
           {children}
         </Box>
         <Box borderTopWidth="1px" borderColor="gray.200" px={4} py={3}>
-          <Box position="relative">
-            <Box
-              bg="teal.600"
-              color="white"
-              borderRadius="md"
-              py={2}
-              textAlign="center"
-              fontSize="xs"
-              fontWeight="bold"
+          {onCtaClick ? (
+            <chakra.button
+              type="button"
+              {...CTA_STYLE}
+              data-tour={ctaTour}
+              {...(highlightsCta ? { [HANDS_ON_PRESS_TARGET_ATTRIBUTE]: "" } : {})}
+              cursor="pointer"
+              _hover={{ bg: "teal.700" }}
+              _focusVisible={{
+                outlineWidth: "2px",
+                outlineStyle: "solid",
+                outlineColor: "teal.500",
+                outlineOffset: "2px",
+              }}
+              onClick={onCtaClick}
             >
               {cta}
+            </chakra.button>
+          ) : (
+            <Box {...CTA_STYLE} data-tour={ctaTour}>
+              {cta}
             </Box>
-            {showsTapHint && <TapHint />}
-          </Box>
+          )}
         </Box>
       </Box>
     </Box>
@@ -109,11 +130,27 @@ type RecruitProps = {
   staffName: string;
   periodLabel: string;
   deadlineLabel: string;
+  /** 「希望シフトを提出する」を押した。 */
+  onCtaClick: () => void;
+  /** 「希望シフトを提出する」に光の輪を広げ、押す場所だと示す。 */
+  highlightsCta: boolean;
 };
 
-/** 募集を開始すると、スタッフに届くお知らせ。 */
-export const LineRecruitScreen = ({ shopName, staffName, periodLabel, deadlineLabel }: RecruitProps) => (
-  <LineChat title={`${shopName}\n📩 シフト提出のお願い`} cta="希望シフトを提出する" showsTapHint>
+/** 募集を開始すると、スタッフに届くお知らせ。「希望シフトを提出する」を押すと、提出画面へ進む。 */
+export const LineRecruitScreen = ({
+  shopName,
+  staffName,
+  periodLabel,
+  deadlineLabel,
+  onCtaClick,
+  highlightsCta,
+}: RecruitProps) => (
+  <LineChat
+    title={`${shopName}\n📩 シフト提出のお願い`}
+    cta="希望シフトを提出する"
+    onCtaClick={onCtaClick}
+    highlightsCta={highlightsCta}
+  >
     <Text fontSize="xs" color="gray.900">
       {staffName}さん
     </Text>
@@ -136,34 +173,40 @@ type ConfirmProps = {
   rows: ConfirmRow[];
 };
 
-const VISIBLE_CONFIRM_ROWS = 6;
+/** 確定のお知らせで照らす場所の目印（`data-tour`）。スタッフの名前、その人の勤務、全員のシフトを見るボタン。 */
+export const CONFIRM_MESSAGE_TOUR_TARGETS = {
+  staff: "confirm-message-staff",
+  shifts: "confirm-message-shifts",
+  all: "confirm-message-all",
+} as const;
 
 /** 確定すると、スタッフに届くお知らせ。その人の勤務を日ごとに並べる。 */
 export const LineConfirmScreen = ({ shopName, staffName, periodLabel, rows }: ConfirmProps) => (
-  <LineChat title={`${shopName}\n✅ シフト確定`} cta="全員のシフトを確認する">
-    <Text fontSize="xs" color="gray.900">
+  <LineChat
+    title={`${shopName}\n✅ シフト確定`}
+    cta="全員のシフトを確認する"
+    ctaTour={CONFIRM_MESSAGE_TOUR_TARGETS.all}
+  >
+    <Text fontSize="xs" color="gray.900" data-tour={CONFIRM_MESSAGE_TOUR_TARGETS.staff}>
       {staffName}さん
     </Text>
     <Text fontSize="xs" color="gray.900" mt={1.5}>
       {periodLabel}のシフトが確定しました。
     </Text>
-    <Text fontSize="xs" fontWeight="bold" color="gray.900" mt={3}>
-      ▼あなたのシフト
-    </Text>
-    <Flex direction="column" gap={1} mt={1.5}>
-      {rows.slice(0, VISIBLE_CONFIRM_ROWS).map((row) => (
-        <Flex key={row.dateLabel} justify="space-between" fontSize="xs">
-          <Text color={row.timeLabel ? "gray.900" : "gray.500"}>{row.dateLabel}</Text>
-          <Text fontWeight={row.timeLabel ? "bold" : "normal"} color={row.timeLabel ? "gray.900" : "gray.500"}>
-            {row.timeLabel ?? "休み"}
-          </Text>
-        </Flex>
-      ))}
-      {rows.length > VISIBLE_CONFIRM_ROWS && (
-        <Text fontSize="xs" color="gray.400" textAlign="center" aria-hidden>
-          ⋮
-        </Text>
-      )}
-    </Flex>
+    <Box mt={3} data-tour={CONFIRM_MESSAGE_TOUR_TARGETS.shifts}>
+      <Text fontSize="xs" fontWeight="bold" color="gray.900">
+        ▼あなたのシフト
+      </Text>
+      <Flex direction="column" gap={1} mt={1.5}>
+        {rows.map((row) => (
+          <Flex key={row.dateLabel} justify="space-between" fontSize="xs">
+            <Text color={row.timeLabel ? "gray.900" : "gray.500"}>{row.dateLabel}</Text>
+            <Text fontWeight={row.timeLabel ? "bold" : "normal"} color={row.timeLabel ? "gray.900" : "gray.500"}>
+              {row.timeLabel ?? "休み"}
+            </Text>
+          </Flex>
+        ))}
+      </Flex>
+    </Box>
   </LineChat>
 );

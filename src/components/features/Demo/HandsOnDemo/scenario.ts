@@ -1,5 +1,6 @@
 // 体験デモ「シフトを作ってみよう！」の架空の店舗、スタッフ、募集。
-// 募集の期間は開いた日の翌月の1日から2週間にし、日付が過去にならないようにする。
+// 募集の期間は開いた日の翌月の1日から1週間にし、日付が過去にならないようにする。
+// 1週間にすると、スタッフの提出画面で「希望シフトを提出」まで、スクロールせずに見える。
 
 import { getLegalDocumentsForAudience } from "@/convex/legal/documents";
 import { buildAutoAssignments } from "@/convex/shiftBoard/autoCreate/buildAutoAssignments";
@@ -11,7 +12,7 @@ import { addDays, formatDateShort, formatDateWithWeekday, getDayOfWeek, todayJST
 import type { PositionType, ShiftData, StaffType, TimeRange } from "@/src/domains/shift/types";
 
 export const HANDS_ON_SHOP_NAME = "居酒屋シフトリ";
-const PERIOD_DAYS = 14;
+const PERIOD_DAYS = 7;
 
 const HALL_ID = "position-hall";
 const KITCHEN_ID = "position-kitchen";
@@ -219,7 +220,7 @@ export const getHandsOnPeriodStart = (today: string = todayJST()): string => {
 
 export type HandsOnScenario = {
   dates: string[];
-  /** 「11/30(月)〜12/13(日)」の形。お知らせの本文に使う。 */
+  /** 「12/1(火)〜12/7(月)」の形。お知らせの本文に使う。 */
   periodLabel: string;
   /** 募集を開始するボタンの文言。 */
   startLabel: string;

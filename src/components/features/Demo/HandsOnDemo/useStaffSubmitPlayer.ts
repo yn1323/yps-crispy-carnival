@@ -1,6 +1,7 @@
 // スタッフの提出画面を、カーソルで自動で操作する。本物の画面の部品へ、利用者の操作と同じイベントを送る。
-// 部品が見つからない手順は飛ばし、最後まで進める。
+// 部品が見つからない手順は飛ばし、最後まで進める。提出は利用者に押してもらうため、押す前で止める。
 import { useEffect, useState } from "react";
+import { HANDS_ON_PRESS_TARGET_ATTRIBUTE } from "./motion";
 import type { HandsOnStaffSubmitStep } from "./staffSubmitEmbed";
 
 export type PlayerCursor = {
@@ -21,14 +22,17 @@ type Plan = {
   /** メモを書く日と、書く内容。 */
   noteDate: string;
   note: string;
+  /** 一度出勤にしてから、×で休みに戻す日。 */
+  removeDate: string;
 };
 
 type Options = {
   plan: Plan;
-  /** 手順を1つ終えるたびと、次の手順へ移ったときに、終えた割合（0から1）といまの手順を知らせる。 */
+  /**
+   * 手順を1つ終えるたびと、次の手順へ移ったときに、終えた割合（0から1）といまの手順を知らせる。
+   * 自動の操作を終えると、利用者が提出を押すのを待つ手順（submit）を知らせる。
+   */
   onProgress: (progress: number, step: HandsOnStaffSubmitStep) => void;
-  /** 提出まで終えたあと、完了の画面を見せてから呼ぶ。 */
-  onFinished: () => void;
 };
 
 const POLL_MS = 50;
@@ -48,10 +52,13 @@ const findElement = async <T extends Element>(find: () => T | null | undefined):
 };
 
 const dayCard = (date: string) => `[data-day-card="${date}"]`;
-/** 休みに戻すボタンを示して止まる時間。押さずに、説明を読む間だけ止まる。 */
-const REMOVE_HINT_MS = 3000;
-/** 提出したあと、完了の画面を見せる時間。 */
-const FINISHED_VIEW_MS = 2400;
+/** ×で休みに戻したあと、説明を読む間だけ止まる時間。 */
+const REMOVE_VIEW_MS = 2000;
+/**
+ * 提出のボタンの下に空ける高さ。体験デモは、スマートフォンの枠の下に、提出を押すよう促す知らせを重ねて出すため、
+ * ボタンがその知らせに隠れないようにする。
+ */
+const SUBMIT_BOTTOM_CLEARANCE_PX = 110;
 const OPEN_SELECT_CONTENT = '[data-scope="select"][data-part="content"][data-state="open"]';
 
 const setInputValue = (input: HTMLInputElement, value: string) => {
@@ -61,7 +68,7 @@ const setInputValue = (input: HTMLInputElement, value: string) => {
   input.dispatchEvent(new Event("input", { bubbles: true }));
 };
 
-export const useStaffSubmitPlayer = ({ plan, onProgress, onFinished }: Options) => {
+export const useStaffSubmitPlayer = ({ plan, onProgress }: Options) => {
   const [cursor, setCursor] = useState<PlayerCursor | null>(null);
 
   // 1回だけ再生する。planと知らせる先は、読み込んだ画面ごとに決まっている。
@@ -116,8 +123,8 @@ export const useStaffSubmitPlayer = ({ plan, onProgress, onFinished }: Options) 
       await wait(450);
     };
 
-    // 進み具合は、出勤にする日ごと、最初の日の開始と終了、メモ、休みに戻すボタン、提出の手順を数えて決める。
-    const total = plan.dates.length + 5;
+    // 進み具合は、出勤にする日ごと、最初の日の開始と終了、メモ、休みに戻す手順を数えて決める。
+    const total = plan.dates.length + 4;
     let done = 0;
     let step: HandsOnStaffSubmitStep = "choose";
     const report = () => onProgress(Math.min(1, done / total), step);
@@ -187,38 +194,43 @@ export const useStaffSubmitPlayer = ({ plan, onProgress, onFinished }: Options) 
       }
       advance();
 
-      // 休みに戻すボタンを示す。押さずに止まり、説明を読む間を取る。
+      // 希望を出さない日を一度出勤にしてから、×で休みに戻す。戻したあと、説明を読む間を取る。
       if (cancelled) return;
       moveOn("remove");
-      const removeButton = document.querySelector<HTMLElement>(
-        `${dayCard(plan.dates[0])} button[aria-label="休みに戻す"]`,
+      const removeToggle = document.querySelector<HTMLElement>(
+        `${dayCard(plan.removeDate)} button[aria-label$="を出勤希望にする"]`,
       );
-      if (removeButton) {
-        await moveTo(removeButton, 550);
-        await wait(REMOVE_HINT_MS);
+      if (removeToggle) {
+        await moveTo(removeToggle, 550, 0.18, 0.5);
+        await press(removeToggle);
+        const removeButton = await findElement(() =>
+          document.querySelector<HTMLElement>(`${dayCard(plan.removeDate)} button[aria-label="休みに戻す"]`),
+        );
+        if (removeButton && !cancelled) {
+          await wait(700);
+          await moveTo(removeButton, 550);
+          await press(removeButton);
+        }
       }
+      await wait(REMOVE_VIEW_MS);
       advance();
 
+      // 提出は利用者に押してもらう。提出のボタンを見える位置へ送り、光の輪で示してから、カーソルを消して待つ。
       if (cancelled) return;
-      const submit = Array.from(document.querySelectorAll<HTMLButtonElement>("button")).find((button) =>
-        button.textContent?.includes("希望シフトを提出"),
-      );
+      const submit = document.querySelector<HTMLElement>('button[data-submit-action="primary"]');
       if (submit) {
-        // scrollIntoViewは、読み込む側の画面の箱までスクロールさせ、スマートフォンの枠の下に余白を作る。
-        // この画面の中だけを、提出のボタンが中央に来るまで送る。
         const rect = submit.getBoundingClientRect();
-        window.scrollBy({ top: rect.top + rect.height / 2 - window.innerHeight / 2, behavior: "smooth" });
-        await wait(1000);
-        await moveTo(submit, 500);
-        await press(submit);
+        const overflow = rect.bottom - (window.innerHeight - SUBMIT_BOTTOM_CLEARANCE_PX);
+        // scrollIntoViewは、読み込む側の画面の箱までスクロールさせるため、この画面の中だけを送る。
+        if (overflow > 0) {
+          window.scrollBy({ top: overflow, behavior: "smooth" });
+          await wait(600);
+        }
+        submit.setAttribute(HANDS_ON_PRESS_TARGET_ATTRIBUTE, "");
       }
-      // 見つからずに飛ばした手順があっても、提出の手順で最後まで伸ばす。
-      done = total;
-      moveOn("update");
-      await wait(300);
       setCursor(null);
-      await wait(FINISHED_VIEW_MS);
-      if (!cancelled) onFinished();
+      done = total;
+      moveOn("submit");
     };
 
     void play();

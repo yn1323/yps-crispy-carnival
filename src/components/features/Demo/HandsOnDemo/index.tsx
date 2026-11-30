@@ -1,11 +1,10 @@
 import { ClientOnly } from "@tanstack/react-router";
-import { type Dispatch, type RefObject, useCallback, useEffect, useMemo, useReducer, useRef } from "react";
+import { type Dispatch, type RefObject, useCallback, useMemo, useReducer, useRef } from "react";
 import { formatDateWithWeekday } from "@/src/domains/shift/date";
 import type { ShiftData } from "@/src/domains/shift/types";
 import { BoardStep, type BoardStepHandle } from "./BoardStep";
 import {
   getHandsOnChapter,
-  HANDS_ON_SCENE_DURATIONS,
   type HandsOnFlowEvent,
   type HandsOnFlowState,
   initialHandsOnFlowState,
@@ -51,7 +50,7 @@ const HandsOnScenes = ({ variant, periodStart, state, dispatch, boardRef }: Scen
     [sentShifts, scenario.dates],
   );
   const handleStart = useCallback(() => dispatch({ type: "start" }), [dispatch]);
-  const handleStaffSubmitted = useCallback(() => dispatch({ type: "staffSubmitted" }), [dispatch]);
+  const handleNext = useCallback(() => dispatch({ type: "advance", from: scene }), [dispatch, scene]);
   const handleConfirm = useCallback((shifts: ShiftData[]) => dispatch({ type: "confirm", shifts }), [dispatch]);
   // 完成の画面から、上の段の「シフトを作る」と同じく、確定した下書きのままシフト表へ戻る。
   const handleContinue = useCallback(() => dispatch({ type: "jump", chapter: 2 }), [dispatch]);
@@ -80,7 +79,7 @@ const HandsOnScenes = ({ variant, periodStart, state, dispatch, boardRef }: Scen
           deadlineLabel={`${formatDateWithWeekday(scenario.deadline)} 23:59`}
           periodStart={periodStart}
           confirmRows={confirmRows}
-          onStaffSubmitted={handleStaffSubmitted}
+          onNext={handleNext}
         />
       )}
       {scene === "praise" && <PraiseScene onContinue={handleContinue} />}
@@ -101,13 +100,6 @@ type Props = {
 export const HandsOnDemo = ({ variant, periodStart }: Props) => {
   const [state, dispatch] = useReducer(reduceHandsOnFlow, initialHandsOnFlowState);
   const boardRef = useRef<BoardStepHandle | null>(null);
-
-  useEffect(() => {
-    const duration = HANDS_ON_SCENE_DURATIONS[state.scene];
-    if (duration === undefined) return;
-    const timer = window.setTimeout(() => dispatch({ type: "advance", from: state.scene }), duration);
-    return () => window.clearTimeout(timer);
-  }, [state.scene]);
 
   const handleReset = useCallback(() => {
     boardRef.current?.endTour();

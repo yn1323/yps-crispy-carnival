@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, within } from "storybook/test";
+import { expect, screen, userEvent, waitFor, within } from "storybook/test";
+import { HANDS_ON_KEYFRAMES } from "./motion";
 import { SendModal } from "./SendModal";
 
 const meta = {
@@ -9,16 +10,17 @@ const meta = {
     scene: "sent",
     shopName: "居酒屋シフトリ",
     staffName: "佐藤 大輔",
-    periodLabel: "12/1(火)〜12/14(月)",
+    periodLabel: "12/1(火)〜12/7(月)",
     deadlineLabel: "11/30(月) 23:59",
     periodStart: "2026-12-01",
     confirmRows: [],
-    onStaffSubmitted: () => {},
+    onNext: () => {},
   },
   parameters: { layout: "fullscreen" },
   decorators: [
     (Story) => (
       <div style={{ position: "relative", height: "100dvh" }}>
+        <style>{HANDS_ON_KEYFRAMES}</style>
         <Story />
       </div>
     ),
@@ -28,25 +30,25 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-/** 募集を開始したとき。シフトリからスタッフへ、メールのアイコンが飛ぶ。上に「自動で再生中」を出す。 */
+/** 募集を開始したとき。シフトリからスタッフへ、メールのアイコンが飛ぶ。飛び終えると、見出しの場所が「提出LINEを見てみる」に替わる。 */
 export const Sent: Story = {
   play: async ({ canvasElement }) => {
-    await expect(within(canvasElement).getByText("自動で再生中")).toBeVisible();
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByRole("button", { name: "提出LINEを見てみる" }, { timeout: 5000 })).toBeEnabled();
+    await expect(canvas.queryByText("提出依頼を自動で送ります")).not.toBeInTheDocument();
   },
 };
 
 /**
- * スタッフに届いたお知らせ。押す場所を、カーソルの動きで示す。スマートフォンの枠の上にも「自動で再生中」を出す。
- * お知らせの中身を、短い説明で添える。
+ * スタッフに届いたお知らせ。説明を画面の下に1つずつ出し、出し終えたら「希望シフトを提出する」を押すよう促す。
  */
 export const StaffMessage: Story = {
   args: { scene: "staffMessage" },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByText("自動で再生中")).toBeVisible();
-    await expect(canvas.getByText("スタッフごとに専用のお知らせが届きます")).toBeVisible();
-    await expect(canvas.getByText("お知らせには提出期限が入ります")).toBeVisible();
-    await expect(canvas.getByText("リンクから提出画面へ進みます")).toBeVisible();
+    // 3つの説明を出し終えると、押すよう促す知らせに替わる。
+    await waitFor(() => expect(canvas.getByText("ボタンをクリックしてみよう")).toBeVisible(), { timeout: 12000 });
+    await expect(canvas.getByRole("button", { name: "希望シフトを提出する" })).toBeEnabled();
   },
 };
 
@@ -60,24 +62,30 @@ export const ConfirmSent: Story = {
   args: { scene: "confirmSent" },
 };
 
-/** 確定のお知らせ。シフト表で入れた勤務を日ごとに並べ、勤務がない日は休みにする。お知らせの中身を短い説明で添える。 */
+const CONFIRM_ROWS = [
+  { dateLabel: "12/1(火)", timeLabel: "17:00-22:00" },
+  { dateLabel: "12/2(水)", timeLabel: null },
+  { dateLabel: "12/3(木)", timeLabel: "17:00-22:00" },
+  { dateLabel: "12/4(金)", timeLabel: null },
+  { dateLabel: "12/5(土)", timeLabel: "17:00-22:00" },
+  { dateLabel: "12/6(日)", timeLabel: null },
+  { dateLabel: "12/7(月)", timeLabel: null },
+];
+
+/**
+ * 確定のお知らせ。シフト表で入れた勤務を日ごとに並べ、勤務がない日は休みにする。
+ * スタッフの名前、その人の勤務、「全員のシフトを確認する」の順に照らし、「次へ」で1つずつ説明する。
+ */
 export const ConfirmMessage: Story = {
-  args: {
-    scene: "confirmMessage",
-    confirmRows: [
-      { dateLabel: "12/1(火)", timeLabel: "17:00-22:00" },
-      { dateLabel: "12/2(水)", timeLabel: null },
-      { dateLabel: "12/3(木)", timeLabel: "17:00-22:00" },
-      { dateLabel: "12/4(金)", timeLabel: null },
-      { dateLabel: "12/5(土)", timeLabel: "17:00-22:00" },
-      { dateLabel: "12/6(日)", timeLabel: null },
-      { dateLabel: "12/7(月)", timeLabel: null },
-    ],
-  },
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    await expect(canvas.getByText("スタッフごとにシフト表が届きます")).toBeVisible();
-    await expect(canvas.getByText("リンクから全員のシフトも確認できます")).toBeVisible();
+  args: { scene: "confirmMessage", confirmRows: CONFIRM_ROWS },
+  play: async () => {
+    for (const text of ["スタッフごとにシフトが届きます", "その人の勤務時間が届きます", "全員のシフトも確認できます"]) {
+      // 吹き出しは、位置を決めてから現れる。
+      await waitFor(() => expect(screen.getByText(text)).toBeVisible(), { timeout: 3000 });
+      await userEvent.click(screen.getByRole("button", { name: "次へ" }));
+    }
+    // 最後の「次へ」で、照らす案内を片付ける。
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
   },
 };
 

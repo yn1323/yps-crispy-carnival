@@ -7,17 +7,20 @@ export const HANDS_ON_STAFF_SUBMIT_PATH = "/shifts/demo-submit";
 /** 枠の中の画面の大きさ。スマートフォンと同じ幅で描き、枠に合わせて縮める。 */
 export const HANDS_ON_STAFF_SUBMIT_VIEWPORT = { width: 390, height: 752 } as const;
 
-/** 提出まで終えたことを、読み込んだ側へ知らせるmessageの種類。値は持たない。 */
+/** 利用者が提出を押し、完了の画面を見せ終えたことを、読み込んだ側へ知らせるmessageの種類。値は持たない。 */
 export const HANDS_ON_STAFF_SUBMIT_DONE_MESSAGE = "shiftori:hands-on-staff-submit-done";
 
 /**
  * 自動で操作した手順の進み具合（0から1の数）と、いまの手順を、読み込んだ側へ知らせるmessageの種類。
- * 入力した値は送らない。
+ * 自動の操作を終えて、利用者が提出を押すのを待つときと、利用者が提出したときにも送る。入力した値は送らない。
  */
 export const HANDS_ON_STAFF_SUBMIT_PROGRESS_MESSAGE = "shiftori:hands-on-staff-submit-progress";
 
-/** 提出画面の自動操作の手順。日と時間を選ぶ、メモを書く、休みに戻すボタンを示す、提出したあと。 */
-export const HANDS_ON_STAFF_SUBMIT_STEPS = ["choose", "memo", "remove", "update"] as const;
+/**
+ * 提出画面の手順。choose：日と時間を選ぶ、memo：メモを書く、remove：×で休みに戻す、
+ * submit：自動の操作を終え、利用者が「希望シフトを提出」を押すのを待つ、update：利用者が提出したあと。
+ */
+export const HANDS_ON_STAFF_SUBMIT_STEPS = ["choose", "memo", "remove", "submit", "update"] as const;
 export type HandsOnStaffSubmitStep = (typeof HANDS_ON_STAFF_SUBMIT_STEPS)[number];
 
 export type HandsOnStaffSubmitProgress = { progress: number; step: HandsOnStaffSubmitStep };

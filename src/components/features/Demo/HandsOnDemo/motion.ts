@@ -4,6 +4,9 @@
 /** 体験デモの一番外側に付ける属性。動きを減らす設定の対象をこの中に限る。 */
 export const HANDS_ON_ROOT_ATTRIBUTE = "data-hands-on-demo";
 
+/** 次に押してほしいボタンに付ける属性。光の輪を広げ続けて、押す場所を示す。 */
+export const HANDS_ON_PRESS_TARGET_ATTRIBUTE = "data-hands-on-press";
+
 export const HANDS_ON_KEYFRAMES = `
 @keyframes hodPop { 0% { transform: scale(.3); opacity: 0 } 70% { transform: scale(1.15); opacity: 1 } 100% { transform: scale(1); opacity: 1 } }
 @keyframes hodFadeUp { 0% { transform: translateY(10px); opacity: 0 } 100% { transform: none; opacity: 1 } }
@@ -16,17 +19,17 @@ export const HANDS_ON_KEYFRAMES = `
 @keyframes hodArcX { 0% { transform: translateX(0); opacity: 0 } 8% { opacity: 1 } 92% { opacity: 1 } 100% { transform: translateX(var(--travel)); opacity: 0 } }
 @keyframes hodArcXBack { 0% { transform: translateX(var(--travel)); opacity: 0 } 8% { opacity: 1 } 92% { opacity: 1 } 100% { transform: translateX(0); opacity: 0 } }
 @keyframes hodArcY { 0% { transform: translateY(0); animation-timing-function: cubic-bezier(.215,.61,.355,1) } 50% { transform: translateY(calc(var(--rise, 64px) * -1)); animation-timing-function: cubic-bezier(.55,.055,.675,.19) } 100% { transform: translateY(0) } }
-@keyframes hodTapHand { 0%, 100% { transform: translate(14px, 12px) } 40% { transform: translate(0, 0) } 50% { transform: translate(0, 0) scale(.86) } 62% { transform: translate(0, 0) scale(1) } 80% { transform: translate(14px, 12px) } }
-@keyframes hodTapRipple { 0%, 44% { transform: scale(.3); opacity: 0 } 50% { opacity: .85 } 80%, 100% { transform: scale(2.6); opacity: 0 } }
 @keyframes hodRippleOnce { 0% { transform: scale(.3); opacity: .9 } 100% { transform: scale(2.6); opacity: 0 } }
 @keyframes hodArrive { 0% { opacity: 0; transform: translateX(-40px) } 100% { opacity: 1; transform: none } }
-@keyframes hodProgress { 0% { transform: scaleX(0) } 100% { transform: scaleX(1) } }
 @keyframes hodFadeOut { 0% { opacity: 1 } 100% { opacity: 0 } }
+[${HANDS_ON_PRESS_TARGET_ATTRIBUTE}] { animation: hodHalo 2.4s ease-out infinite; }
 @media (prefers-reduced-motion: reduce) {
   [${HANDS_ON_ROOT_ATTRIBUTE}] *, [${HANDS_ON_ROOT_ATTRIBUTE}] *::before, [${HANDS_ON_ROOT_ATTRIBUTE}] *::after {
     animation-duration: .001s !important;
     animation-delay: 0s !important;
     animation-iteration-count: 1 !important;
   }
+  /* 光の輪を広げる動きの代わりに、輪を止めたまま見せる。 */
+  [${HANDS_ON_ROOT_ATTRIBUTE}] [${HANDS_ON_PRESS_TARGET_ATTRIBUTE}] { box-shadow: 0 0 0 4px rgba(13,148,136,.35); }
 }
 `;

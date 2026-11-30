@@ -23,9 +23,10 @@ describe("体験デモに読み込むスタッフの提出画面", () => {
 
   it.each([
     ["始まり", 0, "choose"],
-    ["途中", 3 / 8, "memo"],
-    ["休みに戻すボタンを示すところ", 7 / 8, "remove"],
-    ["終わり", 1, "update"],
+    ["途中", 5 / 7, "memo"],
+    ["休みに戻すところ", 6 / 7, "remove"],
+    ["提出を押すのを待つところ", 1, "submit"],
+    ["提出したあと", 1, "update"],
   ] as const)("進み具合の知らせから、%sの割合と手順を読み取る", (_name, progress, step) => {
     expect(readStaffSubmitProgress({ type: HANDS_ON_STAFF_SUBMIT_PROGRESS_MESSAGE, progress, step })).toEqual({
       progress,

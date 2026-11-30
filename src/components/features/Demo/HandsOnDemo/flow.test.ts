@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import type { ShiftData } from "@/src/domains/shift/types";
 import {
   getHandsOnChapter,
-  HANDS_ON_SCENE_DURATIONS,
   type HandsOnFlowEvent,
   type HandsOnFlowState,
   type HandsOnScene,
@@ -30,28 +29,35 @@ const confirmedShifts: ShiftData[] = [
 ];
 
 describe("体験デモの場面の流れ", () => {
-  it("募集を開始すると、送る場面からスタッフの提出まで決まった時間で進み、提出の知らせでシフト表の手前まで進む", () => {
-    const state = run(
-      initialHandsOnFlowState,
+  it("募集を開始すると、送る場面、お知らせ、スタッフの提出、希望が届く場面を、場面の中の操作で1つずつ進み、シフト表へ移る", () => {
+    const scenes = [initialHandsOnFlowState];
+    for (const event of [
       { type: "start" },
       { type: "advance", from: "sent" },
       { type: "advance", from: "staffMessage" },
-      { type: "staffSubmitted" },
+      { type: "advance", from: "staffAnswer" },
+      { type: "advance", from: "collected" },
+    ] as const) {
+      scenes.push(reduceHandsOnFlow(scenes[scenes.length - 1], event));
+    }
+    expect(scenes.map((state) => state.scene)).toEqual([
+      "start",
+      "sent",
+      "staffMessage",
+      "staffAnswer",
+      "collected",
+      "board",
+    ]);
+  });
+
+  it("同じ場面のボタンを続けて押しても、1つだけ進む", () => {
+    expect(run(at("sent"), { type: "advance", from: "sent" }, { type: "advance", from: "sent" })).toEqual(
+      at("staffMessage"),
     );
-    expect(state.scene).toBe("collected");
-    expect(run(state, { type: "advance", from: "collected" }).scene).toBe("board");
   });
 
-  it("スタッフの提出の知らせが来なくても、決まった時間で希望が届く場面へ進む", () => {
-    expect(run(at("staffAnswer"), { type: "advance", from: "staffAnswer" }).scene).toBe("collected");
-  });
-
-  it("場面が変わったあとに届いた古い時間切れは無視する", () => {
+  it("場面が変わったあとに届いた、前の場面の操作は無視する", () => {
     expect(run(at("staffMessage"), { type: "advance", from: "sent" })).toEqual(at("staffMessage"));
-  });
-
-  it("スタッフの提出の知らせは、スタッフが希望を出す場面でだけ受け付ける", () => {
-    expect(run(at("staffMessage"), { type: "staffSubmitted" })).toEqual(at("staffMessage"));
   });
 
   it("シフト表で確定すると、その時の下書きを持って送る場面へ進み、お知らせを経て完成の画面で止まる", () => {
@@ -59,8 +65,8 @@ describe("体験デモの場面の流れ", () => {
     expect(sent).toEqual(at("confirmSent", { confirmedShifts }));
 
     const praise = run(sent, { type: "advance", from: "confirmSent" }, { type: "advance", from: "confirmMessage" });
-    expect(praise.scene).toBe("praise");
-    expect(run(praise, { type: "advance", from: "praise" })).toEqual(praise);
+    expect(praise).toEqual(at("praise", { confirmedShifts }));
+    expect(run(praise, { type: "advance", from: "praise" })).toBe(praise);
   });
 
   it("シフト表のほかの場面では、確定を受け付けない", () => {
@@ -75,10 +81,9 @@ describe("体験デモの場面の流れ", () => {
     });
   });
 
-  it("始まり、シフト表、完成の画面は、利用者の操作を待ち、時間では進めない", () => {
-    expect(HANDS_ON_SCENE_DURATIONS.start).toBeUndefined();
-    expect(HANDS_ON_SCENE_DURATIONS.board).toBeUndefined();
-    expect(HANDS_ON_SCENE_DURATIONS.praise).toBeUndefined();
+  it.each(["start", "board"] as const)("%sは、場面の中の「次へ」では進めず、それぞれの操作を待つ", (scene) => {
+    const state = at(scene);
+    expect(run(state, { type: "advance", from: scene })).toBe(state);
   });
 });
 
