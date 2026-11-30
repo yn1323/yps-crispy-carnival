@@ -1,10 +1,17 @@
 import { describe, expect, it } from "vitest";
+import { timeToMinutes } from "@/src/domains/shift/time";
+import type { ShiftData } from "@/src/domains/shift/types";
 import {
   BREAK_STAFF_ID,
   BREAK_TIME,
   buildHandsOnScenario,
+  buildSatoMixedWork,
   buildStaffSubmissionData,
   getHandsOnPeriodStart,
+  HANDS_ON_POSITIONS,
+  HANDS_ON_TIME_RANGE,
+  type HandsOnScenario,
+  runHandsOnAutoCreate,
   SATO_REQUEST_TIME,
   SATO_STAFF_ID,
 } from "./scenario";
@@ -121,5 +128,87 @@ describe("休憩を入れる渡辺さんの初日", () => {
     const requested = firstDay[0].requestedTime;
     expect(requested).not.toBeNull();
     expect(requested && requested.start <= BREAK_TIME.start && BREAK_TIME.end <= requested.end).toBe(true);
+  });
+});
+
+describe("くわしく表示の自動作成", () => {
+  const withSatoWork = (scenario: HandsOnScenario, positions: ShiftData["positions"]) =>
+    scenario.requests.map((shift) =>
+      shift.staffId === SATO_STAFF_ID && shift.date === scenario.dates[0] ? { ...shift, positions } : shift,
+    );
+
+  /** 初日の、必要人数より多い時間帯。ポジションと、その時間の始まり（分）を並べる。 */
+  const findOverstaffedSlots = (scenario: HandsOnScenario, shifts: ShiftData[]) => {
+    const day1 = scenario.dates[0];
+    const requirements = scenario.staffing.days[0].requirements;
+    const bars = requirements?.kind === "time" ? requirements.bars : [];
+    const includes = (start: string, end: string, minute: number) =>
+      timeToMinutes(start) <= minute && minute < timeToMinutes(end);
+    const over: Array<{ positionId: string; minute: number }> = [];
+    for (const { id: positionId } of HANDS_ON_POSITIONS) {
+      for (let minute = HANDS_ON_TIME_RANGE.start * 60; minute < HANDS_ON_TIME_RANGE.end * 60; minute += 30) {
+        const required = bars.filter(
+          (bar) => bar.positionId === positionId && includes(bar.startTime, bar.endTime, minute),
+        ).length;
+        const assigned = shifts.filter(
+          (shift) =>
+            shift.date === day1 &&
+            shift.positions.some(
+              (segment) => segment.positionId === positionId && includes(segment.start, segment.end, minute),
+            ) &&
+            !(shift.breaks ?? []).some((item) => includes(item.start, item.end, minute)),
+        ).length;
+        if (assigned > required) over.push({ positionId, minute });
+      }
+    }
+    return over;
+  };
+
+  it("佐藤さんの初日に手で入れた勤務は、自動作成で作り直さず、そのまま残す", () => {
+    const scenario = buildHandsOnScenario("2026-12-01");
+    const handMade = withSatoWork(scenario, buildSatoMixedWork("2026-12-01"));
+    const satoFirstDay = handMade.find((shift) => shift.staffId === SATO_STAFF_ID && shift.date === "2026-12-01");
+
+    const created = runHandsOnAutoCreate(scenario, handMade, true);
+
+    expect(created.find((shift) => shift.staffId === SATO_STAFF_ID && shift.date === "2026-12-01")).toBe(satoFirstDay);
+  });
+
+  it("佐藤さんのほかの日と、ほかの人の勤務は、自動作成で入れる", () => {
+    const scenario = buildHandsOnScenario("2026-12-01");
+
+    const created = runHandsOnAutoCreate(scenario, withSatoWork(scenario, buildSatoMixedWork("2026-12-01")), true);
+
+    const worked = created.filter((shift) => shift.positions.length > 0);
+    expect(
+      worked
+        .filter((shift) => shift.staffId === SATO_STAFF_ID)
+        .map((shift) => shift.date)
+        .sort(),
+    ).toEqual(["2026-12-01", "2026-12-03", "2026-12-05"]);
+    expect(worked.filter((shift) => shift.staffId !== SATO_STAFF_ID && shift.date === "2026-12-01")).not.toHaveLength(
+      0,
+    );
+  });
+
+  it.each([
+    ["平日", "2026-12-01"],
+    ["土曜", "2027-05-01"],
+    ["日曜", "2027-08-01"],
+  ])("初日が%sでも、佐藤さんの勤務を残した分だけ、初日の人数が必要人数より多くならない", (_name, periodStart) => {
+    const scenario = buildHandsOnScenario(periodStart);
+
+    const created = runHandsOnAutoCreate(scenario, withSatoWork(scenario, buildSatoMixedWork(periodStart)), true);
+
+    expect(findOverstaffedSlots(scenario, created)).toEqual([]);
+  });
+
+  it("佐藤さんの初日に勤務を入れていなければ、佐藤さんの初日も希望から自動作成する", () => {
+    const scenario = buildHandsOnScenario("2026-12-01");
+
+    const created = runHandsOnAutoCreate(scenario, scenario.requests, true);
+
+    const satoFirstDay = created.find((shift) => shift.staffId === SATO_STAFF_ID && shift.date === "2026-12-01");
+    expect(satoFirstDay?.positions).not.toHaveLength(0);
   });
 });

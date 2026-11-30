@@ -138,6 +138,7 @@ export const BoardStep = ({ variant, scenario, completedShifts, isBackdrop, onCo
   const [hallPicked, setHallPicked] = useState(start.isCompleted);
   const [kitchenStoryRead, setKitchenStoryRead] = useState(start.isCompleted);
   const [rangeMenuOpen, setRangeMenuOpen] = useState(false);
+  const [mixedWorkRead, setMixedWorkRead] = useState(start.isCompleted);
   const [autoCreateOpen, setAutoCreateOpen] = useState(false);
   const [autoCreated, setAutoCreated] = useState(start.isCompleted);
   const [staffingRead, setStaffingRead] = useState(start.isCompleted);
@@ -184,6 +185,7 @@ export const BoardStep = ({ variant, scenario, completedShifts, isBackdrop, onCo
         hallPicked,
         kitchenStoryRead,
         rangeMenuOpen,
+        mixedWorkRead,
         autoCreateOpen,
         staffingRead,
       })
@@ -346,7 +348,8 @@ export const BoardStep = ({ variant, scenario, completedShifts, isBackdrop, onCo
     if (!isPc || variant !== "detail") return;
     if (stepIndex === 1) setHallStoryRead(true);
     if (stepIndex === 4) setKitchenStoryRead(true);
-    if (stepIndex === 9) setStaffingRead(true);
+    if (stepIndex === 7) setMixedWorkRead(true);
+    if (stepIndex === 10) setStaffingRead(true);
   }, [stepIndex, variant, isPc]);
 
   return (

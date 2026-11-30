@@ -6,6 +6,7 @@ import type { ShiftData } from "@/src/domains/shift/types";
 import {
   BREAK_STAFF_ID,
   BREAK_TIME,
+  buildSatoMixedWork,
   HANDS_ON_KITCHEN_ID,
   HANDS_ON_POSITIONS,
   type HandsOnScenario,
@@ -33,6 +34,8 @@ type StepInput = {
   kitchenStoryRead: boolean;
   /** 勤務の範囲をドラッグして開くメニューに、次に選ぶ項目（シンプル表示は「休憩」、くわしく表示は「キッチン」）が出ている。 */
   rangeMenuOpen: boolean;
+  /** くわしく表示で、ホールとキッチンを分けた佐藤さんの勤務の説明を読み、「次へ」を押した。 */
+  mixedWorkRead: boolean;
   /** くわしく表示で、自動作成の画面が開いている。 */
   autoCreateOpen: boolean;
   /** くわしく表示で、自動作成のあとに人数の帯の説明を読み、「次へ」を押した。 */
@@ -49,8 +52,8 @@ const workSegments = (shift: ShiftData | undefined) => shift?.positions.filter(i
  * シンプル：0 希望を確かめる、1 勤務時間を設定する、2 渡辺さんの12時〜13時をドラッグする、3 開いたメニューで「休憩」を選ぶ、
  * 4 確定する。
  * くわしく：0 希望を確かめる、1 ホールを任せる話、2 右上のホールを押す、3 17時〜22時をドラッグする、
- * 4 キッチンに変える話、5 18時〜20時をドラッグする、6 キッチンを選ぶ、7 「自動作成」を押す、
- * 8 開いた画面の「作成する」を押す、9 人数の帯の説明を読む、10 確定する。
+ * 4 キッチンに変える話、5 18時〜20時をドラッグする、6 キッチンを選ぶ、7 分けた勤務の色の説明を読む、
+ * 8 「自動作成」を押す、9 開いた画面の「作成する」を押す、10 人数の帯の説明を読む、11 確定する。
  * くわしく表示は話の順に進めるが、先に勤務やキッチンを入れたときは、その先の手順へ進める。
  */
 export const getHandsOnStepIndex = ({
@@ -63,20 +66,24 @@ export const getHandsOnStepIndex = ({
   hallPicked,
   kitchenStoryRead,
   rangeMenuOpen,
+  mixedWorkRead,
   autoCreateOpen,
   staffingRead,
 }: StepInput): number => {
   if (!acknowledged) return 0;
 
   if (variant === "detail") {
-    // 自動作成は手で入れた勤務も作り直すため、作り終えたら、人数の帯の説明を経て確定へ進める。
-    if (autoCreated) return staffingRead ? 10 : 9;
+    // 自動作成を終えたら、そのあとの下書きによらず、人数の帯の説明を経て確定へ進める。
+    if (autoCreated) return staffingRead ? 11 : 10;
     const satoWork = workSegments(findShift(shifts, SATO_STAFF_ID, day1));
     if (satoWork.length === 0) {
       if (!hallStoryRead) return 1;
       return hallPicked ? 3 : 2;
     }
-    if (satoWork.some((segment) => segment.positionId === HANDS_ON_KITCHEN_ID)) return autoCreateOpen ? 8 : 7;
+    if (satoWork.some((segment) => segment.positionId === HANDS_ON_KITCHEN_ID)) {
+      if (!mixedWorkRead) return 7;
+      return autoCreateOpen ? 9 : 8;
+    }
     if (!kitchenStoryRead) return 4;
     return rangeMenuOpen ? 6 : 5;
   }
@@ -118,7 +125,7 @@ export const getHandsOnSpStepIndex = ({
   autoCreateOpen,
 }: SpStepInput): number => {
   if (!acknowledged) return 0;
-  // 自動作成は手で入れた勤務も作り直すため、作り終えたら確定へ進める。
+  // 自動作成を終えたら、そのあとの下書きによらず確定へ進める。
   if (variant === "detail" && autoCreated) return actionsMenuOpen ? 8 : 7;
   if (workSegments(findShift(shifts, SATO_STAFF_ID, day1)).length === 0) {
     if (!editingSato) return 1;
@@ -131,12 +138,20 @@ export const getHandsOnSpStepIndex = ({
 /**
  * シフト表の手順を終えたときの下書き。シフト表を通らずに、上の段から「確定シフトを送る」へ移ったときに送る。
  * シンプル：佐藤さんの初日に希望どおりの勤務を入れ、渡辺さんの初日に休憩を入れる。
- * くわしく：最後の手順の自動作成で手で入れた勤務も作り直すため、自動作成した下書きにする。休憩は、自動作成の既定どおり入れる。
+ * くわしく：佐藤さんの初日に、ホールとキッチンを分けた勤務を入れてから自動作成した下書きにする。
+ * 自動作成は佐藤さんの初日の勤務を残す。休憩は、自動作成の既定どおり入れる。
  */
 export const buildHandsOnCompletedShifts = (variant: HandsOnVariant, scenario: HandsOnScenario): ShiftData[] => {
-  if (variant === "detail") return runHandsOnAutoCreate(scenario, scenario.requests, true);
-
   const day1 = scenario.dates[0];
+  if (variant === "detail") {
+    const handMade = scenario.requests.map((shift) =>
+      shift.staffId === SATO_STAFF_ID && shift.date === day1
+        ? { ...shift, positions: buildSatoMixedWork(day1) }
+        : shift,
+    );
+    return runHandsOnAutoCreate(scenario, handMade, true);
+  }
+
   const hall = HANDS_ON_POSITIONS[0];
   return scenario.simpleInitialShifts.map((shift) => {
     if (shift.date !== day1) return shift;
@@ -164,7 +179,7 @@ export const buildHandsOnCompletedShifts = (variant: HandsOnVariant, scenario: H
  * PCで、開いたメニューや画面の中を照らす手順の番号。シンプル表示はメニューの「休憩」、
  * くわしく表示はメニューの「キッチン」と、自動作成の画面の「作成する」。
  */
-export const HANDS_ON_LAYER_STEPS: Record<HandsOnVariant, readonly number[]> = { simple: [3], detail: [6, 8] };
+export const HANDS_ON_LAYER_STEPS: Record<HandsOnVariant, readonly number[]> = { simple: [3], detail: [6, 9] };
 /** スマートフォンで、佐藤さんの勤務を入れる最後の手順（「変更する」を押す）の番号。この手順を終えたときに褒める。 */
 export const HANDS_ON_SP_WORK_SET_STEP: Record<HandsOnVariant, number> = { simple: 3, detail: 3 };
 

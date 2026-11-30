@@ -114,6 +114,14 @@ export const HANDS_ON_TOUR_STEPS: Record<HandsOnVariant, TourStep[]> = {
     { target: rowOf(SATO_STAFF_ID), placement: "bottom", content: "18時〜20時をドラッグしましょう" },
     // 範囲のメニューは選んだ範囲の下に開く。メニューと重ならないよう、項目の左に出す。
     menuItemStep(HANDS_ON_KITCHEN_MENU_ITEM, "キッチンを選択しましょう"),
+    // 自動作成へ進む前に、ホールとキッチンを分けた佐藤さんの勤務を照らし、色の見方を説明する。
+    {
+      target: rowOf(SATO_STAFF_ID),
+      placement: "bottom",
+      title: "佐藤さんの勤務を設定しました",
+      content: "青がホール、オレンジがキッチンの時間帯です。",
+      data: { showsNext: true } satisfies HandsOnTourStepData,
+    },
     {
       target: '[data-tour="auto-create-button"]',
       placement: "bottom-end",
@@ -146,7 +154,7 @@ export const HANDS_ON_TODO_LABELS: Record<HandsOnVariant, string[]> = {
 /** 吹き出しの手順の番号ごとに、「やること」のどの項目にあたるか。いくつかの吹き出しで1つの項目を進めることがある。 */
 export const HANDS_ON_TODO_INDEX: Record<HandsOnVariant, number[]> = {
   simple: [0, 1, 2, 2, 3],
-  detail: [0, 1, 1, 1, 2, 2, 2, 3, 3, 3, 4],
+  detail: [0, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 4],
 };
 
 /**

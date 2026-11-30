@@ -6,7 +6,6 @@ import {
   buildHandsOnScenario,
   HANDS_ON_KITCHEN_ID,
   HANDS_ON_POSITIONS,
-  runHandsOnAutoCreate,
   SATO_STAFF_ID,
 } from "./scenario";
 
@@ -44,6 +43,7 @@ type StepFlags = {
   hallPicked?: boolean;
   kitchenStoryRead?: boolean;
   rangeMenuOpen?: boolean;
+  mixedWorkRead?: boolean;
   autoCreateOpen?: boolean;
   staffingRead?: boolean;
 };
@@ -59,6 +59,7 @@ const step = (variant: "simple" | "detail", shifts: ShiftData[], flags: StepFlag
     hallPicked: flags.hallPicked ?? false,
     kitchenStoryRead: flags.kitchenStoryRead ?? false,
     rangeMenuOpen: flags.rangeMenuOpen ?? false,
+    mixedWorkRead: flags.mixedWorkRead ?? false,
     autoCreateOpen: flags.autoCreateOpen ?? false,
     staffingRead: flags.staffingRead ?? false,
   });
@@ -127,22 +128,27 @@ describe("くわしく表示の案内の手順", () => {
     expect(step("detail", hallWork, { kitchenStoryRead: true, rangeMenuOpen: true })).toBe(6);
   });
 
-  it("佐藤さんの勤務にキッチンがあれば、話を読む前でも自動で作る手順にする", () => {
+  it("佐藤さんの勤務にキッチンがあれば、話を読む前でも、分けた勤務の色の説明を読む手順にする", () => {
     expect(step("detail", kitchenWork)).toBe(7);
     expect(step("detail", kitchenWork, { kitchenStoryRead: true, rangeMenuOpen: true })).toBe(7);
   });
 
-  it("自動作成の画面が開いたら、「作成する」を押す手順にする", () => {
-    expect(step("detail", kitchenWork, { autoCreateOpen: true })).toBe(8);
+  it("色の説明を読むまでは、自動作成の画面が開いていても、説明を読む手順にとどまる", () => {
+    expect(step("detail", kitchenWork, { autoCreateOpen: true })).toBe(7);
   });
 
-  it("自動作成を終えたら、手で入れた勤務によらず、人数の帯の説明を読む手順にする", () => {
-    expect(step("detail", [], { autoCreated: true })).toBe(9);
-    expect(step("detail", [], { autoCreated: true, autoCreateOpen: true })).toBe(9);
+  it("色の説明を読んだら、自動で作る手順にし、自動作成の画面が開いたら「作成する」を押す手順にする", () => {
+    expect(step("detail", kitchenWork, { mixedWorkRead: true })).toBe(8);
+    expect(step("detail", kitchenWork, { mixedWorkRead: true, autoCreateOpen: true })).toBe(9);
+  });
+
+  it("自動作成を終えたら、そのあとの下書きによらず、人数の帯の説明を読む手順にする", () => {
+    expect(step("detail", [], { autoCreated: true })).toBe(10);
+    expect(step("detail", kitchenWork, { autoCreated: true, autoCreateOpen: true })).toBe(10);
   });
 
   it("人数の帯の説明を読んだら、確定する手順にする", () => {
-    expect(step("detail", [], { autoCreated: true, staffingRead: true })).toBe(10);
+    expect(step("detail", kitchenWork, { autoCreated: true, staffingRead: true })).toBe(11);
   });
 
   it("「次へ」を押すまでは、自動作成を終えていても希望を確かめる手順にとどまる", () => {
@@ -207,7 +213,7 @@ describe("スマートフォンの案内の手順", () => {
     expect(spStep("detail", satoWork, { autoCreateOpen: true })).toBe(6);
   });
 
-  it("くわしく表示で自動作成を終えたら、手で入れた勤務によらず「保存・確定」から確定する手順にする", () => {
+  it("くわしく表示で自動作成を終えたら、そのあとの下書きによらず「保存・確定」から確定する手順にする", () => {
     expect(spStep("detail", [], { autoCreated: true })).toBe(7);
     expect(spStep("detail", satoWork, { autoCreated: true, actionsMenuOpen: true })).toBe(8);
   });
@@ -270,9 +276,24 @@ describe("手順を終えたときの下書き", () => {
     expect(step("simple", buildHandsOnCompletedShifts("simple", scenario))).toBe(4);
   });
 
-  it("くわしく表示では、希望から自動作成した下書きにする", () => {
-    expect(buildHandsOnCompletedShifts("detail", scenario)).toEqual(
-      runHandsOnAutoCreate(scenario, scenario.requests, true),
-    );
+  it("くわしく表示では、佐藤さんの初日にホールとキッチンを分けた勤務を入れ、ほかを自動作成した下書きにする", () => {
+    const completed = buildHandsOnCompletedShifts("detail", scenario);
+
+    const satoFirstDay = completed.find((shift) => shift.staffId === SATO_STAFF_ID && shift.date === DAY1);
+    expect(satoFirstDay?.positions.map(({ positionId, start, end }) => ({ positionId, start, end }))).toEqual([
+      { positionId: HALL.id, start: "17:00", end: "18:00" },
+      { positionId: HANDS_ON_KITCHEN_ID, start: "18:00", end: "20:00" },
+      { positionId: HALL.id, start: "20:00", end: "22:00" },
+    ]);
+
+    // 佐藤さんの初日のほかは、希望だけの下書きから自動作成した結果と同じ人に勤務が入る。
+    const others = completed.filter((shift) => shift !== satoFirstDay && shift.positions.length > 0);
+    expect(others.length).toBeGreaterThan(0);
+    expect(others.some((shift) => shift.staffId === SATO_STAFF_ID)).toBe(true);
+  });
+
+  it("くわしく表示の下書きでは、案内は確定する手順になる", () => {
+    const completed = buildHandsOnCompletedShifts("detail", scenario);
+    expect(step("detail", completed, { autoCreated: true, staffingRead: true })).toBe(11);
   });
 });

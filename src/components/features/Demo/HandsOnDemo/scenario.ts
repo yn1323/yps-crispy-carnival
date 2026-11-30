@@ -9,7 +9,9 @@ import type { ShiftFormStaffing } from "@/src/components/features/Shift/ShiftFor
 import type { SubmissionData } from "@/src/components/features/StaffSubmit";
 import { applyAutoAssignments } from "@/src/domains/shift/autoAssignments";
 import { addDays, formatDateShort, formatDateWithWeekday, getDayOfWeek, todayJST } from "@/src/domains/shift/date";
-import type { PositionType, ShiftData, StaffType, TimeRange } from "@/src/domains/shift/types";
+import { isLegacyCompatibleWorkPosition } from "@/src/domains/shift/positions";
+import { minutesToTime, timeToMinutes } from "@/src/domains/shift/time";
+import type { PositionSegment, PositionType, ShiftData, StaffType, TimeRange } from "@/src/domains/shift/types";
 
 export const HANDS_ON_SHOP_NAME = "居酒屋シフトリ";
 const PERIOD_DAYS = 7;
@@ -33,6 +35,8 @@ export const SATO_STAFF_NAME = "佐藤 大輔";
 /** 佐藤さんが希望を出す日（募集の初日から数えた日）と時間。1章の提出画面で、この3日を同じ時間で出す。 */
 export const SATO_REQUEST_DAY_INDEXES = [0, 2, 4] as const;
 export const SATO_REQUEST_TIME = { start: "17:00", end: "22:00" } as const;
+/** くわしく表示の2章で、佐藤さんの勤務のうちキッチンに変える時間。 */
+export const SATO_KITCHEN_TIME = { start: "18:00", end: "20:00" } as const;
 /** 2章で休憩を入れる渡辺さんと、入れる休憩の時間。渡辺さんは、初日には曜日によらず、この時間を含む希望を持つ。 */
 export const BREAK_STAFF_ID = "s1";
 const BREAK_STAFF_FIRST_DAY_REQUEST = ["10:00", "17:00"] as const;
@@ -325,20 +329,93 @@ export const buildHandsOnScenario = (periodStart: string): HandsOnScenario => {
   };
 };
 
-/** 製品と同じ手順で自動作成し、下書きを置き換える。手で入れた勤務も作り直す。 */
+/**
+ * くわしく表示の2章で、案内どおりに入れた佐藤さんの初日の勤務。17時〜22時のホールのうち、18時〜20時をキッチンにする。
+ * シフト表を通らずに確定の場面へ移ったときの下書きに使う。
+ */
+export const buildSatoMixedWork = (date: string): PositionSegment[] => {
+  const [hall, kitchen] = HANDS_ON_POSITIONS;
+  const parts = [
+    { position: hall, start: SATO_REQUEST_TIME.start, end: SATO_KITCHEN_TIME.start },
+    { position: kitchen, start: SATO_KITCHEN_TIME.start, end: SATO_KITCHEN_TIME.end },
+    { position: hall, start: SATO_KITCHEN_TIME.end, end: SATO_REQUEST_TIME.end },
+  ];
+  return parts.map(({ position, start, end }, index) => ({
+    id: `seg-${SATO_STAFF_ID}-${date}-${index}`,
+    positionId: position.id,
+    positionName: position.name,
+    color: position.color,
+    start,
+    end,
+  }));
+};
+
+const includesMinute = (start: string, end: string, minute: number) =>
+  timeToMinutes(start) <= minute && minute < timeToMinutes(end);
+
+/**
+ * 必要人数から、手で入れた勤務が受け持つ分を引く。残りだけを自動作成に渡し、手で入れた勤務のまわりを埋める。
+ * 引かずに渡すと、手で入れた勤務の分だけ人数が多くなる。
+ */
+const subtractHeldWork = (requiredBars: readonly Bar[], held: readonly PositionSegment[]): Bar[] =>
+  HANDS_ON_POSITIONS.flatMap(({ id: positionId }) => {
+    const { start, end, unit } = HANDS_ON_TIME_RANGE;
+    const counts: number[] = [];
+    for (let minute = start * 60; minute < end * 60; minute += unit) {
+      const required = requiredBars.filter(
+        (bar) => bar.positionId === positionId && includesMinute(bar.startTime, bar.endTime, minute),
+      ).length;
+      const isHeld = held.some(
+        (segment) => segment.positionId === positionId && includesMinute(segment.start, segment.end, minute),
+      );
+      counts.push(Math.max(0, required - (isHeld ? 1 : 0)));
+    }
+    // 残りの人数を1人ずつの段に分け、続いている時間を1本のバーにする。
+    const rest: Bar[] = [];
+    for (let level = 1; level <= Math.max(0, ...counts); level++) {
+      let runStart: number | null = null;
+      for (let index = 0; index <= counts.length; index++) {
+        const isRequired = index < counts.length && counts[index] >= level;
+        if (isRequired && runStart === null) runStart = index;
+        if (!isRequired && runStart !== null) {
+          rest.push({
+            positionId,
+            startTime: minutesToTime(start * 60 + runStart * unit),
+            endTime: minutesToTime(start * 60 + index * unit),
+          });
+          runStart = null;
+        }
+      }
+    }
+    return rest;
+  });
+
+/**
+ * 製品と同じ手順で自動作成し、下書きを置き換える。
+ * 佐藤さんの初日に手で入れた勤務だけは作り直さず、そのまま残す。案内に沿ってホールとキッチンを分けた勤務を、
+ * 自動作成で消さないためである。ほかの人と、佐藤さんのほかの日は、製品と同じく作り直す。
+ */
 export const runHandsOnAutoCreate = (
   scenario: HandsOnScenario,
   current: ShiftData[],
   includesBreaks: boolean,
 ): ShiftData[] => {
+  const day1 = scenario.dates[0];
+  const satoFirstDay = current.find((shift) => shift.staffId === SATO_STAFF_ID && shift.date === day1);
+  const satoWork = satoFirstDay?.positions.filter(isLegacyCompatibleWorkPosition) ?? [];
+  // 佐藤さんの初日に勤務が入っていれば、その勤務を残す。
+  const kept = satoFirstDay && satoWork.length > 0 ? satoFirstDay : null;
+
   const input: AutoCreateInput = {
     pattern: PATTERN,
-    periodStart: scenario.dates[0],
+    periodStart: day1,
     dates: scenario.dates,
     staffs: scenario.staffs.map((staff) => ({ id: staff.id, positionSkills: staff.positionSkills ?? [] })),
     positionIds: HANDS_ON_POSITIONS.map((position) => position.id),
-    requestedSlots: scenario.requests.flatMap((shift) =>
-      shift.requestedTime
+    requestedSlots: scenario.requests.flatMap((shift) => {
+      // 手で入れた勤務を残す日は、その人に自動作成の勤務を入れない。
+      if (kept && shift.staffId === SATO_STAFF_ID && shift.date === day1) return [];
+      return shift.requestedTime
         ? [
             {
               staffId: shift.staffId,
@@ -347,15 +424,23 @@ export const runHandsOnAutoCreate = (
               endTime: shift.requestedTime.end,
             },
           ]
-        : [],
-    ),
+        : [];
+    }),
     requestedDates: [],
-    days: scenario.staffing.days.map((day) => ({ date: day.date, requirements: day.requirements })),
+    days: scenario.staffing.days.map((day) => ({
+      date: day.date,
+      requirements:
+        kept && day.date === day1 && day.requirements?.kind === "time"
+          ? { kind: "time", bars: subtractHeldWork(day.requirements.bars, satoWork) }
+          : day.requirements,
+    })),
     history: null,
     includesBreaks,
   };
   const result = buildAutoAssignments(input);
-  return applyAutoAssignments({ shifts: current, created: result.shifts, positions: HANDS_ON_POSITIONS });
+  const created = applyAutoAssignments({ shifts: current, created: result.shifts, positions: HANDS_ON_POSITIONS });
+  if (!kept) return created;
+  return created.map((shift) => (shift.staffId === SATO_STAFF_ID && shift.date === day1 ? kept : shift));
 };
 
 /** 1章で、佐藤さんが開く提出画面のデータ。まだ何も出していない状態から始める。 */
