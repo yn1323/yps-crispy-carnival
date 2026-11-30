@@ -47,6 +47,10 @@ export const Desktop: Story = {
     await expect(canvas.getByRole("navigation", { name: "シフト回収の流れ" })).toBeVisible();
     await expect(canvas.getByRole("link", { name: "1 募集開始" })).toHaveAttribute("href", "#create-recruitment");
     await expect(canvas.getByRole("link", { name: "4 スタッフへ通知" })).toHaveAttribute("href", "#check-notification");
+    await expect(canvas.getByRole("link", { name: "デモを試す（別タブで開きます）" })).toHaveAttribute(
+      "href",
+      "/demo/simple",
+    );
     await expect(canvas.getByRole("link", { name: "スタッフの追加方法を見る" })).toHaveAttribute(
       "href",
       "/help/tasks/staff-management#add-staff-methods",

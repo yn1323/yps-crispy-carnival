@@ -166,6 +166,23 @@ export const NotFound: Story = {
   },
 };
 
+/** 本文の体験デモへのリンクは、読んでいるヘルプを残したまま試せるよう、別タブで開く。 */
+export const DemoLinkOpensNewTab: Story = {
+  args: {
+    slug: "set-positions-and-breaks",
+  },
+  parameters: {
+    screenshot: { skip: true },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+
+    const demoLink = await canvas.findByRole("link", { name: "デモ（別タブで開きます）" }, { timeout: 10_000 });
+    await expect(demoLink).toHaveAttribute("href", "/demo/detail");
+    await expect(demoLink).toHaveAttribute("target", "_blank");
+  },
+};
+
 export const RelatedFromIncomingRelation: Story = {
   args: {
     slug: "check-notification-history",

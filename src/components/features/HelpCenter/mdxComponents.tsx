@@ -1,5 +1,6 @@
 import { Accordion, Box, chakra, Heading, Image, Link, List, Stack, Table, Text } from "@chakra-ui/react";
 import { Children, type ComponentProps, isValidElement, type ReactNode, useRef } from "react";
+import { LuExternalLink } from "react-icons/lu";
 import { HEADER_HEIGHT } from "@/src/components/templates/Header";
 import { type MdxComponents, toHeadingId } from "@/src/lib/mdx";
 import { trackProductEvent } from "@/src/lib/webMeasurement";
@@ -73,9 +74,33 @@ export function createHelpMdxComponents(
     tr: (props: ComponentProps<"tr">) => <Table.Row {...props} />,
     th: (props: ComponentProps<"th">) => <Table.ColumnHeader bg="gray.50" color="gray.900" {...props} />,
     td: (props: ComponentProps<"td">) => <Table.Cell color="gray.800" lineHeight="1.7" {...props} />,
-    a: (props: ComponentProps<"a">) => (
-      <Link color="teal.700" fontWeight="semibold" textDecoration="underline" textUnderlineOffset="3px" {...props} />
-    ),
+    a: ({ children, ...props }: ComponentProps<"a">) => {
+      // 体験デモは、読んでいるヘルプを残したまま試せるよう、別タブで開く。
+      const opensDemo = props.href?.startsWith("/demo/") ?? false;
+      return (
+        <Link
+          color="teal.700"
+          fontWeight="semibold"
+          textDecoration="underline"
+          textUnderlineOffset="3px"
+          {...(opensDemo
+            ? {
+                target: "_blank",
+                rel: "noopener",
+                "aria-label": `${reactNodeToText(children)}（別タブで開きます）`,
+              }
+            : {})}
+          {...props}
+        >
+          {children}
+          {opensDemo && (
+            <Box as="span" display="inline-block" ms={1} verticalAlign="-0.125em">
+              <LuExternalLink aria-hidden />
+            </Box>
+          )}
+        </Link>
+      );
+    },
     strong: (props: ComponentProps<"strong">) => <Box as="strong" color="gray.950" fontWeight="bold" {...props} />,
     img: Img,
     HelpAccordion,

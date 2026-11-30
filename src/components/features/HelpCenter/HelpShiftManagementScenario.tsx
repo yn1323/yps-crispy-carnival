@@ -13,7 +13,7 @@ import {
   Text,
 } from "@chakra-ui/react";
 import type { ReactNode } from "react";
-import { LuArrowLeft, LuArrowRight, LuCheck, LuUsers } from "react-icons/lu";
+import { LuArrowLeft, LuArrowRight, LuCheck, LuExternalLink, LuUsers } from "react-icons/lu";
 import { PublicPageLayout } from "@/src/components/templates/PublicPageLayout";
 import addStaffVideoUrl from "./assets/shift-management/add-staff.mp4?url";
 import buildAndConfirmShiftVideoUrl from "./assets/shift-management/build-and-confirm-shift.mp4?url";
@@ -85,6 +85,26 @@ export function HelpShiftManagementScenario() {
               </Heading>
               <Text color="gray.700" lineHeight="1.8">
                 {SHIFT_MANAGEMENT_SCENARIO.description}
+              </Text>
+              {/* 読みながら操作を試せるよう、体験デモのシンプル版を別タブで開く。 */}
+              <Text color="gray.700" lineHeight="1.8">
+                募集開始、シフト作成、シフト確定を体験できます。
+                <Link
+                  href="/demo/simple"
+                  target="_blank"
+                  rel="noopener"
+                  aria-label="デモを試す（別タブで開きます）"
+                  ms={2}
+                  color="teal.700"
+                  fontWeight="bold"
+                  display="inline-flex"
+                  alignItems="center"
+                  gap={1}
+                  verticalAlign="-0.125em"
+                >
+                  デモを試す
+                  <LuExternalLink aria-hidden />
+                </Link>
               </Text>
             </Stack>
           </Stack>
