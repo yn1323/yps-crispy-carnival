@@ -56,47 +56,50 @@ const Confetti = () => {
   );
 };
 
-/** 下の左右の角から、クラッカーの紙テープと紙吹雪が飛び出す。 */
-const Crackers = () => {
-  const pieces = useMemo(() => {
-    const random = seeded(7);
-    return [-1, 1].flatMap((side) =>
-      Array.from({ length: 34 }, (_, index) => ({
-        id: `${side}-${index}`,
-        side,
-        dx: (90 + random() * 420) * (side < 0 ? 1 : -1),
-        dy: -(320 + random() * 380),
-        spin: (random() < 0.5 ? -1 : 1) * (240 + random() * 480),
-        delay: 0.15 + random() * 0.35,
-        color: CONFETTI_COLORS[(index + (side < 0 ? 0 : 3)) % CONFETTI_COLORS.length],
-        streamer: index % 3 === 0,
-        size: 8 + random() * 8,
-      })),
-    );
-  }, []);
+/** クラッカーの紙テープと紙吹雪。左右の分をまとめて作り、毎回同じ位置に飛ばす。 */
+const CRACKER_PIECES = (() => {
+  const random = seeded(7);
+  return [-1, 1].flatMap((side) =>
+    Array.from({ length: 34 }, (_, index) => ({
+      id: `${side}-${index}`,
+      side,
+      dx: (90 + random() * 420) * (side < 0 ? 1 : -1),
+      dy: -(320 + random() * 380),
+      spin: (random() < 0.5 ? -1 : 1) * (240 + random() * 480),
+      delay: 0.15 + random() * 0.35,
+      color: CONFETTI_COLORS[(index + (side < 0 ? 0 : 3)) % CONFETTI_COLORS.length],
+      streamer: index % 3 === 0,
+      size: 8 + random() * 8,
+    })),
+  );
+})();
+
+/**
+ * 下の角に置くクラッカー。左のクラッカーは右上へ、右のクラッカーは左上へ、紙テープと紙吹雪を飛ばす。
+ * 位置は、重ねる先の入れ物（`position`を持つ要素）の下の角に合わせる。
+ */
+export const Cracker = ({ side }: { side: "left" | "right" }) => {
+  const sign = side === "left" ? -1 : 1;
   return (
-    <Box position="absolute" inset={0} overflow="hidden" pointerEvents="none" aria-hidden>
-      {[-1, 1].map((side) => (
-        <Icon
-          key={side}
-          as={LuPartyPopper}
-          position="absolute"
-          bottom={{ base: 3, md: 6 }}
-          left={side < 0 ? { base: 3, md: 8 } : "auto"}
-          right={side > 0 ? { base: 3, md: 8 } : "auto"}
-          boxSize={{ base: 12, md: 16 }}
-          color={side < 0 ? "orange.400" : "pink.400"}
-          strokeWidth={1.6}
-          style={{ transform: side > 0 ? "scaleX(-1)" : undefined }}
-        />
-      ))}
-      {pieces.map((piece) => (
+    <>
+      <Icon
+        as={LuPartyPopper}
+        position="absolute"
+        bottom={{ base: 3, md: 6 }}
+        left={sign < 0 ? { base: 3, md: 8 } : "auto"}
+        right={sign > 0 ? { base: 3, md: 8 } : "auto"}
+        boxSize={{ base: 12, md: 16 }}
+        color={sign < 0 ? "orange.400" : "pink.400"}
+        strokeWidth={1.6}
+        style={{ transform: sign > 0 ? "scaleX(-1)" : undefined }}
+      />
+      {CRACKER_PIECES.filter((piece) => piece.side === sign).map((piece) => (
         <Box
           key={piece.id}
           position="absolute"
           bottom={{ base: "56px", md: "88px" }}
-          left={piece.side < 0 ? { base: "40px", md: "72px" } : "auto"}
-          right={piece.side > 0 ? { base: "40px", md: "72px" } : "auto"}
+          left={sign < 0 ? { base: "40px", md: "72px" } : "auto"}
+          right={sign > 0 ? { base: "40px", md: "72px" } : "auto"}
           style={
             {
               "--dx": `${piece.dx}px`,
@@ -121,9 +124,17 @@ const Crackers = () => {
           )}
         </Box>
       ))}
-    </Box>
+    </>
   );
 };
+
+/** 下の左右の角から、クラッカーの紙テープと紙吹雪が飛び出す。 */
+const Crackers = () => (
+  <Box position="absolute" inset={0} overflow="hidden" pointerEvents="none" aria-hidden>
+    <Cracker side="left" />
+    <Cracker side="right" />
+  </Box>
+);
 
 type Props = {
   /** 「まだシフトを操作してみる」を押した。シフト表へ戻り、確定した下書きのまま操作を続ける。 */

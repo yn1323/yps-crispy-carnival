@@ -4,8 +4,9 @@ import { ShiftForm, type ShiftFormDetailActions } from "@/src/components/feature
 import { showSuccessToast } from "@/src/components/shared/feedback";
 import { Tour, type TourHandle } from "@/src/components/ui/Tour";
 import type { ShiftData } from "@/src/domains/shift/types";
-import { BOARD_NOTICE_LEAVE_MS, BOARD_NOTICE_MS, BoardNotice, type BoardNoticeKind } from "./BoardNotice";
+import { BOARD_NOTICE_LEAVE_MS, BOARD_PRAISE_MS, BoardNotice } from "./BoardNotice";
 import { HandsOnTourNextContext, HandsOnTourTooltip } from "./HandsOnTourTooltip";
+import { Cracker } from "./PraiseScene";
 import {
   getHandsOnSpStepIndex,
   getHandsOnStepIndex,
@@ -38,7 +39,8 @@ import {
 } from "./tourSteps";
 
 const TODO_Z_INDEX = HANDS_ON_TOUR_Z_INDEX + 1;
-const NOTICE_Z_INDEX = HANDS_ON_TOUR_Z_INDEX + 2;
+/** 褒めるクラッカーは、吹き出しの暗くした面と「やること」より上に描く。 */
+const PRAISE_Z_INDEX = HANDS_ON_TOUR_Z_INDEX + 2;
 
 /** 希望が届いた直後に、行ごとに順に並べる動き。1行ずつずらして、左から滑り込ませる。 */
 const ARRIVE_START_S = 0.4;
@@ -229,36 +231,29 @@ export const BoardStep = ({ variant, scenario, completedShifts, isBackdrop, onCo
     };
   }, [variant, isBackdrop]);
 
-  // シフト表の上に数秒だけ出す知らせ。あとから出す知らせが、前の知らせに替わる。
-  const [notice, setNotice] = useState<{ kind: BoardNoticeKind; leaving: boolean } | null>(null);
-  const noticeTimersRef = useRef<number[]>([]);
-  const clearNoticeTimers = useCallback(() => {
-    for (const timer of noticeTimersRef.current) window.clearTimeout(timer);
-    noticeTimersRef.current = [];
+  // 佐藤さんの勤務を入れたときに数秒だけ出す、褒める演出。PCはクラッカー、スマートフォンは案内の上の知らせにする。
+  const [praise, setPraise] = useState<{ leaving: boolean } | null>(null);
+  const praiseTimersRef = useRef<number[]>([]);
+  const clearPraiseTimers = useCallback(() => {
+    for (const timer of praiseTimersRef.current) window.clearTimeout(timer);
+    praiseTimersRef.current = [];
   }, []);
-  const showNotice = useCallback(
-    (kind: BoardNoticeKind) => {
-      clearNoticeTimers();
-      setNotice({ kind, leaving: false });
-      noticeTimersRef.current = [
-        window.setTimeout(() => setNotice({ kind, leaving: true }), BOARD_NOTICE_MS[kind]),
-        window.setTimeout(() => setNotice(null), BOARD_NOTICE_MS[kind] + BOARD_NOTICE_LEAVE_MS),
-      ];
-    },
-    [clearNoticeTimers],
-  );
-  useEffect(() => clearNoticeTimers, [clearNoticeTimers]);
+  const showPraise = useCallback(() => {
+    clearPraiseTimers();
+    setPraise({ leaving: false });
+    praiseTimersRef.current = [
+      window.setTimeout(() => setPraise({ leaving: true }), BOARD_PRAISE_MS),
+      window.setTimeout(() => setPraise(null), BOARD_PRAISE_MS + BOARD_NOTICE_LEAVE_MS),
+    ];
+  }, [clearPraiseTimers]);
+  useEffect(() => clearPraiseTimers, [clearPraiseTimers]);
 
-  // 届いた希望を並べ終えて操作できるようになったとき（確定のあとから戻ったときも）、操作できることを知らせる。
-  const isOperable = !isBackdrop && isTourReady;
+  // 確定したあとの場面の後ろに置いたら、出している演出を片付ける。
   useEffect(() => {
-    if (isOperable) {
-      showNotice("ready");
-      return;
-    }
-    clearNoticeTimers();
-    setNotice(null);
-  }, [isOperable, showNotice, clearNoticeTimers]);
+    if (!isBackdrop) return;
+    clearPraiseTimers();
+    setPraise(null);
+  }, [isBackdrop, clearPraiseTimers]);
 
   // 案内どおりに佐藤さんの勤務を入れて、次の手順へ進んだときに1回だけ褒める。
   const previousStepRef = useRef(stepIndex);
@@ -270,10 +265,9 @@ export const BoardStep = ({ variant, scenario, completedShifts, isBackdrop, onCo
     const workSetStep = (isPc ? HANDS_ON_WORK_SET_STEP : HANDS_ON_SP_WORK_SET_STEP)[variant];
     if (previous <= workSetStep && stepIndex > workSetStep) {
       isPraisedRef.current = true;
-      showNotice("praise");
+      showPraise();
     }
-  }, [stepIndex, isBackdrop, showNotice, variant, isPc]);
-  const noticeNode = notice ? <BoardNotice key={notice.kind} kind={notice.kind} leaving={notice.leaving} /> : null;
+  }, [stepIndex, isBackdrop, showPraise, variant, isPc]);
 
   const detailActions = useMemo<ShiftFormDetailActions>(
     () => ({
@@ -350,16 +344,18 @@ export const BoardStep = ({ variant, scenario, completedShifts, isBackdrop, onCo
         // 並べ方を省くと「勤務時間順」になって行の順が変わるため、「固定」を渡す。
         staffSortMode="fixed"
       />
-      {noticeNode && (
+      {praise && isPc && (
+        // 画面の左下からクラッカーを鳴らす。見せるだけにし、後ろのシフト表と吹き出しを押せるようにする。
         <Box
           position="absolute"
-          top={3}
-          left="50%"
-          transform="translateX(-50%)"
-          zIndex={NOTICE_Z_INDEX}
-          display={{ base: "none", lg: "block" }}
+          inset={0}
+          overflow="hidden"
+          pointerEvents="none"
+          zIndex={PRAISE_Z_INDEX}
+          aria-hidden
+          style={praise.leaving ? { animation: "hodFadeOut .4s ease-in both" } : undefined}
         >
-          {noticeNode}
+          <Cracker side="left" />
         </Box>
       )}
       {!isBackdrop && isPc && (
@@ -375,7 +371,7 @@ export const BoardStep = ({ variant, scenario, completedShifts, isBackdrop, onCo
           step={HANDS_ON_SP_GUIDE_STEPS[variant][stepIndex]}
           todoCount={HANDS_ON_SP_TODO_COUNT[variant]}
           dims={!isFreePlay}
-          notice={noticeNode}
+          notice={praise ? <BoardNotice leaving={praise.leaving} /> : null}
           onNext={handleNext}
         />
       )}

@@ -66,7 +66,7 @@ export const HANDS_ON_TOUR_STEPS: Record<HandsOnVariant, TourStep[]> = {
       target: rowOf(BREAK_STAFF_ID),
       // 範囲を選ぶと、選んだ範囲の下にメニューが開く。メニューと重ならないよう、行の右端の下に出す。
       placement: "bottom-end",
-      title: "休憩を入れる",
+      title: "休憩時間を設定する",
       content: "渡辺さんの勤務の12時から13時をドラッグして、「休憩」を選びましょう。",
     },
     CONFIRM_STEP,
@@ -93,7 +93,7 @@ export const HANDS_ON_TOUR_STEPS: Record<HandsOnVariant, TourStep[]> = {
 };
 
 export const HANDS_ON_TODO_LABELS: Record<HandsOnVariant, string[]> = {
-  simple: ["希望を確かめる", "勤務時間を設定する", "休憩を入れる", "確定する"],
+  simple: ["希望を確かめる", "勤務時間を設定する", "休憩時間を設定する", "確定する"],
   detail: ["希望を確かめる", "勤務時間を設定する", "ポジションを変える", "自動で作る", "確定する"],
 };
 
