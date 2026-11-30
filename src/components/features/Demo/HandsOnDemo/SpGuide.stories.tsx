@@ -47,15 +47,12 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-/** 読むだけの手順。「次へ」で進める。 */
-export const ReadStep: Story = {};
+/** 読むだけの手順。「次へ」で進める。操作できるようになった知らせを、案内のすぐ上に出す。 */
+export const ReadStep: Story = {
+  args: { notice: <BoardNotice kind="ready" leaving={false} /> },
+};
 
 /** 操作で進む手順。ボタンを置かず、やることの何番目かを出す。 */
 export const ActionStep: Story = {
   args: { step: HANDS_ON_SP_GUIDE_STEPS.simple[1] },
-};
-
-/** 佐藤さんの勤務を入れて、次の手順へ進んだとき。褒める知らせを、案内のすぐ上に出す。 */
-export const PraiseNotice: Story = {
-  args: { step: HANDS_ON_SP_GUIDE_STEPS.simple[4], notice: <BoardNotice leaving={false} /> },
 };

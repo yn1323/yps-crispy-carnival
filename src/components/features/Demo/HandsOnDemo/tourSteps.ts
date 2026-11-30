@@ -21,6 +21,13 @@ const rowOf = (staffId: string) => `[data-tour="shift-row-${staffId}"]`;
 export const HANDS_ON_HALL_CHIP = `[data-tour="range-position-${HANDS_ON_POSITIONS[0].id}"]`;
 /** 勤務の範囲をドラッグしたときに開くメニューの、キッチンの項目。 */
 export const HANDS_ON_KITCHEN_MENU_ITEM = `[data-scope="menu"][data-part="item"][data-value="position:${HANDS_ON_KITCHEN_ID}"]`;
+/** 勤務の範囲をドラッグしたときに開くメニューの、休憩の項目。 */
+export const HANDS_ON_BREAK_MENU_ITEM = '[data-scope="menu"][data-part="item"][data-value="break"]';
+/**
+ * 開いたメニューの中の項目を照らすときの重なり順。メニュー（Chakraのdropdown、1000）より上に暗くした面を置き、
+ * メニューのほかの項目も暗くする。
+ */
+const MENU_ITEM_TOUR_Z_INDEX = 1100;
 
 /** 佐藤さんの行に、人のアイコンを添えて話を出す手順。 */
 const storyStep = (content: string): TourStep => ({
@@ -30,12 +37,20 @@ const storyStep = (content: string): TourStep => ({
   data: { showsNext: true, story: true } satisfies HandsOnTourStepData,
 });
 
-/** 最初の手順の文。PCの吹き出しとスマートフォンの案内でそろえる。 */
+/** 最初の手順の見出し。PCの吹き出しとスマートフォンの案内でそろえる。 */
 const REQUEST_TITLE = "点線が希望シフトです";
-/** くわしく表示は、勤務のバーをポジションの色で描くため、緑とは書かない。 */
+/**
+ * 最初の手順の本文。シンプル表示のPCは、点線の希望と見分けられるよう、実線と書く。
+ * くわしく表示は、勤務のバーをポジションの色で描くため、緑とは書かない。
+ */
 const REQUEST_CONTENT: Record<HandsOnVariant, string> = {
-  simple: "実際の勤務時間は緑で表示します。",
+  simple: "勤務時間は実線で表示します。",
   detail: "実際の勤務時間はポジションの色で表示します。",
+};
+/** スマートフォンの案内の本文。スマートフォンは、PCの文を直す前のまま残している。 */
+const SP_REQUEST_CONTENT: Record<HandsOnVariant, string> = {
+  simple: "実際の勤務時間は緑で表示します。",
+  detail: REQUEST_CONTENT.detail,
 };
 
 const REQUEST_STEP = {
@@ -67,7 +82,16 @@ export const HANDS_ON_TOUR_STEPS: Record<HandsOnVariant, TourStep[]> = {
       // 範囲を選ぶと、選んだ範囲の下にメニューが開く。メニューと重ならないよう、行の右端の下に出す。
       placement: "bottom-end",
       title: "休憩時間を設定する",
-      content: "渡辺さんの勤務の12時から13時をドラッグして、「休憩」を選びましょう。",
+      content: "渡辺さんの勤務の12時から13時をドラッグしましょう。",
+    },
+    // 開いたメニューの「休憩」を照らす。メニューと重ならないよう、項目の左に出す。
+    {
+      target: HANDS_ON_BREAK_MENU_ITEM,
+      placement: "left",
+      content: "「休憩」を選びましょう",
+      zIndex: MENU_ITEM_TOUR_Z_INDEX,
+      // 照らす範囲をメニューの幅に収め、メニューの外の後ろの行を照らさない。
+      spotlightPadding: 0,
     },
     CONFIRM_STEP,
   ],
@@ -97,9 +121,9 @@ export const HANDS_ON_TODO_LABELS: Record<HandsOnVariant, string[]> = {
   detail: ["希望を確かめる", "勤務時間を設定する", "ポジションを変える", "自動で作る", "確定する"],
 };
 
-/** 吹き出しの手順の番号ごとに、「やること」のどの項目にあたるか。くわしく表示は、いくつかの吹き出しで1つの項目を進める。 */
+/** 吹き出しの手順の番号ごとに、「やること」のどの項目にあたるか。いくつかの吹き出しで1つの項目を進めることがある。 */
 export const HANDS_ON_TODO_INDEX: Record<HandsOnVariant, number[]> = {
-  simple: [0, 1, 2, 3],
+  simple: [0, 1, 2, 2, 3],
   detail: [0, 1, 1, 1, 2, 2, 2, 3, 4],
 };
 
@@ -130,7 +154,7 @@ export const HANDS_ON_SP_AUTO_CREATE_SUBMIT = `${OPEN_DIALOG} [data-tour="auto-c
 const spRequestStep = (variant: HandsOnVariant): HandsOnSpGuideStep => ({
   target: rowOf(SATO_STAFF_ID),
   title: REQUEST_TITLE,
-  content: REQUEST_CONTENT[variant],
+  content: SP_REQUEST_CONTENT[variant],
   todo: 0,
   showsNext: true,
 });

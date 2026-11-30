@@ -72,20 +72,22 @@ describe("シンプル表示の案内の手順", () => {
     expect(step("simple", [shift(SATO_STAFF_ID, "2026-12-02", [segment("17:00", "22:00")])])).toBe(1);
   });
 
-  it("佐藤さんに勤務を入れ、渡辺さんに休憩がなければ、休憩を入れる手順にする", () => {
+  it("佐藤さんに勤務を入れ、渡辺さんに休憩がなければ、渡辺さんの勤務をドラッグする手順にし、範囲のメニューが開いたら「休憩」を選ぶ手順にする", () => {
     const shifts = [
       shift(SATO_STAFF_ID, DAY1, [segment("17:00", "22:00")]),
       shift(BREAK_STAFF_ID, DAY1, [segment("10:00", "17:00")]),
     ];
     expect(step("simple", shifts)).toBe(2);
+    expect(step("simple", shifts, { rangeMenuOpen: true })).toBe(3);
   });
 
-  it("渡辺さんに休憩を入れたら、確定する手順にする", () => {
+  it("渡辺さんに休憩を入れたら、範囲のメニューが開いていても確定する手順にする", () => {
     const shifts = [
       shift(SATO_STAFF_ID, DAY1, [segment("17:00", "22:00")]),
       shift(BREAK_STAFF_ID, DAY1, [segment("10:00", "17:00")], [{ start: "12:00", end: "13:00" }]),
     ];
-    expect(step("simple", shifts)).toBe(3);
+    expect(step("simple", shifts)).toBe(4);
+    expect(step("simple", shifts, { rangeMenuOpen: true })).toBe(4);
   });
 });
 
@@ -252,7 +254,7 @@ describe("手順を終えたときの下書き", () => {
   });
 
   it("シンプル表示の下書きでは、案内は確定する手順になる", () => {
-    expect(step("simple", buildHandsOnCompletedShifts("simple", scenario))).toBe(3);
+    expect(step("simple", buildHandsOnCompletedShifts("simple", scenario))).toBe(4);
   });
 
   it("くわしく表示では、希望から自動作成した下書きにする", () => {

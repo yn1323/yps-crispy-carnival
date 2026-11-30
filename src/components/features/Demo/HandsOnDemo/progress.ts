@@ -31,7 +31,7 @@ type StepInput = {
   hallPicked: boolean;
   /** くわしく表示で、18時〜20時をキッチンに変える話を読み、「次へ」を押した。 */
   kitchenStoryRead: boolean;
-  /** くわしく表示で、勤務の範囲をドラッグして、ポジションを選ぶメニューが開いている。 */
+  /** 勤務の範囲をドラッグして開くメニューに、次に選ぶ項目（シンプル表示は「休憩」、くわしく表示は「キッチン」）が出ている。 */
   rangeMenuOpen: boolean;
 };
 
@@ -42,7 +42,8 @@ const workSegments = (shift: ShiftData | undefined) => shift?.positions.filter(i
 
 /**
  * いま案内する手順の番号を返す。
- * シンプル：0 希望を確かめる、1 勤務時間を設定する、2 休憩時間を設定する、3 確定する。
+ * シンプル：0 希望を確かめる、1 勤務時間を設定する、2 渡辺さんの12時〜13時をドラッグする、3 開いたメニューで「休憩」を選ぶ、
+ * 4 確定する。
  * くわしく：0 希望を確かめる、1 ホールを任せる話、2 右上のホールを押す、3 17時〜22時をドラッグする、
  * 4 キッチンに変える話、5 18時〜20時をドラッグする、6 キッチンを選ぶ、7 自動で作る、8 確定する。
  * くわしく表示は話の順に進めるが、先に勤務やキッチンを入れたときは、その先の手順へ進める。
@@ -75,8 +76,8 @@ export const getHandsOnStepIndex = ({
 
   if (workSegments(findShift(shifts, SATO_STAFF_ID, day1)).length === 0) return 1;
   const breaks = findShift(shifts, BREAK_STAFF_ID, day1)?.breaks ?? [];
-  if (breaks.length === 0) return 2;
-  return 3;
+  if (breaks.length === 0) return rangeMenuOpen ? 3 : 2;
+  return 4;
 };
 
 type SpStepInput = Pick<StepInput, "variant" | "shifts" | "day1" | "acknowledged" | "autoCreated"> & {
@@ -152,9 +153,9 @@ export const buildHandsOnCompletedShifts = (variant: HandsOnVariant, scenario: H
   });
 };
 
-/** 佐藤さんの勤務を入れる手順の番号。この手順を終えたときに褒める。 */
-export const HANDS_ON_WORK_SET_STEP: Record<HandsOnVariant, number> = { simple: 1, detail: 3 };
-/** スマートフォンで、佐藤さんの勤務を入れる最後の手順（「変更する」を押す）の番号。 */
+/** シンプル表示のPCで、開いたメニューの「休憩」を選ぶ手順の番号。 */
+export const HANDS_ON_BREAK_MENU_STEP = 3;
+/** スマートフォンで、佐藤さんの勤務を入れる最後の手順（「変更する」を押す）の番号。この手順を終えたときに褒める。 */
 export const HANDS_ON_SP_WORK_SET_STEP: Record<HandsOnVariant, number> = { simple: 3, detail: 3 };
 
 export type ConfirmRow = {

@@ -1,9 +1,11 @@
 import { type ElementType, forwardRef, useImperativeHandle } from "react";
 import type { TooltipRenderProps } from "react-joyride";
-import { type EventData, type Options, type Step, useJoyride } from "react-joyride";
+import { type EventData, type Options, PORTAL_ELEMENT_ID, type Step, useJoyride } from "react-joyride";
 import { TourTooltip } from "./TourTooltip";
 
 export type { EventData };
+/** 暗くした面と吹き出しを描く入れ物のid。その中で押した操作を見分けるときに使う。 */
+export const TOUR_PORTAL_ELEMENT_ID = PORTAL_ELEMENT_ID;
 export type TourStep = Step;
 export type TourTooltipComponent = ElementType<TooltipRenderProps>;
 
