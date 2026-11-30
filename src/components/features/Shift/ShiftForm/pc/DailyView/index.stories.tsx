@@ -1189,6 +1189,44 @@ export const DetailUnsetDayMenuInteractive: Story = {
   },
 };
 
+// ポジションを分けていない店舗。最初のポジションに名前を付けていない。
+const unsplit: PositionType = { id: "default", name: "シフト", color: "#60a5fa", isDefault: true };
+const unsplitArgs = {
+  ...detailArgs,
+  positions: [unsplit],
+  dates: [SATURDAY, SUNDAY],
+  initialShifts: buildShifts(SATURDAY).map((item) => ({
+    ...item,
+    positions: item.positions.map((segment) => ({
+      ...segment,
+      positionId: unsplit.id,
+      positionName: unsplit.name,
+      color: unsplit.color,
+    })),
+  })),
+} satisfies ShiftFormArgs;
+
+/** ポジションを分けていない店舗では、見出しの「休憩」の右に「必要人数設定」を出す。 */
+export const DetailUnsplitPosition: Story = {
+  name: "Detail Unsplit Position",
+  args: unsplitArgs,
+  globals: desktopGlobals,
+};
+
+/** ポジションを分けていない店舗では、見出しの「必要人数設定」から設定ページを開ける。 */
+export const DetailUnsplitSetupInteractive: Story = {
+  name: "Detail Unsplit Setup Interactive",
+  args: unsplitArgs,
+  render: harnessRender,
+  globals: desktopGlobals,
+  parameters: { screenshot: { skip: true } },
+  play: async ({ canvasElement }) => {
+    await userEvent.click(await within(canvasElement).findByRole("button", { name: "必要人数設定" }));
+
+    await expect(await readStaffingCalls(canvasElement)).toEqual({ calls: [], setupOpenCount: 1 });
+  },
+};
+
 /** 確定済みの募集では、確定した時点のテンプレートの名前だけを出し、テンプレートのメニューを出さない。 */
 export const DetailLocked: Story = {
   name: "Detail Locked",

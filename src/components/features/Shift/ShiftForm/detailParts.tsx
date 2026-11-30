@@ -1,7 +1,8 @@
 import { Box, chakra, Flex, Icon, Text } from "@chakra-ui/react";
 import { useAtomValue, useSetAtom } from "jotai";
 import { createContext, type ReactNode, useContext, useMemo } from "react";
-import { LuCoffee } from "react-icons/lu";
+import { LuCoffee, LuSettings2 } from "react-icons/lu";
+import { Button } from "@/src/components/ui/Button";
 import { getEffectiveBreaks } from "@/src/domains/shift/breaks";
 import { isPositionsUnsplit } from "@/src/domains/shift/operations";
 import { formatShiftClockTimeRange } from "@/src/domains/shift/time";
@@ -76,6 +77,33 @@ export const ShiftFormDetailActionsProvider = ({
 }) => <ShiftFormDetailActionsContext.Provider value={actions}>{children}</ShiftFormDetailActionsContext.Provider>;
 
 export const useShiftFormDetailActions = () => useContext(ShiftFormDetailActionsContext);
+
+/**
+ * 「必要人数設定」を開くボタン。表の上の見出しで、表示設定の左に置く。
+ * 開く操作を受け取っていない画面では出さない。
+ */
+export const OpenSetupButton = () => {
+  const { onOpenSetup } = useShiftFormDetailActions();
+  if (!onOpenSetup) return null;
+  return (
+    <Button
+      type="button"
+      size="sm"
+      variant="ghost"
+      h="32px"
+      px={2}
+      gap={1}
+      flexShrink={0}
+      color="gray.700"
+      onClick={onOpenSetup}
+    >
+      <Icon boxSize={4} aria-hidden>
+        <LuSettings2 />
+      </Icon>
+      必要人数設定
+    </Button>
+  );
+};
 
 // ==========================================
 // ポジションの凡例と、入れるものの選択

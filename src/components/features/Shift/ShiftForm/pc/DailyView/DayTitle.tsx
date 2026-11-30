@@ -2,11 +2,12 @@ import { Box, Flex } from "@chakra-ui/react";
 import dayjs from "dayjs";
 import { useAtomValue } from "jotai";
 import { getWeekdayLabel } from "@/src/domains/shift/date";
+import { isPositionsUnsplit } from "@/src/domains/shift/operations";
 import { FulfillmentLabel } from "../../assignmentCellParts";
 import { DisplaySettingsMenu } from "../../DisplaySettingsMenu";
-import { RangeAssignPalette, WorkPositionPicker } from "../../detailParts";
+import { OpenSetupButton, RangeAssignPalette, WorkPositionPicker } from "../../detailParts";
 import { DayTemplateMenu, useDayStaffingView } from "../../staffingParts";
-import { isToolPaletteActiveAtom, usesPositionColorsAtom } from "../../stores";
+import { isToolPaletteActiveAtom, shiftConfigAtom, usesPositionColorsAtom } from "../../stores";
 import { getShiftWeekdayColor } from "../../weekdayPresentation";
 
 type Props = {
@@ -29,6 +30,9 @@ export const DayTitle = ({ date, holidays = [], positionControl, showsTemplate =
   const isEditable = useAtomValue(isToolPaletteActiveAtom);
   // くわしく表示のときだけ、その日のテンプレートを日付の横に出す。人数を見る前に、何と比べるかを選べるようにする。
   const staffingView = useDayStaffingView(date);
+  // ポジションを分けていない店舗では、「休憩」の右に「必要人数設定」への入口を出す。
+  // くわしく表示で使うポジションと必要人数を、まだ設定していない店舗が設定へ進めるようにする。
+  const showsSetupEntry = isPositionsUnsplit(useAtomValue(shiftConfigAtom).positions) && isEditable;
   if (!date) return null;
   const d = dayjs(date);
   const isClosed = holidays.includes(date);
@@ -72,7 +76,10 @@ export const DayTitle = ({ date, holidays = [], positionControl, showsTemplate =
       <Flex align="center" gap={4} minW={0} flexShrink={1}>
         {!isClosed &&
           (positionControl === "rangeAssign" ? (
-            <RangeAssignPalette />
+            <>
+              <RangeAssignPalette />
+              {showsSetupEntry && <OpenSetupButton />}
+            </>
           ) : (
             usesPositionColors && isEditable && <WorkPositionPicker />
           ))}

@@ -1,10 +1,8 @@
-import { Box, Flex, Icon, Text } from "@chakra-ui/react";
+import { Box, Flex, Text } from "@chakra-ui/react";
 import { useAtomValue } from "jotai";
-import { LuSettings2 } from "react-icons/lu";
-import { Button } from "@/src/components/ui/Button";
 import { FulfillmentLabel } from "../../assignmentCellParts";
 import { DisplaySettingsMenu } from "../../DisplaySettingsMenu";
-import { useShiftFormDetailActions, WorkPositionPicker } from "../../detailParts";
+import { OpenSetupButton, WorkPositionPicker } from "../../detailParts";
 import { isToolPaletteActiveAtom, usesPositionColorsAtom } from "../../stores";
 
 /**
@@ -21,7 +19,6 @@ export const WeekPeriodBar = ({
   const usesPositionColors = useAtomValue(usesPositionColorsAtom);
   // 閲覧専用の表示では、表の上の凡例（PositionLegend）が出るため、見出しには重ねて出さない。
   const isEditable = useAtomValue(isToolPaletteActiveAtom);
-  const { onOpenSetup } = useShiftFormDetailActions();
   return (
     <Flex
       align="center"
@@ -41,24 +38,7 @@ export const WeekPeriodBar = ({
       <Flex ml="auto" align="center" gap={3} minW={0}>
         {/* 凡例を兼ねた、次に入れるポジションの選択。押すと、空きのセルへ入れるポジションが変わる。 */}
         {usesPositionColors && isEditable && <WorkPositionPicker />}
-        {isEditable && onOpenSetup && (
-          <Button
-            type="button"
-            size="sm"
-            variant="ghost"
-            h="32px"
-            px={2}
-            gap={1}
-            flexShrink={0}
-            color="gray.700"
-            onClick={onOpenSetup}
-          >
-            <Icon boxSize={4} aria-hidden>
-              <LuSettings2 />
-            </Icon>
-            必要人数設定
-          </Button>
-        )}
+        {isEditable && <OpenSetupButton />}
         <Box flexShrink={0}>
           <DisplaySettingsMenu />
         </Box>
