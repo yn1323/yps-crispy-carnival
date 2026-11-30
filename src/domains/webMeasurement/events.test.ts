@@ -357,6 +357,12 @@ describe("Web計測event serializer", () => {
     { contentType: "help_link", contentId: "user_menu", expected: "user_menu" },
     { contentType: "help_link", contentId: "auto_create_ai_data", expected: "auto_create_ai_data" },
     {
+      contentType: "help_link",
+      contentId: "shift_setup_positions_guide",
+      expected: "shift_setup_positions_guide",
+    },
+    { contentType: "help_link", contentId: "shift_setup_staffing_guide", expected: "shift_setup_staffing_guide" },
+    {
       contentType: "help_video",
       contentId: "set-positions-and-breaks-pc-range-assign",
       expected: "set-positions-and-breaks-pc-range-assign",

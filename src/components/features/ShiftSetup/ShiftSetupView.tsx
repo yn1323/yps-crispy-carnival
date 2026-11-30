@@ -9,6 +9,7 @@ import { ShiftoriLoading } from "@/src/components/ui/ShiftoriLoading";
 import { useHideOnScrollDown } from "@/src/hooks/useHideOnScrollDown";
 import { AssistDialog } from "./AssistDialog";
 import { DayTemplatesSection } from "./DayTemplatesSection";
+import { HelpGuideCards } from "./HelpGuideCards";
 import { LeaveConfirmationDialog, PendingChangesActions } from "./PendingChanges";
 import { PositionsSection } from "./PositionsSection";
 import { StaffProfilesSection } from "./StaffProfilesSection";
@@ -61,6 +62,8 @@ export function ShiftSetupView({
       <Text fontSize="sm" color="fg.muted" lineHeight="tall">
         詳細にシフトを作成するための設定です。 シフトの「くわしく」表示で利用します。
       </Text>
+
+      <HelpGuideCards />
 
       <PositionsSection
         positions={setup.positions}

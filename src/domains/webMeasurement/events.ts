@@ -112,6 +112,8 @@ export const helpLinkEntryIds = [
   "staff_add_form",
   "staff_registration_link",
   "auto_create_ai_data",
+  "shift_setup_positions_guide",
+  "shift_setup_staffing_guide",
 ] as const;
 export type HelpLinkEntryId = (typeof helpLinkEntryIds)[number];
 /** 必要人数設定を開く入口。 */

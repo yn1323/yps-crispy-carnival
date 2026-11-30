@@ -104,7 +104,7 @@ ApplicationがdataLayerへ追加するイベントは次に限定する。  `web
 
 | `content_type` | `content_id` |
 |---|---|
-| `help_link` | ヘルプを開いた入口。`user_menu`、`action_inbox_notifications`、`shift_exclusion`、`staff_add_form`、`staff_registration_link`、`auto_create_ai_data` |
+| `help_link` | ヘルプを開いた入口。`user_menu`、`action_inbox_notifications`、`shift_exclusion`、`staff_add_form`、`staff_registration_link`、`auto_create_ai_data`、`shift_setup_positions_guide`、`shift_setup_staffing_guide` |
 | `shift_setup_link` | 必要人数設定を開いた入口。`shop_detail`、`shift_board_menu`、`auto_create_dialog` |
 | `help_faq` | 開いたよくある質問のID（MDXのファイル名）。英小文字、数字、`-`以外を含む値は`other`にする |
 | `help_video` | 再生したヘルプの動画のID。使い方のIDと動画のファイル名を`-`でつなぐ。英小文字、数字、`-`以外を含む値は`other`にする |
