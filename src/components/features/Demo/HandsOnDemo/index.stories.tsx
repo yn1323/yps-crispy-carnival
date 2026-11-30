@@ -28,8 +28,8 @@ export const StartMobile: Story = {
 
 /**
  * 募集を開始すると、提出依頼を送る場面に進む。どの場面も利用者の操作で進み、上の段の手順は1のままにする。
- * 送る動きを終えると見出しの場所が「提出LINEを見てみる」に替わり、押すとスタッフに届いたお知らせへ進む。
- * お知らせの「希望シフトを提出する」を押すと、スタッフの提出画面へ進む。
+ * 送る動きを終えると見出しの場所が「提出依頼のLINEを見てみる」に替わり、押すとスタッフに届いたお知らせへ進む。
+ * お知らせは3か所を照らして「次へ」で説明し、最後の「次へ」でスタッフの提出画面へ進む。
  */
 export const StartsRecruitment: Story = {
   parameters: { screenshot: { skip: true } },
@@ -38,8 +38,16 @@ export const StartsRecruitment: Story = {
     await userEvent.click(await canvas.findByRole("button", { name: "12/1〜12/7の募集を開始" }));
     await expect(await canvas.findByRole("status")).toHaveTextContent("提出依頼を自動で送ります");
 
-    await userEvent.click(await canvas.findByRole("button", { name: "提出LINEを見てみる" }, { timeout: 5000 }));
-    await userEvent.click(await canvas.findByRole("button", { name: "希望シフトを提出する" }));
+    await userEvent.click(await canvas.findByRole("button", { name: "提出依頼のLINEを見てみる" }, { timeout: 5000 }));
+    for (const text of [
+      "スタッフごとに専用のお知らせが届きます",
+      "お知らせには提出期限が入ります",
+      "リンクから提出画面へ進みます",
+    ]) {
+      // 吹き出しは、位置を決めてから現れる。
+      await waitFor(() => expect(screen.getByText(text)).toBeVisible(), { timeout: 3000 });
+      await userEvent.click(screen.getByRole("button", { name: "次へ" }));
+    }
 
     await expect(await canvas.findByTitle("スタッフが希望を出す画面")).toBeInTheDocument();
     await expect(canvas.getByRole("button", { current: "step" })).toHaveAccessibleName("希望シフトを集める");
@@ -72,7 +80,11 @@ export const JumpsBetweenChapters: Story = {
     await expect(within(shifts).getAllByText("17:00-22:00")).toHaveLength(2);
 
     // 照らして説明する3つを「次へ」で進めると、完成の画面へ進む。
-    for (const text of ["スタッフごとにシフトが届きます", "その人の勤務時間が届きます", "全員のシフトも確認できます"]) {
+    for (const text of [
+      "スタッフごとにシフトが届きます",
+      "個別の勤務日・時間が届きます",
+      "先ほどの全体画面のシフトも必要に応じて確認できます",
+    ]) {
       // 吹き出しは、位置を決めてから現れる。
       await waitFor(() => expect(screen.getByText(text)).toBeVisible(), { timeout: 3000 });
       await userEvent.click(screen.getByRole("button", { name: "次へ" }));

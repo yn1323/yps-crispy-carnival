@@ -61,8 +61,8 @@ export const HandsOnTourTooltip = ({ index, size, step, tooltipProps }: TooltipR
                 {step.content}
               </Text>
             ) : (
-              // 見出しのない手順は、ひとことの操作の案内なので、見出しと同じ強さで見せる。
-              <Text textStyle="md" fontWeight={700} color="gray.900" lineHeight="1.45">
+              // 見出しのない手順は、ひとことの操作の案内なので、見出しと同じ強さで見せる。2行になるときは、文節で折り返す。
+              <Text textStyle="md" fontWeight={700} color="gray.900" lineHeight="1.45" wordBreak="auto-phrase">
                 {step.content}
               </Text>
             ))}

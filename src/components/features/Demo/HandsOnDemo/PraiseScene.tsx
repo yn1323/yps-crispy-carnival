@@ -1,6 +1,6 @@
-import { Box, Flex, Heading, Icon } from "@chakra-ui/react";
+import { Box, Flex, Heading, Icon, Image } from "@chakra-ui/react";
 import { type CSSProperties, useMemo } from "react";
-import { LuCheck, LuPartyPopper } from "react-icons/lu";
+import { LuPartyPopper } from "react-icons/lu";
 import { Button } from "@/src/components/ui/Button";
 
 const CONFETTI_COLORS = ["#2dd4bf", "#fb923c", "#facc15", "#f472b6", "#60a5fa", "#4ade80"];
@@ -56,50 +56,47 @@ const Confetti = () => {
   );
 };
 
-/** クラッカーの紙テープと紙吹雪。左右の分をまとめて作り、毎回同じ位置に飛ばす。 */
-const CRACKER_PIECES = (() => {
-  const random = seeded(7);
-  return [-1, 1].flatMap((side) =>
-    Array.from({ length: 34 }, (_, index) => ({
-      id: `${side}-${index}`,
-      side,
-      dx: (90 + random() * 420) * (side < 0 ? 1 : -1),
-      dy: -(320 + random() * 380),
-      spin: (random() < 0.5 ? -1 : 1) * (240 + random() * 480),
-      delay: 0.15 + random() * 0.35,
-      color: CONFETTI_COLORS[(index + (side < 0 ? 0 : 3)) % CONFETTI_COLORS.length],
-      streamer: index % 3 === 0,
-      size: 8 + random() * 8,
-    })),
-  );
-})();
-
-/**
- * 下の角に置くクラッカー。左のクラッカーは右上へ、右のクラッカーは左上へ、紙テープと紙吹雪を飛ばす。
- * 位置は、重ねる先の入れ物（`position`を持つ要素）の下の角に合わせる。
- */
-export const Cracker = ({ side }: { side: "left" | "right" }) => {
-  const sign = side === "left" ? -1 : 1;
+/** 下の左右の角から、クラッカーの紙テープと紙吹雪が飛び出す。 */
+const Crackers = () => {
+  const pieces = useMemo(() => {
+    const random = seeded(7);
+    return [-1, 1].flatMap((side) =>
+      Array.from({ length: 34 }, (_, index) => ({
+        id: `${side}-${index}`,
+        side,
+        dx: (90 + random() * 420) * (side < 0 ? 1 : -1),
+        dy: -(320 + random() * 380),
+        spin: (random() < 0.5 ? -1 : 1) * (240 + random() * 480),
+        delay: 0.15 + random() * 0.35,
+        color: CONFETTI_COLORS[(index + (side < 0 ? 0 : 3)) % CONFETTI_COLORS.length],
+        streamer: index % 3 === 0,
+        size: 8 + random() * 8,
+      })),
+    );
+  }, []);
   return (
-    <>
-      <Icon
-        as={LuPartyPopper}
-        position="absolute"
-        bottom={{ base: 3, md: 6 }}
-        left={sign < 0 ? { base: 3, md: 8 } : "auto"}
-        right={sign > 0 ? { base: 3, md: 8 } : "auto"}
-        boxSize={{ base: 12, md: 16 }}
-        color={sign < 0 ? "orange.400" : "pink.400"}
-        strokeWidth={1.6}
-        style={{ transform: sign > 0 ? "scaleX(-1)" : undefined }}
-      />
-      {CRACKER_PIECES.filter((piece) => piece.side === sign).map((piece) => (
+    <Box position="absolute" inset={0} overflow="hidden" pointerEvents="none" aria-hidden>
+      {[-1, 1].map((side) => (
+        <Icon
+          key={side}
+          as={LuPartyPopper}
+          position="absolute"
+          bottom={{ base: 3, md: 6 }}
+          left={side < 0 ? { base: 3, md: 8 } : "auto"}
+          right={side > 0 ? { base: 3, md: 8 } : "auto"}
+          boxSize={{ base: 12, md: 16 }}
+          color={side < 0 ? "orange.400" : "pink.400"}
+          strokeWidth={1.6}
+          style={{ transform: side > 0 ? "scaleX(-1)" : undefined }}
+        />
+      ))}
+      {pieces.map((piece) => (
         <Box
           key={piece.id}
           position="absolute"
           bottom={{ base: "56px", md: "88px" }}
-          left={sign < 0 ? { base: "40px", md: "72px" } : "auto"}
-          right={sign > 0 ? { base: "40px", md: "72px" } : "auto"}
+          left={piece.side < 0 ? { base: "40px", md: "72px" } : "auto"}
+          right={piece.side > 0 ? { base: "40px", md: "72px" } : "auto"}
           style={
             {
               "--dx": `${piece.dx}px`,
@@ -124,17 +121,9 @@ export const Cracker = ({ side }: { side: "left" | "right" }) => {
           )}
         </Box>
       ))}
-    </>
+    </Box>
   );
 };
-
-/** 下の左右の角から、クラッカーの紙テープと紙吹雪が飛び出す。 */
-const Crackers = () => (
-  <Box position="absolute" inset={0} overflow="hidden" pointerEvents="none" aria-hidden>
-    <Cracker side="left" />
-    <Cracker side="right" />
-  </Box>
-);
 
 type Props = {
   /** 「まだシフトを操作してみる」を押した。シフト表へ戻り、確定した下書きのまま操作を続ける。 */
@@ -142,7 +131,7 @@ type Props = {
 };
 
 /**
- * シフトの完成を、紙吹雪とクラッカーで祝う。主の行動は「シフトリを使ってみる」で、
+ * シフトの完成を、シフトリのロゴと、紙吹雪とクラッカーで祝う。主の行動は「シフトリを使ってみる」で、
  * 白抜きの「まだシフトを操作してみる」から、シフト表へ戻って操作を続けることもできる。
  */
 export const PraiseScene = ({ onContinue }: Props) => (
@@ -174,19 +163,12 @@ export const PraiseScene = ({ onContinue }: Props) => (
       px={{ base: 6, md: 12 }}
       py={{ base: 8, md: 10 }}
     >
-      <Flex
+      <Image
+        src="/logo192.webp"
+        alt=""
         boxSize={{ base: 16, md: 20 }}
-        borderRadius="full"
-        bg="green.500"
-        color="white"
-        align="center"
-        justify="center"
-        boxShadow="lg"
         style={{ animation: "hodPop .6s ease-out .1s both" }}
-        aria-hidden
-      >
-        <Icon as={LuCheck} boxSize={{ base: 8, md: 10 }} strokeWidth={3} />
-      </Flex>
+      />
       <Heading
         as="h2"
         fontSize={{ base: "2xl", md: "4xl" }}

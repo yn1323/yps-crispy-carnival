@@ -22,6 +22,7 @@ import {
   LineRecruitScreen,
   PHONE_FRAME_SIZE,
   PhoneFrame,
+  RECRUIT_MESSAGE_TOUR_TARGETS,
 } from "./PhoneScreens";
 import type { ConfirmRow } from "./progress";
 import { StaffSubmitFrame } from "./StaffSubmitFrame";
@@ -51,7 +52,7 @@ type FlightScene = Extract<SendScene, "sent" | "collected" | "confirmSent">;
  * 飛ぶ動きを終えると、見出しの場所が、次の場面へ進むボタン（`next`）に入れ替わる。
  */
 const FLIGHT_SCENES: Record<FlightScene, { title: string; next: string; icon: IconType; reverse: boolean }> = {
-  sent: { title: "提出依頼を自動で送ります", next: "提出LINEを見てみる", icon: LuMail, reverse: false },
+  sent: { title: "提出依頼を自動で送ります", next: "提出依頼のLINEを見てみる", icon: LuMail, reverse: false },
   collected: { title: "希望シフトが届きました", next: "回収したシフトを見る", icon: LuCalendarCheck, reverse: true },
   confirmSent: { title: "確定したシフトを自動で送ります", next: "確定したシフトを見る", icon: LuMail, reverse: false },
 };
@@ -282,10 +283,6 @@ const PhoneNotice = ({ placement, tone, lead, children }: PhoneNoticeProps) => (
   </Flex>
 );
 
-const CheckLead = () => (
-  <Icon as={LuCheck} boxSize="15px" color="teal.600" strokeWidth={3} flexShrink={0} aria-hidden />
-);
-
 const PointerLead = () => <Icon as={LuPointer} boxSize="15px" strokeWidth={2.4} flexShrink={0} aria-hidden />;
 
 const NumberLead = ({ no }: { no: number }) => (
@@ -303,71 +300,28 @@ const NumberLead = ({ no }: { no: number }) => (
   </Flex>
 );
 
-/** 押す場所を示したあとに出す、操作を促す知らせ。スマートフォンではタップ、PCではクリックと書く。 */
-const PressPrompt = () => {
-  const verb = useBreakpointValue({ base: "タップ", lg: "クリック" }) ?? "クリック";
-  return (
-    <PhoneNotice placement="bottom" tone="action" lead={<PointerLead />}>
-      ボタンを{verb}してみよう
-    </PhoneNotice>
-  );
-};
+/** 押す場所を光の輪で示したあとに出す、操作を促す知らせ。 */
+const PressPrompt = () => (
+  <PhoneNotice placement="bottom" tone="action" lead={<PointerLead />}>
+    ボタンをクリックしてみよう
+  </PhoneNotice>
+);
 
-/** スタッフに届いたお知らせの場面で、画面の下に1つずつ出す説明。 */
-const STAFF_MESSAGE_NOTES = [
-  "スタッフごとに専用のお知らせが届きます",
-  "お知らせには提出期限が入ります",
-  "リンクから提出画面へ進みます",
-];
-/** 説明を1つ出しておく時間（ミリ秒）。 */
-const STAFF_MESSAGE_NOTE_MS = 3000;
-
-type StaffMessageProps = {
-  shopName: string;
-  staffName: string;
-  periodLabel: string;
-  deadlineLabel: string;
-  onNext: () => void;
-};
-
-/**
- * スタッフに届いたお知らせ。説明を画面の下に1つずつ出し、出し終えたら「希望シフトを提出する」を押すよう促す。
- * 「希望シフトを提出する」を押すと、提出画面へ進む。
- */
-const StaffMessageScreen = ({ onNext, ...message }: StaffMessageProps) => {
-  const [noteIndex, setNoteIndex] = useState(0);
-  const prompts = noteIndex >= STAFF_MESSAGE_NOTES.length;
-  useEffect(() => {
-    if (noteIndex >= STAFF_MESSAGE_NOTES.length) return;
-    const timer = window.setTimeout(() => setNoteIndex(noteIndex + 1), STAFF_MESSAGE_NOTE_MS);
-    return () => window.clearTimeout(timer);
-  }, [noteIndex]);
-  return (
-    <>
-      <LineRecruitScreen {...message} onCtaClick={onNext} highlightsCta={prompts} />
-      {prompts ? (
-        <PressPrompt />
-      ) : (
-        <PhoneNotice key={noteIndex} placement="bottom" tone="info" lead={<CheckLead />}>
-          {STAFF_MESSAGE_NOTES[noteIndex]}
-        </PhoneNotice>
-      )}
-    </>
-  );
-};
-
-/** スタッフが希望を出す場面で、提出画面の手順に合わせて画面の上に出す説明。 */
-const STAFF_ANSWER_NOTES: Record<Exclude<HandsOnStaffSubmitStep, "submit">, { no: number; text: string }> = {
+/** スタッフが希望を出す場面で、自動の操作の手順に合わせて画面の上に出す説明。 */
+const STAFF_ANSWER_NOTES: Partial<Record<HandsOnStaffSubmitStep, { no: number; text: string }>> = {
   choose: { no: 1, text: "希望する日と時間を選びます" },
   memo: { no: 2, text: "管理者に伝えたいことはメモに書きます" },
   remove: { no: 3, text: "×で休みに戻します" },
-  update: { no: 4, text: "期限までは提出したあとも直せます" },
 };
 
-/** いまの手順の説明を画面の上に出す。自動の操作を終えたら、説明の代わりに、提出を押すよう画面の下で促す。 */
+/**
+ * 自動で操作している間は、いまの手順の説明を画面の上に出す。自動の操作を終えたら、説明の代わりに、
+ * 提出を押すよう画面の下で促す。提出したあとの完了の画面には、何も重ねない。
+ */
 const StaffAnswerNotice = ({ step }: { step: HandsOnStaffSubmitStep }) => {
   if (step === "submit") return <PressPrompt />;
   const note = STAFF_ANSWER_NOTES[step];
+  if (!note) return null;
   return (
     <PhoneNotice key={step} placement="top" tone="info" lead={<NumberLead no={note.no} />}>
       {note.text}
@@ -376,23 +330,33 @@ const StaffAnswerNotice = ({ step }: { step: HandsOnStaffSubmitStep }) => {
 };
 
 /**
- * 確定のお知らせで、照らして説明する場所。「次へ」で1つずつ進め、最後の「次へ」で完成の画面へ進む。
+ * お知らせで照らして説明する場所と文。「次へ」で1つずつ進め、最後の「次へ」で次の場面へ進む。
  * 文は1文だけなので、見出しを付けず、見出しと同じ強さで見せる。
  */
-const CONFIRM_MESSAGE_NOTES = [
+type PhoneTourNote = readonly [target: string, content: string];
+
+/** スタッフに届いた提出依頼のお知らせ。最後の「希望シフトを提出する」は、照らしている間は押しても進める。 */
+const RECRUIT_MESSAGE_NOTES: readonly PhoneTourNote[] = [
+  [RECRUIT_MESSAGE_TOUR_TARGETS.staff, "スタッフごとに専用のお知らせが届きます"],
+  [RECRUIT_MESSAGE_TOUR_TARGETS.deadline, "お知らせには提出期限が入ります"],
+  [RECRUIT_MESSAGE_TOUR_TARGETS.cta, "リンクから提出画面へ進みます"],
+];
+
+/** スタッフに届いた確定のお知らせ。 */
+const CONFIRM_MESSAGE_NOTES: readonly PhoneTourNote[] = [
   [CONFIRM_MESSAGE_TOUR_TARGETS.staff, "スタッフごとにシフトが届きます"],
-  [CONFIRM_MESSAGE_TOUR_TARGETS.shifts, "その人の勤務時間が届きます"],
-  [CONFIRM_MESSAGE_TOUR_TARGETS.all, "全員のシフトも確認できます"],
-] as const;
+  [CONFIRM_MESSAGE_TOUR_TARGETS.shifts, "個別の勤務日・時間が届きます"],
+  [CONFIRM_MESSAGE_TOUR_TARGETS.all, "先ほどの全体画面のシフトも必要に応じて確認できます"],
+];
 
 /**
  * 吹き出しと照らす場所の間。PCでは吹き出しをスマートフォンの枠の右に出すため、照らす場所から枠の外まで離し、枠に重ねない。
  * 右に入らない幅では、吹き出しは上か下に出るため、離さない。
  */
-const CONFIRM_TOUR_OFFSET = { base: 10, lg: 56 } as const;
+const PHONE_TOUR_OFFSET = { base: 10, lg: 56 } as const;
 
-const buildConfirmMessageSteps = (offset: number): TourStep[] =>
-  CONFIRM_MESSAGE_NOTES.map(([target, content]) => ({
+const buildPhoneTourSteps = (notes: readonly PhoneTourNote[], offset: number): TourStep[] =>
+  notes.map(([target, content]) => ({
     target: `[data-tour="${target}"]`,
     placement: "right",
     offset,
@@ -401,17 +365,17 @@ const buildConfirmMessageSteps = (offset: number): TourStep[] =>
   }));
 
 /** 枠を開く動きを終えてから照らす。動きの途中で照らすと、照らす場所がずれる。 */
-const CONFIRM_TOUR_DELAY_MS = 600;
+const PHONE_TOUR_DELAY_MS = 600;
 
-/** 確定のお知らせの照らす案内。シフト表の吹き出しと同じく、照らした所のほかは暗くし、押しても反応しない。 */
-const ConfirmMessageTour = ({ onNext }: { onNext: () => void }) => {
+/** お知らせを照らす案内。シフト表の吹き出しと同じく、照らした所のほかは暗くし、押しても反応しない。 */
+const PhoneTour = ({ notes, onNext }: { notes: readonly PhoneTourNote[]; onNext: () => void }) => {
   const tourRef = useRef<TourHandle>(null);
   const [isReady, setReady] = useState(false);
   const [stepIndex, setStepIndex] = useState(0);
-  const offset = useBreakpointValue(CONFIRM_TOUR_OFFSET) ?? CONFIRM_TOUR_OFFSET.base;
-  const steps = useMemo(() => buildConfirmMessageSteps(offset), [offset]);
+  const offset = useBreakpointValue(PHONE_TOUR_OFFSET) ?? PHONE_TOUR_OFFSET.base;
+  const steps = useMemo(() => buildPhoneTourSteps(notes, offset), [notes, offset]);
   useEffect(() => {
-    const timer = window.setTimeout(() => setReady(true), CONFIRM_TOUR_DELAY_MS);
+    const timer = window.setTimeout(() => setReady(true), PHONE_TOUR_DELAY_MS);
     return () => window.clearTimeout(timer);
   }, []);
   const handleNext = useCallback(() => {
@@ -419,7 +383,7 @@ const ConfirmMessageTour = ({ onNext }: { onNext: () => void }) => {
       setStepIndex(stepIndex + 1);
       return;
     }
-    // 吹き出しの部品を片付けてから、完成の画面へ進める。
+    // 吹き出しの部品を片付けてから、次の場面へ進める。
     tourRef.current?.skip();
     onNext();
   }, [stepIndex, steps.length, onNext]);
@@ -502,12 +466,12 @@ const PhoneView = ({
         {/* 提出を押す番になると「自動で再生中」を外し、空いた分だけ枠をなめらかに大きくする。 */}
         <PhoneFrame scale={scale} animatesResize={scene === "staffAnswer"}>
           {scene === "staffMessage" && (
-            <StaffMessageScreen
+            <LineRecruitScreen
               shopName={shopName}
               staffName={staffName}
               periodLabel={periodLabel}
               deadlineLabel={deadlineLabel}
-              onNext={onNext}
+              onCtaClick={onNext}
             />
           )}
           {scene === "staffAnswer" && (
@@ -527,7 +491,8 @@ const PhoneView = ({
         </PhoneFrame>
       </Flex>
       {isAutoPlaying && <AutoPlayProgress progress={staffProgress.progress} />}
-      {scene === "confirmMessage" && <ConfirmMessageTour onNext={onNext} />}
+      {scene === "staffMessage" && <PhoneTour notes={RECRUIT_MESSAGE_NOTES} onNext={onNext} />}
+      {scene === "confirmMessage" && <PhoneTour notes={CONFIRM_MESSAGE_NOTES} onNext={onNext} />}
     </Box>
   );
 };

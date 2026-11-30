@@ -1,6 +1,5 @@
 import { Box, chakra, Flex, Text } from "@chakra-ui/react";
 import type { ReactNode } from "react";
-import { HANDS_ON_PRESS_TARGET_ATTRIBUTE } from "./motion";
 import type { ConfirmRow } from "./progress";
 
 /** スマートフォンの枠。中の画面は幅280px、高さ540pxで描き、`scale`で全体を拡大する。 */
@@ -69,14 +68,12 @@ type LineChatProps = {
   cta: string;
   /** 渡すと、下のボタンを押せるボタンにする。 */
   onCtaClick?: () => void;
-  /** 下のボタンに光の輪を広げ、押す場所だと示す。 */
-  highlightsCta?: boolean;
   /** 下のボタンを照らすときの目印（`data-tour`）。 */
-  ctaTour?: string;
+  ctaTour: string;
 };
 
 /** LINEのトークに届いたお知らせ。文面は製品が送るお知らせと同じにする。 */
-const LineChat = ({ title, children, cta, onCtaClick, highlightsCta = false, ctaTour }: LineChatProps) => (
+const LineChat = ({ title, children, cta, onCtaClick, ctaTour }: LineChatProps) => (
   <Box h="full" bg={LINE_BACKGROUND}>
     <Flex align="center" justify="space-between" px={4} py={3} bg={LINE_HEADER_BACKGROUND} color="white">
       <Text fontSize="sm" fontWeight="bold">
@@ -101,7 +98,6 @@ const LineChat = ({ title, children, cta, onCtaClick, highlightsCta = false, cta
               type="button"
               {...CTA_STYLE}
               data-tour={ctaTour}
-              {...(highlightsCta ? { [HANDS_ON_PRESS_TARGET_ATTRIBUTE]: "" } : {})}
               cursor="pointer"
               _hover={{ bg: "teal.700" }}
               _focusVisible={{
@@ -132,32 +128,30 @@ type RecruitProps = {
   deadlineLabel: string;
   /** 「希望シフトを提出する」を押した。 */
   onCtaClick: () => void;
-  /** 「希望シフトを提出する」に光の輪を広げ、押す場所だと示す。 */
-  highlightsCta: boolean;
 };
 
+/** 提出依頼のお知らせで照らす場所の目印（`data-tour`）。スタッフの名前、提出期限、提出画面へ進むボタン。 */
+export const RECRUIT_MESSAGE_TOUR_TARGETS = {
+  staff: "recruit-message-staff",
+  deadline: "recruit-message-deadline",
+  cta: "recruit-message-cta",
+} as const;
+
 /** 募集を開始すると、スタッフに届くお知らせ。「希望シフトを提出する」を押すと、提出画面へ進む。 */
-export const LineRecruitScreen = ({
-  shopName,
-  staffName,
-  periodLabel,
-  deadlineLabel,
-  onCtaClick,
-  highlightsCta,
-}: RecruitProps) => (
+export const LineRecruitScreen = ({ shopName, staffName, periodLabel, deadlineLabel, onCtaClick }: RecruitProps) => (
   <LineChat
     title={`${shopName}\n📩 シフト提出のお願い`}
     cta="希望シフトを提出する"
     onCtaClick={onCtaClick}
-    highlightsCta={highlightsCta}
+    ctaTour={RECRUIT_MESSAGE_TOUR_TARGETS.cta}
   >
-    <Text fontSize="xs" color="gray.900">
+    <Text fontSize="xs" color="gray.900" data-tour={RECRUIT_MESSAGE_TOUR_TARGETS.staff}>
       {staffName}さん
     </Text>
     <Text fontSize="xs" color="gray.900" mt={1.5}>
       {periodLabel}の希望シフトを提出してください。
     </Text>
-    <Text fontSize="xs" fontWeight="bold" color="gray.900" mt={2}>
+    <Text fontSize="xs" fontWeight="bold" color="gray.900" mt={2} data-tour={RECRUIT_MESSAGE_TOUR_TARGETS.deadline}>
       提出期限：{deadlineLabel}
     </Text>
     <Text fontSize="2xs" color="gray.500" mt={2}>

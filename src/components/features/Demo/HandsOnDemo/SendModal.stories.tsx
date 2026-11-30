@@ -30,26 +30,41 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-/** 募集を開始したとき。シフトリからスタッフへ、メールのアイコンが飛ぶ。飛び終えると、見出しの場所が「提出LINEを見てみる」に替わる。 */
+/**
+ * 募集を開始したとき。シフトリからスタッフへ、メールのアイコンが飛ぶ。
+ * 飛び終えると、見出しの場所が「提出依頼のLINEを見てみる」に替わる。
+ */
 export const Sent: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(await canvas.findByRole("button", { name: "提出LINEを見てみる" }, { timeout: 5000 })).toBeEnabled();
+    await expect(
+      await canvas.findByRole("button", { name: "提出依頼のLINEを見てみる" }, { timeout: 5000 }),
+    ).toBeEnabled();
     await expect(canvas.queryByText("提出依頼を自動で送ります")).not.toBeInTheDocument();
   },
 };
 
+/** 照らす案内を「次へ」で最後まで進める。吹き出しは、位置を決めてから現れる。 */
+const walkTour = async (texts: string[]) => {
+  for (const text of texts) {
+    await waitFor(() => expect(screen.getByText(text)).toBeVisible(), { timeout: 3000 });
+    await userEvent.click(screen.getByRole("button", { name: "次へ" }));
+  }
+  // 最後の「次へ」で、照らす案内を片付ける。
+  await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+};
+
 /**
- * スタッフに届いたお知らせ。説明を画面の下に1つずつ出し、出し終えたら「希望シフトを提出する」を押すよう促す。
+ * スタッフに届いたお知らせ。スタッフの名前、提出期限、「希望シフトを提出する」の順に照らし、「次へ」で1つずつ説明する。
  */
 export const StaffMessage: Story = {
   args: { scene: "staffMessage" },
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    // 3つの説明を出し終えると、押すよう促す知らせに替わる。
-    await waitFor(() => expect(canvas.getByText("ボタンをクリックしてみよう")).toBeVisible(), { timeout: 12000 });
-    await expect(canvas.getByRole("button", { name: "希望シフトを提出する" })).toBeEnabled();
-  },
+  play: () =>
+    walkTour([
+      "スタッフごとに専用のお知らせが届きます",
+      "お知らせには提出期限が入ります",
+      "リンクから提出画面へ進みます",
+    ]),
 };
 
 /** 希望が届いたとき。スタッフからシフトリへ、カレンダーのアイコンが飛ぶ。 */
@@ -78,15 +93,12 @@ const CONFIRM_ROWS = [
  */
 export const ConfirmMessage: Story = {
   args: { scene: "confirmMessage", confirmRows: CONFIRM_ROWS },
-  play: async () => {
-    for (const text of ["スタッフごとにシフトが届きます", "その人の勤務時間が届きます", "全員のシフトも確認できます"]) {
-      // 吹き出しは、位置を決めてから現れる。
-      await waitFor(() => expect(screen.getByText(text)).toBeVisible(), { timeout: 3000 });
-      await userEvent.click(screen.getByRole("button", { name: "次へ" }));
-    }
-    // 最後の「次へ」で、照らす案内を片付ける。
-    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
-  },
+  play: () =>
+    walkTour([
+      "スタッフごとにシフトが届きます",
+      "個別の勤務日・時間が届きます",
+      "先ほどの全体画面のシフトも必要に応じて確認できます",
+    ]),
 };
 
 export const ConfirmMessageMobile: Story = {
