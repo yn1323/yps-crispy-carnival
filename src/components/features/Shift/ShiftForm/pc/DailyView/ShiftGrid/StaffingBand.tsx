@@ -230,6 +230,7 @@ const StaffingBandContent = ({ view, leftWidth }: { view: DayStaffingView; leftW
     <Box
       as="section"
       aria-label="人数"
+      data-tour="staffing-band"
       bg="white"
       borderTopWidth="1px"
       borderColor="gray.300"

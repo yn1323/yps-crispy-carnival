@@ -35,6 +35,8 @@ type StepInput = {
   rangeMenuOpen: boolean;
   /** くわしく表示で、自動作成の画面が開いている。 */
   autoCreateOpen: boolean;
+  /** くわしく表示で、自動作成のあとに人数の帯の説明を読み、「次へ」を押した。 */
+  staffingRead: boolean;
 };
 
 const findShift = (shifts: ShiftData[], staffId: string, date: string) =>
@@ -48,7 +50,7 @@ const workSegments = (shift: ShiftData | undefined) => shift?.positions.filter(i
  * 4 確定する。
  * くわしく：0 希望を確かめる、1 ホールを任せる話、2 右上のホールを押す、3 17時〜22時をドラッグする、
  * 4 キッチンに変える話、5 18時〜20時をドラッグする、6 キッチンを選ぶ、7 「自動作成」を押す、
- * 8 開いた画面の「作成する」を押す、9 確定する。
+ * 8 開いた画面の「作成する」を押す、9 人数の帯の説明を読む、10 確定する。
  * くわしく表示は話の順に進めるが、先に勤務やキッチンを入れたときは、その先の手順へ進める。
  */
 export const getHandsOnStepIndex = ({
@@ -62,12 +64,13 @@ export const getHandsOnStepIndex = ({
   kitchenStoryRead,
   rangeMenuOpen,
   autoCreateOpen,
+  staffingRead,
 }: StepInput): number => {
   if (!acknowledged) return 0;
 
   if (variant === "detail") {
-    // 自動作成は手で入れた勤務も作り直すため、作り終えたら確定へ進める。
-    if (autoCreated) return 9;
+    // 自動作成は手で入れた勤務も作り直すため、作り終えたら、人数の帯の説明を経て確定へ進める。
+    if (autoCreated) return staffingRead ? 10 : 9;
     const satoWork = workSegments(findShift(shifts, SATO_STAFF_ID, day1));
     if (satoWork.length === 0) {
       if (!hallStoryRead) return 1;

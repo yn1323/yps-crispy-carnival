@@ -140,6 +140,7 @@ export const BoardStep = ({ variant, scenario, completedShifts, isBackdrop, onCo
   const [rangeMenuOpen, setRangeMenuOpen] = useState(false);
   const [autoCreateOpen, setAutoCreateOpen] = useState(false);
   const [autoCreated, setAutoCreated] = useState(start.isCompleted);
+  const [staffingRead, setStaffingRead] = useState(start.isCompleted);
   const applyShiftsRef = useRef<((update: (current: ShiftData[]) => ShiftData[]) => void) | null>(null);
   const tourRef = useRef<TourHandle>(null);
   // PCは吹き出しと右下の「やること」で案内する。スマートフォンは下に浮かせた案内で、手順を1つずつ出す。
@@ -184,6 +185,7 @@ export const BoardStep = ({ variant, scenario, completedShifts, isBackdrop, onCo
         kitchenStoryRead,
         rangeMenuOpen,
         autoCreateOpen,
+        staffingRead,
       })
     : getHandsOnSpStepIndex({ variant, shifts, day1, acknowledged, autoCreated, ...spScreen });
 
@@ -344,6 +346,7 @@ export const BoardStep = ({ variant, scenario, completedShifts, isBackdrop, onCo
     if (!isPc || variant !== "detail") return;
     if (stepIndex === 1) setHallStoryRead(true);
     if (stepIndex === 4) setKitchenStoryRead(true);
+    if (stepIndex === 9) setStaffingRead(true);
   }, [stepIndex, variant, isPc]);
 
   return (

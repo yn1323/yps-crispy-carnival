@@ -126,6 +126,13 @@ export const HANDS_ON_TOUR_STEPS: Record<HandsOnVariant, TourStep[]> = {
       content: "「作成する」を押しましょう",
       zIndex: DIALOG_TOUR_Z_INDEX,
     },
+    // 自動作成のあとに、表の下の人数の帯を照らし、何に合わせて作ったかを説明する。
+    {
+      target: '[data-tour="staffing-band"]',
+      placement: "top",
+      content: "事前に設定した時間帯別必要人数に合わせて、シフトを自動作成します。",
+      data: { showsNext: true } satisfies HandsOnTourStepData,
+    },
     CONFIRM_STEP,
   ],
 };
@@ -138,7 +145,7 @@ export const HANDS_ON_TODO_LABELS: Record<HandsOnVariant, string[]> = {
 /** 吹き出しの手順の番号ごとに、「やること」のどの項目にあたるか。いくつかの吹き出しで1つの項目を進めることがある。 */
 export const HANDS_ON_TODO_INDEX: Record<HandsOnVariant, number[]> = {
   simple: [0, 1, 2, 2, 3],
-  detail: [0, 1, 1, 1, 2, 2, 2, 3, 3, 4],
+  detail: [0, 1, 1, 1, 2, 2, 2, 3, 3, 3, 4],
 };
 
 /**
