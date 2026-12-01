@@ -1,5 +1,5 @@
 import type { Id } from "@/convex/_generated/dataModel";
-import { LEGACY_POSITION_COLOR_PALETTE, POSITION_ACTIVE_LIMIT, POSITION_COLOR_PALETTE } from "@/convex/constants";
+import { type LEGACY_POSITION_COLOR_PALETTE, POSITION_ACTIVE_LIMIT, POSITION_COLOR_PALETTE } from "@/convex/constants";
 import type { ShiftSetupWeekday } from "@/convex/shiftSetup/dayTemplates";
 import { savePositionsSchema } from "@/convex/shiftSetup/schemas";
 import { DEFAULT_POSITION } from "@/src/domains/shift/constants";
@@ -54,7 +54,6 @@ const POSITION_COLOR_LABELS: Record<string, string> = {
   "#eda40a": "黄",
   "#14b8a6": "青緑",
   "#f87171": "赤",
-  "#94a3b8": "グレー",
   "#78bd14": "黄緑",
   "#06b6d4": "水色",
 };
@@ -94,14 +93,25 @@ export function canAddPosition(drafts: readonly PositionDraft[]): boolean {
   return drafts.length < POSITION_ACTIVE_LIMIT;
 }
 
-// 以前の色と、同じ並びにある今の色。
-const CURRENT_COLOR_BY_LEGACY_COLOR = new Map<string, string>(
-  LEGACY_POSITION_COLOR_PALETTE.map((color, index) => [color, POSITION_COLOR_PALETTE[index]]),
-);
+// 以前の色と、同じ色みの今の色の組。
+// 以前のグレー（#475569）は、今の色に同じ色みがないため入れない。
+const CURRENT_COLOR_BY_LEGACY_COLOR = new Map<string, string>([
+  ["#3b82f6", "#60a5fa"],
+  ["#c2410c", "#fb923c"],
+  ["#7c3aed", "#a78bfa"],
+  ["#db2777", "#f472b6"],
+  ["#b45309", "#eda40a"],
+  ["#0f766e", "#14b8a6"],
+  ["#dc2626", "#f87171"],
+  ["#4d7c0f", "#78bd14"],
+  ["#0e7490", "#06b6d4"],
+] satisfies ReadonlyArray<
+  readonly [(typeof LEGACY_POSITION_COLOR_PALETTE)[number], (typeof POSITION_COLOR_PALETTE)[number]]
+>);
 
 /**
  * 新しく足すポジションの色。まだ使っていない色を先に選ぶ。
- * 以前の色は、同じ並びの今の色を使っているものとして数える。以前の青の隣へ、よく似た今の青を足さないためである。
+ * 以前の色は、同じ色みの今の色を使っているものとして数える。以前の青の隣へ、よく似た今の青を足さないためである。
  */
 export function pickUnusedPositionColor(drafts: readonly PositionDraft[]): string {
   const used = new Set(drafts.map((draft) => CURRENT_COLOR_BY_LEGACY_COLOR.get(draft.color) ?? draft.color));

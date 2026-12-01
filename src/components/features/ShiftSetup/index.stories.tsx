@@ -231,7 +231,7 @@ const requiresReentrySetup: ShiftSetupData = {
   })),
 };
 
-const paletteForLongText = ["#60a5fa", "#fb923c", "#a78bfa", "#f472b6", "#eda40a", "#14b8a6", "#f87171", "#94a3b8"];
+const paletteForLongText = ["#60a5fa", "#fb923c", "#a78bfa", "#f472b6", "#eda40a", "#14b8a6", "#f87171", "#78bd14"];
 const longTextPositions: ShiftSetupData["positions"] = [
   { _id: hallId, name: "ホール接客と案内とお会計の担当スタッフ", color: paletteForLongText[0], isDefault: true },
   ...paletteForLongText.slice(1).map((color, index) => ({
@@ -282,7 +282,7 @@ const ninePositionsSetup: ShiftSetupData = {
   ...notConfiguredSetup,
   positions: [
     { _id: hallId, name: "ホール", color: "#60a5fa", isDefault: true },
-    ...["#fb923c", "#a78bfa", "#f472b6", "#eda40a", "#14b8a6", "#f87171", "#94a3b8", "#78bd14"].map((color, index) => ({
+    ...["#fb923c", "#a78bfa", "#f472b6", "#eda40a", "#14b8a6", "#f87171", "#78bd14", "#06b6d4"].map((color, index) => ({
       _id: `position-${index + 2}` as Id<"positions">,
       name: `ポジション${index + 2}`,
       color,
@@ -304,7 +304,7 @@ const manyPositionNames = [
   "清掃",
   "案内とお会計の応援",
 ];
-// 10件のポジションに、用意した10色を1つずつ当てる。
+// 10件のポジションに、用意した9色を順に当てる。10件目は、1件目と同じ色になる。
 const manyPositionColors = [
   "#60a5fa",
   "#fb923c",
@@ -313,7 +313,6 @@ const manyPositionColors = [
   "#eda40a",
   "#14b8a6",
   "#f87171",
-  "#94a3b8",
   "#78bd14",
   "#06b6d4",
 ];
@@ -1734,8 +1733,8 @@ export const PositionAddLimitBehavior: Story = {
     await expect(readRemoteCalls(canvasElement).map((call) => call.name)).toEqual(["savePositions"]);
     const saved = readRemoteCalls(canvasElement)[0].args as Array<{ id?: string; name: string; color: string }>;
     await expect(saved).toHaveLength(10);
-    // 足したポジションはidを持たず、まだ使っていない色が入る。
-    await expect(saved[9]).toEqual({ name: "デリバリー", color: "#06b6d4" });
+    // 足したポジションはidを持たない。9色をすべて使っているため、1件目と同じ色が入る。
+    await expect(saved[9]).toEqual({ name: "デリバリー", color: "#60a5fa" });
     await expect(section.getByText("デリバリー")).toBeVisible();
   },
 };

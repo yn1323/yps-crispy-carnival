@@ -213,7 +213,7 @@ async function insertShopGraph(
         await writer.insert("positions", {
           shopId,
           name: "[SEED] 通常",
-          color: "#94a3b8",
+          color: "#60a5fa",
           sortOrder: 0,
           isDefault: true,
           isDeleted: false,

@@ -639,6 +639,11 @@ describe("shiftSetup/mutations", () => {
         message: "色は一覧から選んでください",
       },
       {
+        name: "選べる色から外したグレー",
+        extra: [{ name: "レジ", color: "#94a3b8" }],
+        message: "色は一覧から選んでください",
+      },
+      {
         name: "前後の空白を除くと重複する名前",
         extra: [
           { name: "レジ", color: "#db2777" },
@@ -704,6 +709,12 @@ describe("shiftSetup/mutations", () => {
       );
       expect(active).toHaveLength(POSITION_ACTIVE_LIMIT);
       expect(active.filter((position) => position.isDefault).map((position) => position.sortOrder)).toEqual([0]);
+      // 選べる色は9色のため、入力の9件で使い切る。既定と重なった色（1件目）を置き換える色が残らず、入力の色のまま保存する。
+      expect(active.sort((a, b) => a.sortOrder - b.sortOrder).map((position) => position.color)).toEqual([
+        "#60a5fa",
+        ...POSITION_COLOR_PALETTE,
+      ]);
+      expect(POSITION_COLOR_PALETTE).toHaveLength(9);
     });
 
     it("確定していない募集がいくつあっても、ポジションを削除でき、勤務を消さない", async () => {

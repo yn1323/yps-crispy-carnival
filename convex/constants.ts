@@ -210,6 +210,7 @@ export const POSITION_NAME_MAX_LENGTH = 20;
 export const POSITION_RESTORE_SCAN_LIMIT = 50;
 // ポジションの色は自由入力にせず、シフト表で見分けられる用意済みの色から選ぶ。
 // 色の上には白い文字を載せる。明るい色でそろえつつ、白い文字が沈む黄・青緑・黄緑・水色は一段濃くしている。
+// グレー（#94a3b8）は入れない。シフト表で削除したポジションを示す灰色と取り違えやすいためである。
 export const POSITION_COLOR_PALETTE = [
   "#60a5fa",
   "#fb923c",
@@ -218,12 +219,12 @@ export const POSITION_COLOR_PALETTE = [
   "#eda40a",
   "#14b8a6",
   "#f87171",
-  "#94a3b8",
   "#78bd14",
   "#06b6d4",
 ] as const;
 // 以前の色の一覧。保存済みのポジションと、確定した時点のポジションに残っている。
-// 選択肢には出さないが、保存では受け付け、画面にもそのままの色で表示する。並びは今の一覧と対応している。
+// 選択肢には出さないが、保存では受け付け、画面にもそのままの色で表示する。
+// 今の色との対応は並びでは決まらない。対応が要る所は、色の組を自分で持つ。
 export const LEGACY_POSITION_COLOR_PALETTE = [
   "#3b82f6",
   "#c2410c",

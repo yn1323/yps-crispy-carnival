@@ -107,7 +107,7 @@ export const ManyPositions: Story = {
       { id: "takeout", name: "レジ・テイクアウト受付カウンター", color: "#f472b6" },
       { id: "delivery", name: "デリバリー", color: "#eda40a" },
       { id: "dish", name: "洗い場", color: "#14b8a6" },
-      { id: "prep", name: "仕込み", color: "#94a3b8" },
+      { id: "prep", name: "仕込み", color: "#f87171" },
     ],
     rows: [{ id: "early", label: "早番（開店準備と仕込みを含む）", detail: "09:00〜15:00" }, shiftTypeRows[1]],
     counts: { early: { hall: 12, takeout: 1 }, late: { hall: 3, delivery: 2 } },

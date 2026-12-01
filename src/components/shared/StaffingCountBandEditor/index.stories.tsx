@@ -53,9 +53,10 @@ const tenPositions = [
   { id: "p05", name: "デリバリー", color: "#eda40a" },
   { id: "p06", name: "洗い場", color: "#14b8a6" },
   { id: "p07", name: "仕込み", color: "#f87171" },
-  { id: "p08", name: "ドリンク", color: "#94a3b8" },
-  { id: "p09", name: "案内", color: "#78bd14" },
-  { id: "p10", name: "清掃", color: "#06b6d4" },
+  { id: "p08", name: "ドリンク", color: "#78bd14" },
+  { id: "p09", name: "案内", color: "#06b6d4" },
+  // 色は9色のため、10件目は1件目と同じ色になる。
+  { id: "p10", name: "清掃", color: "#60a5fa" },
 ];
 
 const tenPositionSegments = normalizeStaffingSegments([

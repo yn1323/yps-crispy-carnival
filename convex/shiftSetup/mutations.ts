@@ -81,7 +81,7 @@ export const savePositions = managerMutation({
     const keptIds = new Set<Id<"positions">>(replacesDefault ? inputIds : [...inputIds, defaultPositionId]);
     const sortOffset = keepsCreatedDefault ? 1 : 0;
     // ここで作った既定のポジションを画面は知らないため、入力の色が既定と重なることがある。
-    // その場合は、まだ使っていない色へ置き換えて見分けられるようにする。
+    // その場合は、まだ使っていない色へ置き換えて見分けられるようにする。選べる色をすべて使っていれば、入力の色のままにする。
     const usedColors = new Set<string>([DEFAULT_POSITION_COLOR, ...parsed.data.positions.map((item) => item.color)]);
     const resolveColor = (color: string): string => {
       if (!keepsCreatedDefault || color !== DEFAULT_POSITION_COLOR) return color;

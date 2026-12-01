@@ -7,6 +7,7 @@ import {
   formatPendingSections,
   getShiftSetupReadOnlyReason,
   hasRenamedPosition,
+  POSITION_COLOR_OPTIONS,
   type PositionDraft,
   pickUnusedPositionColor,
   reorderPositionDrafts,
@@ -82,6 +83,27 @@ describe("名前を付けていない最初のポジション（シフト）", (
 describe("ポジションの編集", () => {
   const drafts = toPositionDrafts(positions);
   const names = (items: readonly PositionDraft[]) => items.map((item) => item.name);
+  const toDrafts = (colors: readonly string[]): PositionDraft[] =>
+    colors.map((color, index) => ({
+      rowKey: `row-${index}`,
+      name: `ポジション${index}`,
+      color,
+      isDefault: index === 0,
+    }));
+
+  it("選べる色は9色で、削除したポジションの灰色と取り違えやすい「グレー」（#94a3b8）は入らない", () => {
+    expect(POSITION_COLOR_OPTIONS).toEqual([
+      { value: "#60a5fa", label: "青" },
+      { value: "#fb923c", label: "オレンジ" },
+      { value: "#a78bfa", label: "紫" },
+      { value: "#f472b6", label: "ピンク" },
+      { value: "#eda40a", label: "黄" },
+      { value: "#14b8a6", label: "青緑" },
+      { value: "#f87171", label: "赤" },
+      { value: "#78bd14", label: "黄緑" },
+      { value: "#06b6d4", label: "水色" },
+    ]);
+  });
 
   it("新しく足す行には、まだ使っていない色が入る", () => {
     expect(pickUnusedPositionColor(drafts)).toBe("#f472b6");
@@ -90,7 +112,7 @@ describe("ポジションの編集", () => {
     expect(added.at(-1)).toEqual({ rowKey: "new-1", name: "", color: "#f472b6", isDefault: false });
   });
 
-  it("以前の色を使っている行は、同じ並びの今の色を使っているものとして数える", () => {
+  it("以前の色を使っている行は、同じ色みの今の色を使っているものとして数える", () => {
     // 以前の青（#3b82f6）とオレンジ（#c2410c）の隣へ、よく似た今の青とオレンジを足さない。
     const legacyDrafts = toPositionDrafts([
       { _id: hall, name: "ホール", color: "#3b82f6", isDefault: true },
@@ -100,26 +122,48 @@ describe("ポジションの編集", () => {
     expect(pickUnusedPositionColor(legacyDrafts)).toBe("#a78bfa");
   });
 
-  it("9色を使っていれば残りの1色を選び、すべての色を使っていれば一覧の先頭へ戻る", () => {
-    const toDrafts = (colors: readonly string[]) =>
-      colors.map((color, index) => ({
-        rowKey: `row-${index}`,
-        name: `ポジション${index}`,
-        color,
-        isDefault: index === 0,
-      }));
+  it.each([
+    ["#3b82f6", "#60a5fa"],
+    ["#c2410c", "#fb923c"],
+    ["#7c3aed", "#a78bfa"],
+    ["#db2777", "#f472b6"],
+    ["#b45309", "#eda40a"],
+    ["#0f766e", "#14b8a6"],
+    ["#dc2626", "#f87171"],
+    ["#4d7c0f", "#78bd14"],
+    ["#0e7490", "#06b6d4"],
+  ] as const)("以前の色 %s は、今の色 %s を使っているものとして数える", (legacyColor, currentColor) => {
+    const index = POSITION_COLOR_PALETTE.indexOf(currentColor);
+    const earlierColors = POSITION_COLOR_PALETTE.slice(0, index);
 
+    // 対応する今の色を飛ばして、その次の色を選ぶ。最後の色では、9色をすべて使っていることになり、一覧の先頭へ戻る。
+    expect(pickUnusedPositionColor(toDrafts([...earlierColors, legacyColor]))).toBe(
+      POSITION_COLOR_PALETTE[(index + 1) % POSITION_COLOR_PALETTE.length],
+    );
+  });
+
+  it("以前のグレー（#475569）は、今のどの色を使っているものとしても数えない", () => {
+    expect(pickUnusedPositionColor(toDrafts(["#475569"]))).toBe("#60a5fa");
+    // 今の色のうち8色と以前のグレーを使っていれば、残りの1色を選ぶ。
+    for (const [index, unusedColor] of POSITION_COLOR_PALETTE.entries()) {
+      const usedColors = POSITION_COLOR_PALETTE.filter((_, candidateIndex) => candidateIndex !== index);
+      expect(pickUnusedPositionColor(toDrafts([...usedColors, "#475569"]))).toBe(unusedColor);
+    }
+  });
+
+  it("8色を使っていれば残りの1色を選び、9色すべてを使っていれば、10件目は一覧の先頭の色になる", () => {
     expect(pickUnusedPositionColor(toDrafts(POSITION_COLOR_PALETTE.filter((_, index) => index !== 4)))).toBe(
       POSITION_COLOR_PALETTE[4],
     );
-    expect(pickUnusedPositionColor(toDrafts(POSITION_COLOR_PALETTE))).toBe(POSITION_COLOR_PALETTE[0]);
+    expect(POSITION_COLOR_PALETTE).toHaveLength(9);
+    expect(pickUnusedPositionColor(toDrafts(POSITION_COLOR_PALETTE))).toBe("#60a5fa");
   });
 
   it("10件に達したら追加しない", () => {
     const ten = Array.from({ length: 10 }, (_, index) => ({
       rowKey: `row-${index}`,
       name: `ポジション${index}`,
-      color: POSITION_COLOR_PALETTE[index],
+      color: POSITION_COLOR_PALETTE[index % POSITION_COLOR_PALETTE.length],
       isDefault: index === 0,
     }));
     const nine = ten.slice(0, 9);
