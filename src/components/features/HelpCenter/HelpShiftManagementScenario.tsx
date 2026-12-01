@@ -13,7 +13,7 @@ import {
   Text,
 } from "@chakra-ui/react";
 import type { ReactNode } from "react";
-import { LuArrowLeft, LuArrowRight, LuCheck, LuExternalLink, LuUsers } from "react-icons/lu";
+import { LuArrowLeft, LuArrowRight, LuCheck, LuUsers } from "react-icons/lu";
 import { PublicPageLayout } from "@/src/components/templates/PublicPageLayout";
 import addStaffVideoUrl from "./assets/shift-management/add-staff.mp4?url";
 import buildAndConfirmShiftVideoUrl from "./assets/shift-management/build-and-confirm-shift.mp4?url";
@@ -21,6 +21,7 @@ import createRecruitmentVideoUrl from "./assets/shift-management/create-recruitm
 import submitShiftPreferencesVideoUrl from "./assets/shift-management/submit-shift-preferences.mp4?url";
 import { ConfirmationNotificationExample } from "./ConfirmationNotificationExample";
 import { HelpAudienceBadge } from "./HelpAudienceBadge";
+import { HelpDemo } from "./HelpDemo";
 import { HelpSupport } from "./HelpSupport";
 import { SHIFT_MANAGEMENT_SCENARIO } from "./helpScenario";
 import type { HelpAudience } from "./helpTasks";
@@ -87,25 +88,11 @@ export function HelpShiftManagementScenario() {
                 {SHIFT_MANAGEMENT_SCENARIO.description}
               </Text>
               {/* 読みながら操作を試せるよう、体験デモのシンプル版を別タブで開く。 */}
-              <Text color="gray.700" lineHeight="1.8">
-                募集開始、シフト作成、シフト確定を体験できます。
-                <Link
-                  href="/demo/simple"
-                  target="_blank"
-                  rel="noopener"
-                  aria-label="デモを試す（別タブで開きます）"
-                  ms={2}
-                  color="teal.700"
-                  fontWeight="bold"
-                  display="inline-flex"
-                  alignItems="center"
-                  gap={1}
-                  verticalAlign="-0.125em"
-                >
-                  デモを試す
-                  <LuExternalLink aria-hidden />
-                </Link>
-              </Text>
+              <HelpDemo href="/demo/simple">
+                <Text color="gray.700" lineHeight="1.8">
+                  シフトの募集から確定までを体験できます。
+                </Text>
+              </HelpDemo>
             </Stack>
           </Stack>
         </Container>
