@@ -10,6 +10,7 @@ import { showErrorToast, showSuccessToast } from "@/src/components/shared/feedba
 import { toaster } from "@/src/components/ui/toaster";
 import { applyAutoAssignments } from "@/src/domains/shift/autoAssignments";
 import { DEFAULT_STAFF_SORT_MODE } from "@/src/domains/shift/constants";
+import { isPastShiftPeriod } from "@/src/domains/shift/date";
 import type { PositionType, ShiftData, StaffSortMode, StaffType } from "@/src/domains/shift/types";
 import type { AutoCreateFailureReason, AutoCreateMethod, AutoCreateResult } from "@/src/domains/webMeasurement";
 import { useShopMutation } from "@/src/hooks/useShopMutation";
@@ -230,9 +231,11 @@ export const useShiftBoardDetailActions = ({
   const handleDetailModeChange = useCallback((_isDetailMode: boolean) => {}, []);
 
   // 「シンプル / くわしく」の切り替え。表示が変わると勤務の持ち方が合わなくなるため、この募集の下書きと保存していない編集を捨て、
-  // 選んだ表示を店舗へ保存する。保存が済むと、店舗の表示が変わったデータを受けて、ページ全体が開き直される。
-  // 確定済みの募集、変更できない画面、店舗を特定できない利用箇所では切り替えを出さない。
-  const canSwitchDetailMode = Boolean(shopScope) && !isReadOnly && !isConfirmed;
+  // 選んだ表示を募集と店舗へ保存する。保存が済むと、募集の記録が変わったデータを受けて、ページ全体が開き直される。
+  // 確定済みの募集、期間が終わった募集、変更できない画面、店舗を特定できない利用箇所では切り替えを出さない。
+  // 期間が終わった募集は保存できないため、切り替えで消した下書きを入れ直せない。サーバーも同じ条件で断る。
+  const canSwitchDetailMode =
+    Boolean(shopScope) && !isReadOnly && !isConfirmed && !isPastShiftPeriod(data.recruitment.periodEnd);
   const [pendingDetailMode, setPendingDetailMode] = useState<boolean | null>(null);
   const { run: runSwitchDetailMode, isRunning: isSwitchingDetailMode } = useSingleFlight(
     async (isDetailMode: boolean) => {

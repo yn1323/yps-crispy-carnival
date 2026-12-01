@@ -39,6 +39,7 @@ import { countAiDraftRemaining, loadAiDraftSource } from "./autoCreateSource";
 import { buildAssignmentIssue, SHIFT_ASSIGNMENT_VALIDATION, validateShiftAssignments } from "./validation";
 
 const PAST_SHIFT_SAVE_ERROR = "過去のシフトは保存できません。";
+const PAST_SHIFT_DETAIL_MODE_ERROR = "過去のシフトでは、表示を切り替えられません";
 const PAST_SHIFT_NOTIFY_ERROR = "過去のシフトはスタッフに通知できません。";
 const PREVIOUS_CONFIRMATION_NOTIFICATION_PROCESSING_ERROR =
   "前回の確定シフト通知を送信中です。\n少し時間をおいて、もう一度お試しください。";
@@ -341,7 +342,7 @@ export const saveShiftAssignments = managerMutation({
  * 募集の記録は、その募集を開くときの表示になる。店舗の値は、記録も勤務もない募集を開くときに使う。
  * 表示が変わると勤務の持ち方（ポジション、休憩）が合わなくなるため、この募集の下書きの勤務をすべて消し、
  * 下書き保存の前の状態（希望から勤務の候補を作る状態）へ戻す。ほかの募集の下書きは変えない。
- * 確定済みの募集では受け付けない。
+ * 確定済みの募集と、期間が終わった募集では受け付けない。期間が終わった募集は保存できず、消した下書きを入れ直せないためである。
  */
 export const switchShiftDetailMode = managerMutation({
   args: {
@@ -358,6 +359,9 @@ export const switchShiftDetailMode = managerMutation({
     assertRecruitmentEditVersion(recruitment, args.expectedEditVersion);
     if (recruitment.status === "confirmed") {
       throw expectedConvexError("business_rule", "確定済みのシフトでは、表示を切り替えられません");
+    }
+    if (isPastShiftPeriod(recruitment.periodEnd)) {
+      throw expectedConvexError("time_passed", PAST_SHIFT_DETAIL_MODE_ERROR);
     }
 
     // 消し残しを作らないよう、上限を超える下書きでは切り替えごと受け付けない。

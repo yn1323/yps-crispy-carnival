@@ -2005,6 +2005,25 @@ describe("shiftBoard/mutations", () => {
       expect(await readState(t, ids)).toEqual(before);
     });
 
+    it("期間が終わった募集では拒否し、下書きの勤務と、募集と店舗の表示を変えない", async () => {
+      const t = convexTest(schema, modules);
+      const ids = await seedDrafts(t);
+      const before = await readState(t, ids);
+      // 募集期間（2026-01-20〜26）が終わった翌日に切り替える。
+      vi.setSystemTime(new Date("2026-01-27T00:00:00+09:00"));
+
+      await expect(
+        t.withIdentity({ subject: "user_manager" }).mutation(api.shiftBoard.mutations.switchShiftDetailMode, {
+          recruitmentId: ids.recruitmentId,
+          shopId: ids.shopId,
+          expectedOrganizationId: await getExpectedOrganizationId(t, ids.shopId),
+          isDetailMode: true,
+        }),
+      ).rejects.toThrow("過去のシフトでは、表示を切り替えられません");
+      expect(before.assignmentRecruitmentIds).toHaveLength(2);
+      expect(await readState(t, ids)).toEqual(before);
+    });
+
     it("募集条件が変わった旧画面からは切り替えず、下書きと店舗の表示を変えない。最新版だけ受け付ける", async () => {
       const t = convexTest(schema, modules);
       const ids = await seedDrafts(t);

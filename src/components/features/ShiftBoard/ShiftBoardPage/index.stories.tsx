@@ -390,12 +390,34 @@ export const AppOrganizationScopedDesktop: Story = {
 };
 
 /**
+ * 日付を2099年の同じ日へ移したデータ。2099-01-20は2026-01-20と同じ火曜日なので、曜日の並びは変わらない。
+ * 期間が終わった募集では表示を切り替えられないため、切り替えのStoryは、まだ終わっていない募集で描く。
+ */
+const toUpcomingData = (source: ShiftBoardData): ShiftBoardData => {
+  const toUpcoming = (date: string) => date.replace(/^2026-/, "2099-");
+  return {
+    ...source,
+    recruitment: {
+      ...source.recruitment,
+      periodStart: toUpcoming(source.recruitment.periodStart),
+      periodEnd: toUpcoming(source.recruitment.periodEnd),
+      deadline: toUpcoming(source.recruitment.deadline),
+    },
+    requestedSlots: source.requestedSlots.map((slot) => ({ ...slot, date: toUpcoming(slot.date) })),
+    shiftAssignments: source.shiftAssignments.map((assignment) => ({
+      ...assignment,
+      date: toUpcoming(assignment.date),
+    })),
+  };
+};
+
+/**
  * 下書きを保存した募集か、保存していない編集があるときに「表示設定」から表示を切り替えようとすると、入れた勤務が消える前の確認が出る。
  * キャンセルすると、確認を閉じて、いまの表示のまま残る。
  */
 export const DetailModeSwitchConfirm: Story = {
   name: "Detail Mode Switch Confirm",
-  args: { data: mockDataWithInitialWarnings },
+  args: { data: toUpcomingData(mockDataWithInitialWarnings) },
   parameters: { vrt: { releaseFixedHeader: true } },
   render: renderAppShiftBoard,
   play: async ({ canvasElement }) => {
@@ -427,6 +449,27 @@ export const DetailModeSwitchCancelBehavior: Story = {
     await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
     // シンプルのままなので、くわしく表示の「ドラッグで設定する内容」は出ない。
     await expect(canvas.queryByRole("radiogroup", { name: "ドラッグで設定する内容" })).not.toBeInTheDocument();
+  },
+};
+
+/**
+ * 期間が終わった、確定していない募集では、「表示設定」に「シンプル / くわしく」を出さない。
+ * 保存できないため、切り替えで消した下書きを入れ直せないためである。並び替えは表示の好みなので出す。
+ */
+export const PastDetailModeSwitchHiddenBehavior: Story = {
+  name: "Behavior: 期間が終わったシフト表では、表示設定にシンプルとくわしくを出さない",
+  parameters: { screenshot: { skip: true }, vrt: { releaseFixedHeader: true } },
+  render: renderAppShiftBoard,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const screen = within(canvasElement.ownerDocument.body);
+
+    await userEvent.click(await canvas.findByRole("button", { name: "表示設定" }));
+    const menu = within(await screen.findByRole("menu"));
+
+    await expect(menu.getByRole("menuitemradio", { name: /固定/ })).toBeInTheDocument();
+    await expect(menu.queryByRole("menuitemradio", { name: /シンプル/ })).not.toBeInTheDocument();
+    await expect(menu.queryByRole("menuitemradio", { name: /くわしく/ })).not.toBeInTheDocument();
   },
 };
 

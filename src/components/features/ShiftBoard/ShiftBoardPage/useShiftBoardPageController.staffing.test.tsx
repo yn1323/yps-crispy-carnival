@@ -531,9 +531,14 @@ describe("表示の切り替え", () => {
     expect(mocks.showErrorToast).toHaveBeenCalledTimes(1);
   });
 
-  it("確定済みの募集と、変更できない画面では、切り替えを出さない", () => {
+  it("確定済みの募集、期間が終わった募集、変更できない画面では、切り替えを出さない", () => {
     const confirmed = renderController({
       data: { ...data, recruitment: { ...data.recruitment, status: "confirmed", confirmedAt: 1 } },
+      staffing: emptyStaffing,
+    });
+    // 期間が終わった、確定していない募集。保存できないため、切り替えで消した下書きを入れ直せない。
+    const past = renderController({
+      data: { ...data, recruitment: { ...data.recruitment, periodStart: "2020-01-20", periodEnd: "2020-01-26" } },
       staffing: emptyStaffing,
     });
     const readOnly = renderController({
@@ -541,7 +546,7 @@ describe("表示の切り替え", () => {
       staffing: emptyStaffing,
     });
 
-    for (const { result } of [confirmed, readOnly]) {
+    for (const { result } of [confirmed, past, readOnly]) {
       expect(result.current.viewModel.shiftForm.canSwitchDetailMode).toBe(false);
       expect(result.current.viewModel.shiftForm.detailActions.requestDetailModeChange).toBeUndefined();
     }
