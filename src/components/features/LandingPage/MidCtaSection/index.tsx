@@ -27,10 +27,8 @@ export const MidCtaSection = () => (
             <SignupButton measurementCtaId="flow_signup" />
             <DemoButton measurementCtaId="flow_demo" />
           </Stack>
-          {/* スマートフォンでは条件の一覧をボタンの幅に広げず、一覧の塊を中央に置いて行頭のチェックをそろえる。 */}
-          <Box alignSelf="center">
-            <TrialReassurance />
-          </Box>
+          {/* スマートフォンでは条件が2行に折り返すため、各行を中央に寄せる。 */}
+          <TrialReassurance justify="center" />
         </VStack>
       </Stack>
     </Container>
