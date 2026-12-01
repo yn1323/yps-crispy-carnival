@@ -1,6 +1,6 @@
 import { Box, Container, Flex, Icon, Link, LinkBox, LinkOverlay, SimpleGrid, Text } from "@chakra-ui/react";
 import type { IconType } from "react-icons";
-import { LuArrowRight } from "react-icons/lu";
+import { LuArrowRight, LuChevronRight } from "react-icons/lu";
 import { PRODUCT_FEATURES } from "@/src/components/features/ProductFeatures/productFeatureContent";
 import { PRODUCT_FEATURES_HREF } from "@/src/components/features/ProductFeatures/productFeatureRoutes";
 import { LANDING_HEADER_SCROLL_MARGIN_TOP } from "../constants";
@@ -19,7 +19,13 @@ export const FeaturesOverviewSection = () => (
 
       <SimpleGrid columns={{ base: 1, md: 2, lg: 3 }} gap={4} mt={{ base: 8, md: 10 }}>
         {PRODUCT_FEATURES.map((feature) => (
-          <FeatureLinkCard key={feature.slug} href={feature.href} icon={feature.icon} title={feature.name} />
+          <FeatureLinkCard
+            key={feature.slug}
+            href={feature.href}
+            icon={feature.icon}
+            title={feature.name}
+            body={feature.summary}
+          />
         ))}
       </SimpleGrid>
 
@@ -40,7 +46,17 @@ export const FeaturesOverviewSection = () => (
   </Box>
 );
 
-const FeatureLinkCard = ({ href, icon, title }: { href: string; icon: IconType; title: string }) => (
+const FeatureLinkCard = ({
+  href,
+  icon,
+  title,
+  body,
+}: {
+  href: string;
+  icon: IconType;
+  title: string;
+  body: string;
+}) => (
   <LinkBox
     as="article"
     display="flex"
@@ -60,19 +76,11 @@ const FeatureLinkCard = ({ href, icon, title }: { href: string; icon: IconType; 
       <Text as="h3" color="gray.950" fontSize="lg" fontWeight="bold" lineHeight="1.5">
         <LinkOverlay href={href}>{title}</LinkOverlay>
       </Text>
-      <Flex
-        align="center"
-        justify="flex-end"
-        gap={1.5}
-        mt="auto"
-        pt={1}
-        color="teal.700"
-        fontSize="sm"
-        fontWeight="bold"
-      >
-        詳しく見る
-        <Icon as={LuArrowRight} boxSize={4} aria-hidden />
-      </Flex>
+      <Text color="gray.700" fontSize="sm" lineHeight="1.8">
+        {body}
+      </Text>
     </Flex>
+    {/* カード全体が詳細へのリンクのため、右端の上下中央に置いた記号で、押すと移ることを示す。 */}
+    <Icon as={LuChevronRight} boxSize={5} color="teal.700" flexShrink={0} alignSelf="center" aria-hidden />
   </LinkBox>
 );
