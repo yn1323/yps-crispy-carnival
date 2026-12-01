@@ -106,6 +106,22 @@ const generatePeriodLabel = (dates: string[]): string => {
   return `${formatDateWithWeekday(dates[0])}〜${formatDateWithWeekday(dates[dates.length - 1])}のシフト`;
 };
 
+/**
+ * シフト表を開くときの表示（trueは「くわしく」）を決める。
+ * サーバーが募集の記録、保存済みの勤務、店舗が最後に選んだ表示の順で決めた値を使い、決まらなければ店舗の設定から決める。
+ * ページが開き直すかを決めるためにも使うので、開いた時点のデータだけから決める。
+ */
+export function resolveInitialDetailMode(data: ShiftBoardData, staffing: ShiftBoardStaffingData | undefined): boolean {
+  if (data.shiftDetailMode !== undefined && data.shiftDetailMode !== null) return data.shiftDetailMode;
+  // 休憩を扱うのは時間指定だけである。
+  const breakRule = data.submissionPattern.kind === "time" ? (staffing?.breakRule ?? null) : null;
+  return shouldDefaultToDetailMode({
+    positionCount: filterActivePositions(data.positions).length,
+    staffing: staffing ? toShiftFormStaffing(staffing, breakRule) : undefined,
+    hasStaffProfiles: (staffing?.staffProfiles ?? []).some((profile) => profile.positionSkills.length > 0),
+  });
+}
+
 /** 取得中の日付メモ。出力ボタンを押した時点のメモを出力へ渡すため、取得中は出力を止める。 */
 export type ShiftBoardDateNotes = readonly ShiftDateNote[] | "loading";
 const EMPTY_DATE_NOTES: readonly ShiftDateNote[] = [];
@@ -195,16 +211,8 @@ export const useShiftBoardPageController = (
     () => (staffing ? toShiftFormStaffing(staffing, breakRule) : undefined),
     [staffing, breakRule],
   );
-  // 表示の初期状態は開いた時点で決める。店舗が最後に選んだ表示があればそれを使い、なければ店舗の設定から決める。
-  const [initialDetailMode] = useState(
-    () =>
-      data.shiftDetailMode ??
-      shouldDefaultToDetailMode({
-        positionCount: data.positions.length,
-        staffing: shiftFormStaffing,
-        hasStaffProfiles: positionSkillsByStaffId.size > 0,
-      }),
-  );
+  // 表示の初期状態は開いた時点で決める。開いたあとで記録や店舗の設定が変わっても、開いている表示は変えない。
+  const [initialDetailMode] = useState(() => resolveInitialDetailMode(data, staffing));
   // 「くわしく」は勤務にポジションを持たせるため、希望から勤務の候補を作らず空で開く。
   // 候補に既定のポジションを入れると、全員が同じポジションに見えるためである。
   const initialShifts = useMemo(
@@ -436,11 +444,13 @@ export const useShiftBoardPageController = (
     const shiftsAtSave = shiftsRef.current;
     pendingWriteCountRef.current += 1;
     try {
+      // 開いている表示を送り、募集に記録させる。次に開くときは、この表示で開く。
       await saveShiftAssignments({
         recruitmentId,
         expectedEditVersion,
         assignments: buildSaveAssignments(shiftsAtSave),
         includesAutoCreated: hasAutoCreatedRef.current,
+        isDetailMode: initialDetailMode,
       });
       baselineShiftsRef.current = shiftsAtSave;
       return true;
@@ -450,6 +460,7 @@ export const useShiftBoardPageController = (
   }, [
     buildSaveAssignments,
     expectedEditVersion,
+    initialDetailMode,
     isPastShiftNow,
     isReadOnly,
     readOnlyReason,
@@ -496,6 +507,7 @@ export const useShiftBoardPageController = (
         expectedEditVersion,
         assignments: buildSaveAssignments(shiftsAtSave),
         includesAutoCreated: hasAutoCreatedRef.current,
+        isDetailMode: initialDetailMode,
       });
       // 保存はこの時点で完了している。後続のconfirmが失敗しても未保存扱い（離脱ブロック）にしない
       baselineShiftsRef.current = shiftsAtSave;

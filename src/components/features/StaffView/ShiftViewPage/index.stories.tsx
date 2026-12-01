@@ -87,6 +87,7 @@ export const Basic: Story = {
     positions: mockPositions,
     assignments: mockAssignments,
     timeRange: { start: 9, end: 23, unit: 30 },
+    showsShiftDetails: false,
   },
 };
 
@@ -101,6 +102,7 @@ export const Empty: Story = {
     positions: mockPositions,
     assignments: [],
     timeRange: { start: 9, end: 23, unit: 30 },
+    showsShiftDetails: false,
   },
 };
 
@@ -130,6 +132,7 @@ export const DateOnly: Story = {
       },
     ],
     timeRange: { start: 9, end: 22, unit: 30 },
+    showsShiftDetails: false,
   },
 };
 
@@ -169,6 +172,7 @@ export const ShiftType: Story = {
       },
     ],
     timeRange: { start: 9, end: 22, unit: 30 },
+    showsShiftDetails: false,
   },
 };
 
@@ -187,8 +191,10 @@ const DEFAULT_BAR_RGB = "rgb(13, 148, 136)";
 
 const desktopGlobals = { viewport: { value: "desktop", isRotated: false } };
 
+// 「くわしく」で作ったシフトで、ポジションが2つ以上ある。サーバーは、ポジションと休憩を見せると返す。
 const withPositionsAndBreaksArgs = {
   ...Basic.args,
+  showsShiftDetails: true,
   positions: twoPositions,
   assignments: [
     {
@@ -224,8 +230,10 @@ const withPositionsAndBreaksArgs = {
   ],
 } satisfies Story["args"];
 
+// 「くわしく」で作ったシフトで、ポジションは1つだが休憩がある。サーバーは、ポジションと休憩を見せると返す。
 const singlePositionWithBreaksArgs = {
   ...Basic.args,
+  showsShiftDetails: true,
   assignments: mockAssignments.map((assignment) =>
     assignment.staffId === "staff1" && assignment.date === "2026-01-20"
       ? { ...assignment, breaks: [{ startTime: "13:00", endTime: "14:00" }] }
@@ -233,14 +241,14 @@ const singlePositionWithBreaksArgs = {
   ),
 } satisfies Story["args"];
 
-/** ポジションが2つ以上ある店舗では、勤務をポジションの色で塗り、休憩をバーの内側に出す。 */
+/** 「くわしく」で作ったシフトで、ポジションが2つ以上ある店舗では、勤務をポジションの色で塗り、休憩をバーの内側に出す。 */
 export const WithPositionsAndBreaks: Story = {
   name: "With Positions And Breaks",
   args: withPositionsAndBreaksArgs,
   globals: desktopGlobals,
 };
 
-/** ポジションが1つの店舗でも、休憩を入れた勤務があれば、休憩をバーの内側に出す。 */
+/** 「くわしく」で作ったシフトでは、ポジションが1つの店舗でも、休憩を入れた勤務があれば、休憩をバーの内側に出す。 */
 export const SinglePositionWithBreaks: Story = {
   name: "Single Position With Breaks",
   args: singlePositionWithBreaksArgs,
@@ -332,6 +340,25 @@ export const SinglePositionWithBreaksInteractive: Story = {
     await userEvent.click(await canvas.findByRole("tab", { name: "一覧" }));
     await expect(await canvas.findByLabelText("休憩 13:00〜14:00")).toBeInTheDocument();
     await expect(canvas.queryByText("シフト")).not.toBeInTheDocument();
+  },
+};
+
+/**
+ * 「くわしく」で作ったシフトでない場合（「シンプル」で作ったシフトと、表示の記録がないシフト）は、
+ * ポジションが2つ以上あっても、従来の表示のまま、勤務をポジションの色で塗らず、ポジション名も凡例も出さない。
+ */
+export const RecordedSimpleStaysSimpleInteractive: Story = {
+  name: "Recorded Simple Stays Simple Interactive",
+  args: { ...withPositionsAndBreaksArgs, showsShiftDetails: false },
+  globals: desktopGlobals,
+  parameters: { screenshot: { skip: true } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const row = await findRow(canvasElement, "staff1");
+    await expect(getWorkBars(row).map((bar) => getComputedStyle(bar).backgroundColor)).toEqual([DEFAULT_BAR_RGB]);
+    await expect(canvas.queryByRole("list", { name: "ポジション" })).not.toBeInTheDocument();
+    await expect(canvas.queryByText("ホール")).not.toBeInTheDocument();
+    await expect(canvas.queryByText("キッチン")).not.toBeInTheDocument();
   },
 };
 

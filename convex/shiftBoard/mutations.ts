@@ -226,6 +226,8 @@ export const saveShiftAssignments = managerMutation({
     ),
     // 自動作成した勤務を含む下書きか。計測で、自動作成を経た確定かを分けるためだけに使う。
     includesAutoCreated: v.optional(v.boolean()),
+    // 画面が開いている表示。trueは「くわしく」、falseは「シンプル」。募集に記録し、次に開くときの表示に使う。
+    isDetailMode: v.optional(v.boolean()),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
@@ -324,16 +326,19 @@ export const saveShiftAssignments = managerMutation({
     );
 
     // 一度自動作成した下書きは、そのあと手で直して保存しても、自動作成を経たものとして残す。
+    // 開いている表示を募集に記録する。確定の直前の保存も同じである。
     await ctx.db.patch(args.recruitmentId, {
       draftSavedAt,
       ...(args.includesAutoCreated ? { draftAutoCreatedAt: draftSavedAt } : {}),
+      ...(args.isDetailMode !== undefined ? { shiftDetailMode: args.isDetailMode } : {}),
     });
     return null;
   },
 });
 
 /**
- * シフト表の「シンプル / くわしく」を切り替え、選んだ表示を店舗に保存する。
+ * シフト表の「シンプル / くわしく」を切り替え、選んだ表示を募集と店舗の両方に保存する。
+ * 募集の記録は、その募集を開くときの表示になる。店舗の値は、記録も勤務もない募集を開くときに使う。
  * 表示が変わると勤務の持ち方（ポジション、休憩）が合わなくなるため、この募集の下書きの勤務をすべて消し、
  * 下書き保存の前の状態（希望から勤務の候補を作る状態）へ戻す。ほかの募集の下書きは変えない。
  * 確定済みの募集では受け付けない。
@@ -359,7 +364,11 @@ export const switchShiftDetailMode = managerMutation({
     const existing = await listSavedAssignments(ctx, args.recruitmentId);
     await Promise.all(existing.map((assignment) => ctx.db.delete(assignment._id)));
     // 勤務のない募集は「下書き未保存」が正しいため、下書き保存の時刻と、自動作成した下書きの記録も消す。
-    await ctx.db.patch(args.recruitmentId, { draftSavedAt: undefined, draftAutoCreatedAt: undefined });
+    await ctx.db.patch(args.recruitmentId, {
+      draftSavedAt: undefined,
+      draftAutoCreatedAt: undefined,
+      shiftDetailMode: args.isDetailMode,
+    });
     await ctx.db.patch(ctx.shop._id, { shiftDetailMode: args.isDetailMode });
     return null;
   },

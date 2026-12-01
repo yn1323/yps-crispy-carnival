@@ -1093,7 +1093,8 @@ export async function insertRecruitment(
     isDeleted: false,
     submissionPattern: pattern,
     ...(isConfirmed ? { confirmedAt } : {}),
-    ...(hasAssignments ? { draftSavedAt: now - 3 * 60 * 60 * 1000 } : {}),
+    // 勤務はポジションと休憩を持つため、「くわしく」で保存した下書きとして記録する。記録がないと「シンプル」で開くためである。
+    ...(hasAssignments ? { draftSavedAt: now - 3 * 60 * 60 * 1000, shiftDetailMode: true } : {}),
     ...(isConfirmed
       ? {
           confirmedPositions: shop.positions.map((position) => ({

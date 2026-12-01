@@ -412,37 +412,93 @@ describe("shiftBoard/queries", () => {
     });
   });
 
-  it("店舗が最後に選んだ表示を返す。まだ選んでいない店舗はnullを返す", async () => {
-    const t = convexTest(schema, modules);
-    const { shopId, recruitmentId } = await t.run(async (ctx) => {
-      const { shopId } = await seedManagerShop(ctx, { subject: "manager_detail_mode", shopName: "テスト店舗" });
-      const recruitmentId = await ctx.db.insert("recruitments", {
-        shopId,
-        periodStart: "2026-04-01",
-        periodEnd: "2026-04-07",
-        deadline: "2026-03-28",
-        shopClosedDates: [],
-        status: "open",
-        isDeleted: false,
-        submissionPattern: { kind: "time", startTime: "09:00", endTime: "22:00" },
+  describe("開く表示（シンプル / くわしく）", () => {
+    async function seedDetailModeBoard(t: TestConvex<typeof schema>) {
+      return await t.run(async (ctx) => {
+        const { shopId } = await seedManagerShop(ctx, { subject: "manager_detail_mode", shopName: "テスト店舗" });
+        const recruitmentId = await ctx.db.insert("recruitments", {
+          shopId,
+          periodStart: "2026-04-01",
+          periodEnd: "2026-04-07",
+          deadline: "2026-03-28",
+          shopClosedDates: [],
+          status: "open",
+          isDeleted: false,
+          submissionPattern: { kind: "time", startTime: "09:00", endTime: "22:00" },
+        });
+        const staffId = await seedStaff(ctx, { shopId, name: "表示スタッフ", email: "detail-mode@example.com" });
+        const positionId = await ctx.db.insert("positions", {
+          shopId,
+          name: "シフト",
+          color: "#3b82f6",
+          sortOrder: 0,
+          isDefault: true,
+          isDeleted: false,
+        });
+        return { shopId, recruitmentId, staffId, positionId };
       });
-      return { shopId, recruitmentId };
+    }
+    const readModes = async (t: TestConvex<typeof schema>, ids: Awaited<ReturnType<typeof seedDetailModeBoard>>) => {
+      const data = await t
+        .withIdentity({ subject: "manager_detail_mode" })
+        .query(api.shiftBoard.queries.getShiftBoardData, {
+          shopId: ids.shopId,
+          expectedOrganizationId: await getExpectedOrganizationId(t, ids.shopId),
+          recruitmentId: ids.recruitmentId,
+          refreshDayKey: QUERY_REFRESH_DAY_KEY,
+        });
+      expect(data).not.toBeNull();
+      return { open: data?.shiftDetailMode, recorded: data?.recruitment.shiftDetailMode };
+    };
+    const insertAssignment = (t: TestConvex<typeof schema>, ids: Awaited<ReturnType<typeof seedDetailModeBoard>>) =>
+      t.run(async (ctx) =>
+        ctx.db.insert("shiftAssignments", {
+          recruitmentId: ids.recruitmentId,
+          staffId: ids.staffId,
+          date: "2026-04-01",
+          startTime: "10:00",
+          endTime: "18:00",
+          positionId: ids.positionId,
+        }),
+      );
+
+    it("記録も勤務もない募集は、店舗が最後に選んだ表示で開く。店舗もまだ選んでいなければnullを返す", async () => {
+      const t = convexTest(schema, modules);
+      const ids = await seedDetailModeBoard(t);
+
+      expect(await readModes(t, ids)).toEqual({ open: null, recorded: null });
+
+      await t.run(async (ctx) => ctx.db.patch(ids.shopId, { shiftDetailMode: true }));
+      expect(await readModes(t, ids)).toEqual({ open: true, recorded: null });
     });
-    const getData = async () =>
-      t.withIdentity({ subject: "manager_detail_mode" }).query(api.shiftBoard.queries.getShiftBoardData, {
-        shopId,
-        expectedOrganizationId: await getExpectedOrganizationId(t, shopId),
-        recruitmentId,
-        refreshDayKey: QUERY_REFRESH_DAY_KEY,
+
+    it("記録がなく、勤務が保存されている募集は、店舗が「くわしく」を選んでいても「シンプル」で開く", async () => {
+      const t = convexTest(schema, modules);
+      const ids = await seedDetailModeBoard(t);
+      await t.run(async (ctx) => ctx.db.patch(ids.shopId, { shiftDetailMode: true }));
+      await insertAssignment(t, ids);
+
+      expect(await readModes(t, ids)).toEqual({ open: false, recorded: null });
+    });
+
+    it.each([
+      { name: "未確定", status: "open" as const },
+      { name: "確定済み", status: "confirmed" as const },
+    ])("$name の募集に記録があれば、勤務と店舗の表示にかかわらず、記録した表示で開く", async ({ status }) => {
+      const t = convexTest(schema, modules);
+      const ids = await seedDetailModeBoard(t);
+      await insertAssignment(t, ids);
+      await t.run(async (ctx) => {
+        await ctx.db.patch(ids.shopId, { shiftDetailMode: false });
+        await ctx.db.patch(ids.recruitmentId, {
+          shiftDetailMode: true,
+          status,
+          ...(status === "confirmed" ? { confirmedAt: 1_000 } : {}),
+        });
       });
 
-    const before = await getData();
-    expect(before).not.toBeNull();
-    expect(before?.shiftDetailMode).toBeNull();
-
-    await t.run(async (ctx) => ctx.db.patch(shopId, { shiftDetailMode: false }));
-
-    expect((await getData())?.shiftDetailMode).toBe(false);
+      expect(await readModes(t, ids)).toEqual({ open: true, recorded: true });
+    });
   });
 
   it("店舗が選んだスタッフの並び替えを返す。まだ選んでいない店舗は「勤務時間順」を返す", async () => {

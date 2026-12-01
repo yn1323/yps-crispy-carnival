@@ -386,13 +386,16 @@ describe("表示の初期状態", () => {
     expect(result.current.viewModel.shiftForm.initialDetailMode).toBe(true);
   });
 
-  it.each(configuredCases)("%s店舗でも、店舗が最後にシンプルを選んでいればシンプルで開く", (_label, options) => {
-    const { result } = renderController({ ...options, data: { ...(options.data ?? data), shiftDetailMode: false } });
+  it.each(configuredCases)(
+    "%s店舗でも、サーバーが開く表示をシンプルに決めていれば（募集の記録、保存済みの勤務、店舗が最後に選んだ表示）シンプルで開く",
+    (_label, options) => {
+      const { result } = renderController({ ...options, data: { ...(options.data ?? data), shiftDetailMode: false } });
 
-    expect(result.current.viewModel.shiftForm.initialDetailMode).toBe(false);
-  });
+      expect(result.current.viewModel.shiftForm.initialDetailMode).toBe(false);
+    },
+  );
 
-  it("何も設定していない店舗でも、店舗が最後にくわしくを選んでいればくわしくで開く", () => {
+  it("何も設定していない店舗でも、サーバーが開く表示をくわしくに決めていればくわしくで開く", () => {
     const { result } = renderController({ data: { ...data, shiftDetailMode: true }, staffing: emptyStaffing });
 
     expect(result.current.viewModel.shiftForm.initialDetailMode).toBe(true);

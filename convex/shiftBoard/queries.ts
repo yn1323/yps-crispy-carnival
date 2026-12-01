@@ -51,7 +51,8 @@ const shiftBoardWriteBlockReasonValidator = v.union(
 
 const shiftBoardDataValidator = v.object({
   shopId: v.id("shops"),
-  // 店舗がシフト表で最後に選んだ表示。trueは「くわしく」、falseは「シンプル」、nullはまだ選んでいない。
+  // シフト表を開くときの表示。trueは「くわしく」、falseは「シンプル」。
+  // 募集の記録、保存済みの勤務（あれば「シンプル」）、店舗が最後に選んだ表示の順で決める。どれもなければnullで、画面が店舗の設定から決める。
   shiftDetailMode: v.union(v.boolean(), v.null()),
   // 店舗が選んだスタッフの並び替え。まだ選んでいない店舗は「勤務時間順」で返す。
   shiftStaffSortMode: shiftStaffSortModeValidator,
@@ -73,6 +74,9 @@ const shiftBoardDataValidator = v.object({
     draftSavedAt: v.union(v.number(), v.null()),
     // 保存した下書きに、自動作成した勤務が含まれるか。確定の計測に使う。
     draftAutoCreated: v.boolean(),
+    // この募集で記録した表示。下書きの保存と表示の切り替えで記録する。nullはまだ記録がない。
+    // 画面は、この値が開いている表示と違う値になったときだけ、シフト表を開き直す。
+    shiftDetailMode: v.union(v.boolean(), v.null()),
   }),
   submissionPattern: submissionPatternValidator,
   staffs: v.array(
@@ -266,9 +270,15 @@ export const getShiftBoardData = managerQuery({
         ? ("usageLimitEvaluationUnavailable" as const)
         : organizationAccess.businessWriteBlockReason;
 
+    // 開く表示は、募集の記録、保存済みの勤務、店舗の値の順で決める。
+    // 記録がなく勤務がある募集は、「くわしく」の前に保存したシフト表なので、「シンプル」で開く。
+    const recordedDetailMode = recruitment.shiftDetailMode ?? null;
+    const shiftDetailMode =
+      recordedDetailMode ?? (shiftAssignments.length > 0 ? false : (shop.shiftDetailMode ?? null));
+
     return {
       shopId: shop._id,
-      shiftDetailMode: shop.shiftDetailMode ?? null,
+      shiftDetailMode,
       shiftStaffSortMode: shop.shiftStaffSortMode ?? DEFAULT_SHIFT_STAFF_SORT_MODE,
       exportStaffOrder,
       canWriteBusinessData: businessWriteBlockReason === null,
@@ -286,6 +296,7 @@ export const getShiftBoardData = managerQuery({
         lastReminderSentAt: recruitment.lastReminderSentAt ?? null,
         draftSavedAt,
         draftAutoCreated: recruitment.draftAutoCreatedAt !== undefined,
+        shiftDetailMode: recordedDetailMode,
       },
       submissionPattern,
       staffs: [

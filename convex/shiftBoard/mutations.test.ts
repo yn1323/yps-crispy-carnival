@@ -496,6 +496,36 @@ describe("shiftBoard/mutations", () => {
       expect(await readDraftAutoCreated()).toBe(true);
     });
 
+    it("画面が開いている表示を募集に記録する。表示を送らない保存では、記録を変えない", async () => {
+      const t = convexTest(schema, modules);
+      const { shopId, recruitmentId, staffId1 } = await setupTestData(t);
+      const asManager = t.withIdentity({ subject: "user_manager" });
+      const expectedOrganizationId = await getExpectedOrganizationId(t, shopId);
+      const save = (isDetailMode?: boolean) =>
+        asManager.mutation(api.shiftBoard.mutations.saveShiftAssignments, {
+          shopId,
+          expectedOrganizationId,
+          recruitmentId,
+          assignments: [{ staffId: staffId1, date: "2026-01-20", startTime: "10:00", endTime: "18:00" }],
+          ...(isDetailMode === undefined ? {} : { isDetailMode }),
+        });
+      const readRecords = () =>
+        t.run(async (ctx) => ({
+          recruitment: (await ctx.db.get(recruitmentId))?.shiftDetailMode ?? null,
+          shop: (await ctx.db.get(shopId))?.shiftDetailMode ?? null,
+        }));
+
+      await save(true);
+      // 店舗の値は、表示を切り替えたときだけ変える。
+      expect(await readRecords()).toEqual({ recruitment: true, shop: null });
+
+      await save(false);
+      expect(await readRecords()).toEqual({ recruitment: false, shop: null });
+
+      await save();
+      expect(await readRecords()).toEqual({ recruitment: false, shop: null });
+    });
+
     it("正常にシフト割当を保存できる", async () => {
       const t = convexTest(schema, modules);
       const { shopId, recruitmentId, staffId1 } = await setupTestData(t);
@@ -1872,6 +1902,7 @@ describe("shiftBoard/mutations", () => {
           assignmentRecruitmentIds: assignments.map((assignment) => assignment.recruitmentId),
           draftSavedAt: recruitment?.draftSavedAt ?? null,
           draftAutoCreatedAt: recruitment?.draftAutoCreatedAt ?? null,
+          recruitmentDetailMode: recruitment?.shiftDetailMode ?? null,
           shiftDetailMode: shop?.shiftDetailMode ?? null,
         };
       });
@@ -1916,7 +1947,7 @@ describe("shiftBoard/mutations", () => {
       expect(await readState(t, ids)).toEqual(before);
     });
 
-    it("切り替えると、この募集の下書きの勤務と、下書き保存の時刻、自動作成した下書きの記録を消し、選んだ表示を店舗に保存する。ほかの募集の下書きは残す", async () => {
+    it("切り替えると、この募集の下書きの勤務と、下書き保存の時刻、自動作成した下書きの記録を消し、選んだ表示を募集と店舗に保存する。ほかの募集の下書きは残す", async () => {
       const t = convexTest(schema, modules);
       const ids = await seedDrafts(t);
 
@@ -1931,17 +1962,30 @@ describe("shiftBoard/mutations", () => {
         assignmentRecruitmentIds: [ids.otherRecruitmentId],
         draftSavedAt: null,
         draftAutoCreatedAt: null,
+        recruitmentDetailMode: true,
         shiftDetailMode: true,
       });
+      // ほかの募集には、表示を記録しない。
+      expect(
+        await t.run(async (ctx) => {
+          const other = await ctx.db.get(ids.otherRecruitmentId);
+          if (!other) throw new Error("other recruitment fixture was not found");
+          return other.shiftDetailMode ?? null;
+        }),
+      ).toBeNull();
 
-      // シンプルへ戻す切り替えも、選んだ表示として保存する。
+      // シンプルへ戻す切り替えも、選んだ表示として募集と店舗に保存する。
       await t.withIdentity({ subject: "user_manager" }).mutation(api.shiftBoard.mutations.switchShiftDetailMode, {
         recruitmentId: ids.recruitmentId,
         shopId: ids.shopId,
         expectedOrganizationId: await getExpectedOrganizationId(t, ids.shopId),
         isDetailMode: false,
       });
-      expect((await readState(t, ids)).shiftDetailMode).toBe(false);
+      const switched = await readState(t, ids);
+      expect({ recruitment: switched.recruitmentDetailMode, shop: switched.shiftDetailMode }).toEqual({
+        recruitment: false,
+        shop: false,
+      });
     });
 
     it("確定済みの募集では拒否し、勤務と店舗の表示を変えない", async () => {
@@ -1986,6 +2030,7 @@ describe("shiftBoard/mutations", () => {
         assignmentRecruitmentIds: [ids.otherRecruitmentId],
         draftSavedAt: null,
         draftAutoCreatedAt: null,
+        recruitmentDetailMode: true,
         shiftDetailMode: true,
       });
     });

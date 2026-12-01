@@ -324,7 +324,11 @@ async function insertRecruitment(
     ...(window.status === "confirmed" ? { confirmedAt: now - 2 * 60 * 60 * 1000 } : {}),
     isDeleted: false,
     submissionPattern: shop.pattern,
-    ...(options.withAssignments ? { draftSavedAt: now - 90 * 60 * 1000 } : {}),
+    // 勤務のある募集は、下書きを保存したときの表示を記録しておく。記録がないと「シンプル」で開くためである。
+    // ポジションが2つ以上ある店舗は、ポジションを分けた勤務を入れるため「くわしく」にする。
+    ...(options.withAssignments
+      ? { draftSavedAt: now - 90 * 60 * 1000, shiftDetailMode: shop.positions.length >= 2 }
+      : {}),
   });
 
   const activeStaffs = shop.staffs.filter((staff) => !staff.excludedFromShift);

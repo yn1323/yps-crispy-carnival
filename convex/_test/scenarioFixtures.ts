@@ -288,7 +288,11 @@ export function createScenario(t: ScenarioTest) {
             ...(await getSelectedManagerScope()),
           });
         },
-        async saveShiftAssignments(args: { recruitmentId: Id<"recruitments">; assignments: ShiftAssignment[] }) {
+        async saveShiftAssignments(args: {
+          recruitmentId: Id<"recruitments">;
+          assignments: ShiftAssignment[];
+          isDetailMode?: boolean;
+        }) {
           return asManager.mutation(api.shiftBoard.mutations.saveShiftAssignments, {
             ...args,
             ...(await getSelectedManagerScope()),
@@ -348,6 +352,12 @@ export function createScenario(t: ScenarioTest) {
         },
         async getShiftSetup() {
           return asManager.query(api.shiftSetup.queries.getShiftSetup, await getSelectedManagerScope());
+        },
+        async savePositions(positions: Array<{ id?: Id<"positions">; name: string; color: string }>) {
+          return asManager.mutation(api.shiftSetup.mutations.savePositions, {
+            positions,
+            ...(await getSelectedManagerScope()),
+          });
         },
         async saveDayTemplates(templates: DayTemplateInput[]) {
           return asManager.mutation(api.shiftSetup.mutations.saveDayTemplates, {

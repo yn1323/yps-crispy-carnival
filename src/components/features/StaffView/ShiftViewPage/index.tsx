@@ -30,6 +30,11 @@ type Props = {
   positions: { _id: Id<"positions">; name: string; color: string; isDefault: boolean }[];
   assignments: Assignment[];
   timeRange: TimeRange;
+  /**
+   * ポジションと休憩を見せるか。サーバーが、「くわしく」で作ったシフトで、ポジションが2つ以上あるか休憩がある場合だけtrueにする。
+   * falseでは従来の表示のままにする。
+   */
+  showsShiftDetails: boolean;
   /** 店舗が選んだスタッフの並び替え。管理者の画面と同じ並びで出す。スタッフは変えられない。 */
   staffSortMode?: StaffSortMode;
 };
@@ -117,6 +122,7 @@ export function ShiftViewPage({
   positions,
   assignments,
   timeRange,
+  showsShiftDetails,
   staffSortMode = DEFAULT_STAFF_SORT_MODE,
 }: Props) {
   const dates = useMemo(() => getDateRange(periodStart, periodEnd), [periodStart, periodEnd]);
@@ -143,13 +149,6 @@ export function ShiftViewPage({
   const initialShifts = useMemo(
     () => buildShiftData(staffTypes, dates, assignments, positions, submissionPattern),
     [staffTypes, dates, assignments, positions, submissionPattern],
-  );
-
-  // ポジションが2つ以上ある店舗と、休憩を入れた店舗では、スタッフにもポジションと休憩を見せる。
-  // どちらもない店舗では、従来の表示のままにする。
-  const showsShiftDetails = useMemo(
-    () => positions.length >= 2 || assignments.some((assignment) => (assignment.breaks?.length ?? 0) > 0),
-    [positions, assignments],
   );
 
   return (

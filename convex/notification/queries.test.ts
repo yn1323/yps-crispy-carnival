@@ -479,6 +479,8 @@ describe("notification/queries", () => {
           positions: Array<{ key: "default" | "hall" | "kitchen"; name: string; isDeleted?: boolean }>;
           submissionPattern?: Pattern;
           assignments: SeedAssignment[];
+          // シフト表で記録した表示。trueは「くわしく」。省略は記録なし。
+          shiftDetailMode?: boolean;
         },
       ) {
         return await t.run(async (ctx) => {
@@ -494,6 +496,7 @@ describe("notification/queries", () => {
             confirmedAt: Date.now(),
             isDeleted: false,
             submissionPattern: args.submissionPattern ?? { kind: "time", startTime: "09:00", endTime: "22:00" },
+            ...(args.shiftDetailMode === undefined ? {} : { shiftDetailMode: args.shiftDetailMode }),
           });
           const positionIds = new Map<string, Id<"positions">>();
           for (const [index, position] of args.positions.entries()) {
@@ -519,9 +522,10 @@ describe("notification/queries", () => {
         });
       }
 
-      it("ポジションが2つ以上の店舗では、時刻の後ろへポジション名と休憩を添え、snapshotにも休憩を持つ", async () => {
+      it("「くわしく」で作ったシフトで、ポジションが2つ以上の店舗では、時刻の後ろへポジション名と休憩を添え、snapshotにも休憩を持つ", async () => {
         const t = convexTest(schema, modules);
         const ids = await seedConfirmedShifts(t, {
+          shiftDetailMode: true,
           positions: [
             { key: "default", name: "シフト" },
             { key: "hall", name: "ホール" },
@@ -609,10 +613,11 @@ describe("notification/queries", () => {
           timeLabel: "遅番（15:00-22:00） ホール（休憩 18:00-18:30）",
         },
       ])(
-        "ポジションが2つ以上の店舗では、$name の確定通知にもポジション名と休憩を添える",
+        "「くわしく」で作ったシフトで、ポジションが2つ以上の店舗では、$name の確定通知にもポジション名と休憩を添える",
         async ({ submissionPattern, assignment, timeLabel }) => {
           const t = convexTest(schema, modules);
           const ids = await seedConfirmedShifts(t, {
+            shiftDetailMode: true,
             positions: [
               { key: "default", name: "シフト" },
               { key: "hall", name: "ホール" },
@@ -636,6 +641,7 @@ describe("notification/queries", () => {
       it("有効なポジションが1つだけの店舗では、削除済みのポジションが残っていても従来の文面のままである", async () => {
         const t = convexTest(schema, modules);
         const ids = await seedConfirmedShifts(t, {
+          shiftDetailMode: true,
           positions: [
             { key: "default", name: "シフト" },
             { key: "hall", name: "ホール", isDeleted: true },
@@ -660,6 +666,7 @@ describe("notification/queries", () => {
       it("確定した時点の一覧を持たない募集では、削除したポジションの勤務を、シフト表と同じく既定のポジションの名前で伝える", async () => {
         const t = convexTest(schema, modules);
         const ids = await seedConfirmedShifts(t, {
+          shiftDetailMode: true,
           positions: [
             { key: "default", name: "シフト" },
             { key: "hall", name: "ホール" },
@@ -682,6 +689,7 @@ describe("notification/queries", () => {
       it("確定のあとでポジションの名前を変えて削除しても、確定した時点のポジションの名前で伝える", async () => {
         const t = convexTest(schema, modules);
         const ids = await seedConfirmedShifts(t, {
+          shiftDetailMode: true,
           positions: [
             { key: "default", name: "シフト" },
             { key: "hall", name: "ホール" },
@@ -720,6 +728,7 @@ describe("notification/queries", () => {
       it("確定した時点で削除していたポジションの勤務は、写しにある元の名前で伝え、削除済みの印を付けない", async () => {
         const t = convexTest(schema, modules);
         const ids = await seedConfirmedShifts(t, {
+          shiftDetailMode: true,
           positions: [
             { key: "default", name: "シフト" },
             { key: "hall", name: "ホール" },
@@ -751,6 +760,42 @@ describe("notification/queries", () => {
           { date: "1/21(水)", timeLabel: "10:00-15:00 キッチン" },
         ]);
       });
+
+      it.each([
+        { name: "「シンプル」で作ったシフト", shiftDetailMode: false },
+        { name: "表示の記録がないシフト", shiftDetailMode: undefined },
+      ])(
+        "$name では、ポジションが2つ以上あってもポジション名を出さず、休憩だけを添える",
+        async ({ shiftDetailMode }) => {
+          const t = convexTest(schema, modules);
+          const ids = await seedConfirmedShifts(t, {
+            shiftDetailMode,
+            positions: [
+              { key: "default", name: "シフト" },
+              { key: "hall", name: "ホール" },
+            ],
+            assignments: [
+              {
+                date: "2026-01-20",
+                startTime: "10:00",
+                endTime: "19:00",
+                position: "hall",
+                breaks: [{ startTime: "14:00", endTime: "15:00" }],
+              },
+            ],
+          });
+
+          const result = await t.query(internal.notification.queries.getConfirmationEmailData, {
+            recruitmentId: ids.recruitmentId,
+          });
+
+          expect(result?.staffEntries).toHaveLength(1);
+          expect(result?.staffEntries[0].shifts).toEqual([
+            { date: "1/20(火)", timeLabel: "10:00-19:00（休憩 14:00-15:00）" },
+            { date: "1/21(水)", timeLabel: null },
+          ]);
+        },
+      );
 
       // 休憩だけを変えた再通知で本文に違いが出るよう、休憩はポジションの数にかかわらず伝える。
       it("ポジションが1つだけの店舗では、ポジション名を出さず、休憩だけを時刻の後ろへ添える", async () => {

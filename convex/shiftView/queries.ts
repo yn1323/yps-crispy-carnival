@@ -31,6 +31,9 @@ const shiftViewDataValidator = v.object({
     }),
   ),
   assignments: v.array(shiftAssignmentReadValidator),
+  // ポジションと休憩を見せるか。「くわしく」で作ったシフト（募集の記録が「くわしく」）で、
+  // ポジションが2つ以上あるか休憩がある場合だけtrue。それ以外は従来の表示にする。
+  showsShiftDetails: v.boolean(),
   shopClosedDates: v.array(v.string()),
   submissionPattern: submissionPatternValidator,
   timeRange: v.object({
@@ -82,6 +85,9 @@ export const getShiftViewData = staffSessionQuery({
     const { startTime: startTimeStr, endTime: endTimeStr } = getSubmissionPatternTimeRange(submissionPattern);
     const editableStartMinutes = timeToMinutes(startTimeStr);
     const editableEndMinutes = timeToMinutes(endTimeStr);
+    const showsShiftDetails =
+      recruitment.shiftDetailMode === true &&
+      (positions.length >= 2 || projectedAssignments.some((assignment) => (assignment.breaks?.length ?? 0) > 0));
 
     return {
       shopName: shop.name,
@@ -93,6 +99,7 @@ export const getShiftViewData = staffSessionQuery({
       // 確定した時点で削除していたポジションも、元の名前で返す。スタッフには削除済みの印を返さない。
       positions: positions.map(({ _id, name, color, isDefault }) => ({ _id, name, color, isDefault })),
       assignments: projectedAssignments.map((a) => ({ staffId: a.staffId, ...toShiftAssignmentCore(a) })),
+      showsShiftDetails,
       shopClosedDates: recruitment.shopClosedDates,
       submissionPattern,
       timeRange: {

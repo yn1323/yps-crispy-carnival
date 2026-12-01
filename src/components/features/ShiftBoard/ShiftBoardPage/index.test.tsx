@@ -113,16 +113,26 @@ beforeEach(() => {
   mocks.view = null;
 });
 
-describe("店舗が選んだ表示（シンプル / くわしく）が変わったデータを受けたシフト表", () => {
-  it("選んだ表示で開き直し、編集中の勤務を持ち越さない", () => {
+/** 表示の記録だけを変えたデータ。店舗の値（サーバーが決める開く表示）は変えない。 */
+function withRecordedDetailMode(recorded: boolean): ShiftBoardData {
+  return { ...data, recruitment: { ...data.recruitment, shiftDetailMode: recorded } };
+}
+
+describe("表示（シンプル / くわしく）の記録が変わったデータを受けたシフト表", () => {
+  it("この募集の表示が、開いている表示と違う値で記録されたら、記録した表示で開き直し、編集中の勤務を持ち越さない", () => {
     const { rerender } = render(<ShiftBoardPage data={data} recruitmentId={recruitmentId} />);
     expect(currentView().viewModel.shiftForm.initialDetailMode).toBe(false);
     expect(workTimes()).toEqual([["10:00", "18:00"]]);
     editShift();
     expect(mocks.blockerOptions?.shouldBlockFn()).toBe(true);
 
-    // 表示の切り替えが保存されると、表示が変わったデータが届く。
-    rerender(<ShiftBoardPage data={{ ...data, shiftDetailMode: true }} recruitmentId={recruitmentId} />);
+    // この画面かほかの端末で表示を切り替えると、記録と、サーバーが決める開く表示が変わったデータが届く。
+    rerender(
+      <ShiftBoardPage
+        data={{ ...withRecordedDetailMode(true), shiftDetailMode: true }}
+        recruitmentId={recruitmentId}
+      />,
+    );
 
     // 「くわしく」は希望から勤務の候補を作らないため、空で開き直す。
     expect(currentView().viewModel.shiftForm.initialDetailMode).toBe(true);
@@ -130,19 +140,44 @@ describe("店舗が選んだ表示（シンプル / くわしく）が変わっ�
     expect(mocks.blockerOptions?.shouldBlockFn()).toBe(false);
   });
 
-  it("表示が変わらないデータの更新では開き直さず、編集中の勤務を保つ", () => {
+  it("下書きの保存で、開いている表示と同じ値が記録されただけなら、開き直さず、編集中の勤務を保つ", () => {
     const { rerender } = render(<ShiftBoardPage data={data} recruitmentId={recruitmentId} />);
     editShift();
 
-    // 編集中に、下書きの保存日時だけが変わったデータが届く。
+    // 最初の下書き保存のあとに届くデータ。記録が付き、下書きの保存日時が変わる。
     rerender(
       <ShiftBoardPage
-        data={{ ...data, recruitment: { ...data.recruitment, draftSavedAt: 1 } }}
+        data={{
+          ...withRecordedDetailMode(false),
+          recruitment: { ...withRecordedDetailMode(false).recruitment, draftSavedAt: 1 },
+        }}
         recruitmentId={recruitmentId}
       />,
     );
 
     expect(currentView().viewModel.shiftForm.initialDetailMode).toBe(false);
     expect(mocks.blockerOptions?.shouldBlockFn()).toBe(true);
+  });
+
+  it("ほかの募集の切り替えで、店舗の値だけが変わったデータを受けても、開き直さず、編集中の勤務を保つ", () => {
+    const { rerender } = render(<ShiftBoardPage data={data} recruitmentId={recruitmentId} />);
+    editShift();
+
+    // この募集に記録がないまま、店舗の値から決まる開く表示だけが変わる。
+    rerender(<ShiftBoardPage data={{ ...data, shiftDetailMode: true }} recruitmentId={recruitmentId} />);
+
+    expect(currentView().viewModel.shiftForm.initialDetailMode).toBe(false);
+    expect(mocks.blockerOptions?.shouldBlockFn()).toBe(true);
+  });
+
+  it("下書きの保存では、開いている表示を送る", async () => {
+    render(<ShiftBoardPage data={data} recruitmentId={recruitmentId} />);
+    editShift();
+
+    await act(async () => currentView().intents.onSaveDraft());
+
+    expect(mocks.mutation).toHaveBeenCalledWith(
+      expect.objectContaining({ recruitmentId, isDetailMode: false, assignments: expect.any(Array) }),
+    );
   });
 });

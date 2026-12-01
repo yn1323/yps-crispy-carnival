@@ -104,6 +104,7 @@ describe("shiftView/queries", () => {
             positionId: ids.positionId,
           },
         ],
+        showsShiftDetails: false,
         shopClosedDates: ["2026-07-23"],
         submissionPattern: { kind: "time", startTime: "10:00", endTime: "21:30" },
         timeRange: {
@@ -349,6 +350,94 @@ describe("shiftView/queries", () => {
         { _id: ids.positionId, name: "ホール", color: "#3b82f6", isDefault: true },
         { _id: kitchenPositionId, name: "キッチン", color: "#c2410c", isDefault: false },
       ]);
+    });
+
+    describe("ポジションと休憩を見せるか（showsShiftDetails）", () => {
+      type ViewCase = {
+        name: string;
+        shiftDetailMode?: boolean;
+        withSecondPosition: boolean;
+        withBreak: boolean;
+        expected: boolean;
+      };
+      const cases: ViewCase[] = [
+        {
+          name: "「くわしく」で作り、ポジションが2つ以上",
+          shiftDetailMode: true,
+          withSecondPosition: true,
+          withBreak: false,
+          expected: true,
+        },
+        {
+          name: "「くわしく」で作り、ポジションは1つで休憩がある",
+          shiftDetailMode: true,
+          withSecondPosition: false,
+          withBreak: true,
+          expected: true,
+        },
+        {
+          name: "「くわしく」で作り、ポジションは1つで休憩もない",
+          shiftDetailMode: true,
+          withSecondPosition: false,
+          withBreak: false,
+          expected: false,
+        },
+        {
+          name: "「シンプル」で作った",
+          shiftDetailMode: false,
+          withSecondPosition: true,
+          withBreak: true,
+          expected: false,
+        },
+        {
+          name: "表示の記録がない",
+          shiftDetailMode: undefined,
+          withSecondPosition: true,
+          withBreak: true,
+          expected: false,
+        },
+      ];
+
+      it.each(cases)(
+        "$name シフトでは、$expected を返す",
+        async ({ shiftDetailMode, withSecondPosition, withBreak, expected }) => {
+          const t = convexTest(schema, modules);
+          const ids = await setupConfirmedShiftView(t);
+          await t.run(async (ctx) => {
+            if (shiftDetailMode !== undefined) await ctx.db.patch(ids.recruitmentId, { shiftDetailMode });
+            if (withSecondPosition) {
+              await ctx.db.insert("positions", {
+                shopId: ids.shopId,
+                name: "キッチン",
+                color: "#c2410c",
+                sortOrder: 1,
+                isDefault: false,
+                isDeleted: false,
+              });
+            }
+            if (withBreak) {
+              await ctx.db.insert("shiftAssignments", {
+                recruitmentId: ids.recruitmentId,
+                staffId: ids.staffId,
+                date: "2026-07-21",
+                startTime: "12:00",
+                endTime: "18:00",
+                positionId: ids.positionId,
+                breaks: [{ startTime: "14:00", endTime: "14:30" }],
+              });
+            }
+          });
+
+          const result = await t.query(api.shiftView.queries.getShiftViewData, {
+            sessionToken: ids.sessionToken,
+            accessKind: "view",
+            recruitmentId: ids.recruitmentId,
+          });
+
+          expect(result).not.toBeNull();
+          expect(result?.showsShiftDetails).toBe(expected);
+        },
+      );
     });
 
     it("割当が上限を超える場合は部分的な確定シフトを返さない", async () => {

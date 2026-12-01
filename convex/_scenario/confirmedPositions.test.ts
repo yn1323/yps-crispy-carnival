@@ -189,4 +189,76 @@ describe("確定した時点のポジションシナリオ", () => {
     expect(staffView?.positions).toEqual(currentPositions);
     expect(staffView?.assignments).toEqual([expect.objectContaining(hallShift)]);
   });
+
+  it("ポジションを削除しても勤務は残り、「くわしく」で保存して確定すると、管理者のシフト表は削除済みの印付きで、スタッフの確定シフトは元の名前でポジションを見せる", async () => {
+    const t = convexTest(schema, modules);
+    const scenario = createScenario(t);
+    const asManager = scenario.manager(MANAGER_SUBJECT);
+    const staff = scenario.staff();
+
+    // Arrange: ポジションを2つ持つ店舗に、スタッフを1人置き、キッチンの勤務を保存した募集を作る。
+    const ids = await t.run(async (ctx) => {
+      const { shopId } = await seedManagerShop(ctx, {
+        subject: MANAGER_SUBJECT,
+        email: "deleted-position-manager@example.com",
+        shopName: "削除したポジションの店舗",
+      });
+      const insertPosition = (name: string, color: string, sortOrder: number) =>
+        ctx.db.insert("positions", { shopId, name, color, sortOrder, isDefault: sortOrder === 0, isDeleted: false });
+      const hallPositionId = await insertPosition("ホール", "#3b82f6", 0);
+      const kitchenPositionId = await insertPosition("キッチン", "#c2410c", 1);
+      const staffId = await seedStaff(ctx, { shopId, name: "スタッフ", email: "deleted-position-staff@example.com" });
+      return { shopId, hallPositionId, kitchenPositionId, staffId };
+    });
+    const recruitmentId = await asManager.createRecruitment({
+      periodStart: SUNDAY,
+      periodEnd: SATURDAY,
+      deadline: scenarioDate(3),
+    });
+    const kitchenShift = {
+      staffId: ids.staffId,
+      date: MONDAY,
+      startTime: "11:00",
+      endTime: "15:00",
+      positionId: ids.kitchenPositionId,
+    };
+    await asManager.saveShiftAssignments({ recruitmentId, assignments: [kitchenShift], isDetailMode: true });
+
+    // Act: 確定する前に、ポジションの設定からキッチンを削除する。
+    await asManager.savePositions([{ id: ids.hallPositionId, name: "ホール", color: "#3b82f6" }]);
+
+    // Assert: 勤務はキッチンのまま残り、シフト表は削除済みの印付きでキッチンを並べ、「くわしく」で開く。
+    const openBoard = await asManager.getShiftBoardData(recruitmentId);
+    expect(openBoard?.shiftAssignments).toEqual([expect.objectContaining(kitchenShift)]);
+    expect(openBoard?.positions).toEqual([
+      { _id: ids.hallPositionId, name: "ホール", color: "#3b82f6", isDefault: true },
+      { _id: ids.kitchenPositionId, name: "キッチン", color: "#c2410c", isDefault: false, isDeleted: true },
+    ]);
+    expect(openBoard?.shiftDetailMode).toBe(true);
+
+    // Act: 直さずに「くわしく」のまま保存して確定する。
+    await asManager.saveShiftAssignments({ recruitmentId, assignments: [kitchenShift], isDetailMode: true });
+    vi.setSystemTime(SCENARIO_NOW + 1_000);
+    await asManager.confirmRecruitment(recruitmentId);
+    await t.run(async (ctx) =>
+      seedSession(ctx, {
+        sessionToken: "deleted-position-view-session",
+        staffId: ids.staffId,
+        shopId: ids.shopId,
+        recruitmentId,
+        accessKind: "view",
+      }),
+    );
+
+    // Assert: 確定済みのシフト表は、写した一覧で削除済みの印を保つ。スタッフの確定シフトは印を付けずに元の名前で返し、ポジションを見せる。
+    const confirmedBoard = await asManager.getShiftBoardData(recruitmentId);
+    expect(confirmedBoard?.positions).toEqual(openBoard?.positions);
+    const staffView = await staff.getShiftViewData({ sessionToken: "deleted-position-view-session", recruitmentId });
+    expect(staffView?.positions).toEqual([
+      { _id: ids.hallPositionId, name: "ホール", color: "#3b82f6", isDefault: true },
+      { _id: ids.kitchenPositionId, name: "キッチン", color: "#c2410c", isDefault: false },
+    ]);
+    expect(staffView?.assignments).toEqual([expect.objectContaining(kitchenShift)]);
+    expect(staffView?.showsShiftDetails).toBe(true);
+  });
 });

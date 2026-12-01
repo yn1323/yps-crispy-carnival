@@ -5,7 +5,10 @@ import type { StaffSortMode, TimeRange } from "@/src/domains/shift/types";
 
 export type ShiftBoardData = {
   shopId: Id<"shops">;
-  /** 店舗がシフト表で最後に選んだ表示。trueは「くわしく」、falseは「シンプル」。まだ選んでいない店舗はnull。 */
+  /**
+   * シフト表を開くときの表示。trueは「くわしく」、falseは「シンプル」。
+   * 募集の記録、保存済みの勤務（あれば「シンプル」）、店舗が最後に選んだ表示の順でサーバーが決める。決まらなければnull。
+   */
   shiftDetailMode?: boolean | null;
   /** 店舗が選んだスタッフの並び替え。まだ選んでいない店舗は「勤務時間順」。 */
   shiftStaffSortMode?: StaffSortMode;
@@ -27,6 +30,8 @@ export type ShiftBoardData = {
     draftSavedAt: number | null;
     /** 保存した下書きに、自動作成した勤務が含まれるか。確定の計測に使う。 */
     draftAutoCreated: boolean;
+    /** この募集で記録した表示。下書きの保存と表示の切り替えで記録する。まだ記録がなければnull。 */
+    shiftDetailMode?: boolean | null;
   };
   submissionPattern: ShiftSubmissionPattern;
   staffs: Array<{
