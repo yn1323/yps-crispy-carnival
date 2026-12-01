@@ -15,6 +15,7 @@ import {
   toShiftTypeWarningMessages,
 } from "../../shiftTypeDailyPresentation";
 import {
+  activePositionsAtom,
   assignShiftTypeAtom,
   changeShiftTypePositionAtom,
   isPositionSelectableAtom,
@@ -52,7 +53,9 @@ export const ShiftTypeDailyView = () => {
   const changePosition = useSetAtom(changeShiftTypePositionAtom);
   const removeAssignment = useSetAtom(removeShiftTypeAssignmentAtom);
 
-  const { dates, holidays, isReadOnly, positions } = config;
+  const { dates, holidays, isReadOnly } = config;
+  // 割り当て済みのピルのメニューには、有効なポジションだけを出す。削除したあとも勤務が使っているポジションは選べない。
+  const positions = useAtomValue(activePositionsAtom);
   const isShopClosedDate = holidays.includes(selectedDate);
 
   useRestoreRememberedWorkPosition();

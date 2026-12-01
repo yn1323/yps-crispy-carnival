@@ -28,6 +28,7 @@ import {
 } from "../../shiftTypeDailyPresentation";
 import { DayTemplateMenu } from "../../staffingParts";
 import {
+  activePositionsAtom,
   assignShiftTypeAtom,
   changeShiftTypePositionAtom,
   isPositionSelectableAtom,
@@ -62,7 +63,9 @@ export const SPShiftTypeDailyView = () => {
   const removeAssignment = useSetAtom(removeShiftTypeAssignmentAtom);
   const dateNotes = useAllShiftDateNotes();
 
-  const { dates, holidays, isReadOnly, positions } = config;
+  const { dates, holidays, isReadOnly } = config;
+  // 割り当て済みのピルで開くポジションの選択には、有効なものだけを出す。削除したあとも勤務が使っているポジションは選べない。
+  const positions = useAtomValue(activePositionsAtom);
   const isShopClosedDate = holidays.includes(selectedDate);
   const selectedDay = selectedDate ? dayjs(selectedDate) : null;
   const dateStripRef = useRef<HTMLDivElement>(null);

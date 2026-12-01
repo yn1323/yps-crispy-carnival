@@ -2,8 +2,14 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { generateDateRange } from "../_lib/dateFormat";
 import type { ShiftSubmissionPattern } from "../_lib/submissionPattern";
-import { POSITION_ACTIVE_LIMIT, RECRUITMENT_PERIOD_DAYS_MAX, SHIFT_DAY_TEMPLATE_LIMIT } from "../constants";
+import {
+  DEFAULT_POSITION_NAME,
+  POSITION_ACTIVE_LIMIT,
+  RECRUITMENT_PERIOD_DAYS_MAX,
+  SHIFT_DAY_TEMPLATE_LIMIT,
+} from "../constants";
 import { listNationalHolidayDates } from "../nationalHoliday/service";
+import { isPositionsUnsplit } from "../position/service";
 import {
   buildEmptyDayRequirements,
   type DayRequirements,
@@ -31,8 +37,17 @@ export async function listActivePositionIds(ctx: DbCtx, shopId: Id<"shops">): Pr
   return new Set(positions.map((position) => position._id));
 }
 
-/** 募集のシフトを表示・検証するときに使うポジション。 */
-export type RecruitmentPosition = { _id: Id<"positions">; name: string; color: string; isDefault: boolean };
+/**
+ * 募集のシフトを表示・検証するときに使うポジション。
+ * isDeletedは、削除したあとも勤務が使っているポジションにだけtrueで付ける。新しい勤務の選択肢と必要人数には使わない。
+ */
+export type RecruitmentPosition = {
+  _id: Id<"positions">;
+  name: string;
+  color: string;
+  isDefault: boolean;
+  isDeleted?: boolean;
+};
 
 /** 設定のポジションから、画面へ返す項目だけを取り出す。 */
 export function toPositionDto(position: Doc<"positions">): RecruitmentPosition {
@@ -45,6 +60,42 @@ function getConfirmedPositions(recruitment: Pick<Doc<"recruitments">, "status" |
   return confirmed && confirmed.length > 0 ? confirmed : null;
 }
 
+/**
+ * 勤務が使っている、同じ店舗の削除済みのポジションを、並び順（sortOrderと作成順）で返す。削除済みの印を付ける。
+ * 名前が仮の名前のままのものは返さない。その勤務はポジションを持たない勤務として、既定のポジションで表示する。
+ * 有効なポジションを分けていない店舗では、仮の名前を画面や通知に出さないため、1つも返さない。
+ * 読み取りは、勤務が指しているIDのうち、有効なポジションでないものの数だけのgetに収める。
+ */
+export async function listDeletedPositionsInUse(
+  ctx: DbCtx,
+  args: {
+    shopId: Id<"shops">;
+    activePositions: ReadonlyArray<{ _id: Id<"positions">; name: string; isDefault: boolean }>;
+    positionIds: Iterable<Id<"positions">>;
+  },
+): Promise<RecruitmentPosition[]> {
+  if (isPositionsUnsplit(args.activePositions)) return [];
+  const activeIds = new Set(args.activePositions.map((position) => position._id));
+  const candidateIds = [...new Set(args.positionIds)].filter((positionId) => !activeIds.has(positionId));
+  const candidates = await Promise.all(candidateIds.map((positionId) => ctx.db.get(positionId)));
+  return candidates
+    .filter(
+      (position): position is Doc<"positions"> =>
+        position !== null &&
+        position.shopId === args.shopId &&
+        position.isDeleted &&
+        position.name !== DEFAULT_POSITION_NAME,
+    )
+    .sort((left, right) => left.sortOrder - right.sortOrder || left._creationTime - right._creationTime)
+    .map((position) => ({
+      _id: position._id,
+      name: position.name,
+      color: position.color,
+      isDefault: false,
+      isDeleted: true,
+    }));
+}
+
 /** 確定した時点のポジションを使う募集かを返す。listRecruitmentPositionsが確定時の一覧を返す条件と同じである。 */
 export function usesConfirmedPositions(
   recruitment: Pick<Doc<"recruitments">, "status" | "confirmedPositions">,
@@ -55,7 +106,8 @@ export function usesConfirmedPositions(
 /**
  * 募集で使うポジションを、並び順で返す。
  * 確定済みの募集は確定した時点の一覧を返し、あとから設定の名前を変えても削除しても変わらない。
- * 未確定の募集と、確定時の一覧を持たない募集は、いまの設定を返す。
+ * 確定した時点ですでに削除していて、勤務だけが使っていたポジションも、削除済みの印付きで含む。
+ * 未確定の募集と、確定時の一覧を持たない募集は、いまの設定（有効なポジション）を返す。
  */
 export async function listRecruitmentPositions(
   ctx: DbCtx,
@@ -68,6 +120,7 @@ export async function listRecruitmentPositions(
       name: position.name,
       color: position.color,
       isDefault: position.isDefault,
+      ...(position.isDeleted ? { isDeleted: true } : {}),
     }));
   }
   const positions = await listActivePositions(ctx, recruitment.shopId);

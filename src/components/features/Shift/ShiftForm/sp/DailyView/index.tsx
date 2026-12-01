@@ -13,6 +13,7 @@ import { SP_LIST_PADDING_X_PX } from "../../spTimelineScale";
 import { DayTemplateMenu, useDayStaffingView } from "../../staffingParts";
 import { buildStaffNamesLabel } from "../../staffNamesLabel";
 import {
+  activePositionsAtom,
   clearShiftDraftPositionsAtom,
   dailySortedStaffsAtom,
   issueCountByDateAtom,
@@ -49,7 +50,9 @@ export const SPDailyView = () => {
   // カード下段の本文と名前の右のアイコンは、表示設定に応じてどちらか一方だけが出る。
   const dateNotes = useAllShiftDateNotes();
 
-  const { positions, dates, timeRange, isReadOnly, holidays } = config;
+  const { dates, timeRange, isReadOnly, holidays } = config;
+  // 編集シートで選べるポジションは、有効なものだけにする。削除したあとも勤務が使っているポジションは選べない。
+  const positions = useAtomValue(activePositionsAtom);
   const isShopClosedDate = holidays.includes(selectedDate);
   useLockedDailyStaffOrder(selectedDate);
 

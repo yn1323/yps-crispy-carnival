@@ -104,17 +104,27 @@ describe("確定した時点のポジションシナリオ", () => {
       deadline: scenarioDate(4),
     });
 
-    // Assert: 未確定の募集は、いまの設定のポジションだけを返し、削除したポジションの勤務を受け付けない。
+    // Assert: 未確定の募集は、いまの設定のポジションを返す。
     const nextBoard = await asManager.getShiftBoardData(nextRecruitmentId);
     expect(nextBoard?.positions).toEqual([
       { _id: ids.hallPositionId, name: "フロア", color: "#7c3aed", isDefault: true },
     ]);
-    await expect(
-      asManager.saveShiftAssignments({
-        recruitmentId: nextRecruitmentId,
-        assignments: [{ ...kitchenShift, date: scenarioDate(15) }],
-      }),
-    ).rejects.toThrowError("Not found");
+
+    // Act: 未確定の募集へ、削除したポジションの勤務を保存する（シフト表を開いたまま、別の画面で削除した場合に当たる）。
+    await asManager.saveShiftAssignments({
+      recruitmentId: nextRecruitmentId,
+      assignments: [{ ...kitchenShift, date: scenarioDate(15) }],
+    });
+
+    // Assert: 勤務は削除したポジションのまま残り、そのポジションを削除済みの印付きで一覧へ足す。
+    const savedNextBoard = await asManager.getShiftBoardData(nextRecruitmentId);
+    expect(savedNextBoard?.positions).toEqual([
+      { _id: ids.hallPositionId, name: "フロア", color: "#7c3aed", isDefault: true },
+      { _id: ids.kitchenPositionId, name: "キッチン", color: "#c2410c", isDefault: false, isDeleted: true },
+    ]);
+    expect(savedNextBoard?.shiftAssignments).toEqual([
+      expect.objectContaining({ ...kitchenShift, date: scenarioDate(15) }),
+    ]);
   });
 
   it("確定した時点のポジションを持たない確定済みの募集は、管理者のシフト表でも、スタッフの確定シフトでも、いまの設定のポジションを返す", async () => {

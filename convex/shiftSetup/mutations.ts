@@ -17,9 +17,8 @@ import {
   DEFAULT_POSITION_COLOR,
   POSITION_ACTIVE_LIMIT,
   POSITION_COLOR_PALETTE,
-  POSITION_REMOVAL_OPEN_RECRUITMENT_LIMIT,
+  POSITION_RESTORE_SCAN_LIMIT,
   RECRUITMENT_PERIOD_DAYS_MAX,
-  SHIFT_ASSIGNMENT_LIMIT,
   SHIFT_BOARD_STAFF_LIMIT,
 } from "../constants";
 import { ensureDefaultPosition, getDefaultPosition } from "../position/service";
@@ -46,9 +45,10 @@ function requireUniqueKnownIds<T>(ids: readonly T[], knownIds: ReadonlySet<T>): 
 
 /**
  * 店舗のポジションを、渡された一覧で置き換える。
- * 並び順は配列の順。一覧にない既存のポジションは論理削除する。
+ * 並び順は配列の順。一覧にない既存のポジションは論理削除する。削除したポジションの勤務は消さずに、そのポジションのまま残す。
+ * IDのない行と同じ名前の削除済みのポジションがあれば、新しく作らずに戻す。名前を変えただけの行は戻さない。
  * 既定のポジションを一覧から外した場合は、一覧の先頭を新しい既定にする。
- * 既定は、ポジションを持たない勤務と、削除したポジションの勤務の表示先である。
+ * 既定は、ポジションを持たない勤務の表示先である。
  * 保存したポジションのIDを、入力と同じ順で返す。画面は、新しく足したポジションのIDをここで受け取り、
  * そのポジションを指す必要人数と熟練度を続けて保存する。
  */
@@ -91,11 +91,10 @@ export const savePositions = managerMutation({
       return unused;
     };
     const removed = existing.filter((position) => !keptIds.has(position._id));
-    // ポジションを削除する保存では、残すポジション以外を指す下書きの勤務を消す。
-    // 今回削除するポジションに加えて、この処理が入る前に削除したポジションを指したまま残っている勤務も対象にする。
-    if (removed.length > 0) {
-      await deleteDraftDaysOutsidePositions(ctx, ctx.shop._id, keptIds);
-    }
+    // 削除したポジションを読むのは、論理削除を書き込む前にする。この保存で削除するポジションは、別に候補へ足す。
+    const restorableByName = args.positions.some((position) => !position.id)
+      ? await listRestorablePositionsByName(ctx, ctx.shop._id, removed)
+      : new Map<string, Doc<"positions">>();
     await Promise.all(removed.map((position) => ctx.db.patch(position._id, { isDeleted: true, isDefault: false })));
     return await Promise.all(
       parsed.data.positions.map(async (position, index) => {
@@ -110,58 +109,48 @@ export const savePositions = managerMutation({
           });
           return id;
         }
-        return await ctx.db.insert("positions", {
-          shopId: ctx.shop._id,
+        // 足した行は、色と既定を決めてから書き込む。色を決める順は、入力の順のままにする。
+        const fields = {
           name: position.name,
           color: resolveColor(position.color),
           sortOrder: index + sortOffset,
           isDefault: becomesDefault,
           isDeleted: false,
-        });
+        };
+        // 同じ名前の削除済みのポジションを戻すと、残っている勤務、必要人数、スキルもまたそのポジションで使われる。
+        const restoring = restorableByName.get(position.name);
+        if (restoring) {
+          await ctx.db.patch(restoring._id, fields);
+          return restoring._id;
+        }
+        return await ctx.db.insert("positions", { shopId: ctx.shop._id, ...fields });
       }),
     );
   },
 });
 
 /**
- * 確定していない募集の下書きから、残すポジション以外の勤務がある「スタッフ×日付」の勤務を、その日の分まとめて消す。
- * 同じ日に残るポジションの勤務も消す。確定済みの募集は、確定した時点のポジションのまま残すため触れない。
- * 募集や勤務が上限を超える店舗では、消し残しを作らないよう、保存ごと受け付けない。
+ * 同じ名前で足した行のために戻す、削除済みのポジションを、名前ごとに1つ返す。
+ * 同じ名前の削除済みが2つ以上あるときは、作成が新しいものを返す。
+ * この保存で削除するポジションも候補にする。Dialogで行を消して、同じ名前で足し直した場合に当たる。
+ * 以前に削除したポジションは、作成が新しいものから上限の件数まで読む。
  */
-async function deleteDraftDaysOutsidePositions(
+async function listRestorablePositionsByName(
   ctx: MutationCtx,
   shopId: Id<"shops">,
-  keptPositionIds: ReadonlySet<Id<"positions">>,
-): Promise<void> {
-  const recruitments = await ctx.db
-    .query("recruitments")
-    .withIndex("by_shopId_and_isDeleted_and_status_and_periodStart", (q) =>
-      q.eq("shopId", shopId).eq("isDeleted", false).eq("status", "open"),
-    )
-    .take(POSITION_REMOVAL_OPEN_RECRUITMENT_LIMIT + 1);
-  if (recruitments.length > POSITION_REMOVAL_OPEN_RECRUITMENT_LIMIT) {
-    throw expectedConvexError("business_rule", "確定していない募集が多いため、ポジションを削除できません");
+  removedInThisSave: ReadonlyArray<Doc<"positions">>,
+): Promise<Map<string, Doc<"positions">>> {
+  const deleted = await ctx.db
+    .query("positions")
+    .withIndex("by_shopId_isDeleted", (q) => q.eq("shopId", shopId).eq("isDeleted", true))
+    .order("desc")
+    .take(POSITION_RESTORE_SCAN_LIMIT);
+  const byName = new Map<string, Doc<"positions">>();
+  for (const position of [...removedInThisSave, ...deleted]) {
+    const current = byName.get(position.name);
+    if (!current || position._creationTime > current._creationTime) byName.set(position.name, position);
   }
-
-  const dayKey = (assignment: Doc<"shiftAssignments">) => `${assignment.staffId}\u0000${assignment.date}`;
-  for (const recruitment of recruitments) {
-    const assignments = await ctx.db
-      .query("shiftAssignments")
-      .withIndex("by_recruitmentId", (q) => q.eq("recruitmentId", recruitment._id))
-      .take(SHIFT_ASSIGNMENT_LIMIT + 1);
-    if (assignments.length > SHIFT_ASSIGNMENT_LIMIT) {
-      throw expectedConvexError("business_rule", "下書きの勤務が多いため、ポジションを削除できません");
-    }
-    const targetDays = new Set(
-      assignments.filter((assignment) => !keptPositionIds.has(assignment.positionId)).map(dayKey),
-    );
-    if (targetDays.size === 0) continue;
-    await Promise.all(
-      assignments
-        .filter((assignment) => targetDays.has(dayKey(assignment)))
-        .map((assignment) => ctx.db.delete(assignment._id)),
-    );
-  }
+  return byName;
 }
 
 /** 必要人数が指すポジションを返す。同じポジションが複数回出ることがある。 */

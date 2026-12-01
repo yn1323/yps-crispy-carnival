@@ -5,11 +5,11 @@ import { LuCheck, LuClock, LuCoffee, LuTrash2 } from "react-icons/lu";
 import type { MinuteRange } from "@/src/domains/shift/breaks";
 import type { ShiftData } from "@/src/domains/shift/types";
 import {
+  activePositionsAtom,
   assignShiftRangeAtom,
   breakEditorTargetAtom,
   deleteShiftPositionAtom,
   paintsPositionColorAtom,
-  shiftConfigAtom,
   usesPositionColorsAtom,
 } from "../../stores";
 import { buildRangeAssignMenuViewModel, RANGE_BREAK_VALUE, toRangeAssignment } from "./script";
@@ -39,7 +39,8 @@ const itemStyle = { cursor: "pointer", ps: 8, pe: 3, py: 2 } as const;
  * 勤務の削除と、時刻を指定して休憩を足し引きする編集を開く項目もここに置く。
  */
 export const RangeAssignMenu = ({ shift, range, anchorRef, boundaryRef, onClose }: RangeAssignMenuProps) => {
-  const { positions } = useAtomValue(shiftConfigAtom);
+  // 削除したあとも勤務が使っているポジションは、範囲へ入れる選択肢に出さない。
+  const positions = useAtomValue(activePositionsAtom);
   const assignShiftRange = useSetAtom(assignShiftRangeAtom);
   const deleteShiftPosition = useSetAtom(deleteShiftPositionAtom);
   const setBreakEditorTarget = useSetAtom(breakEditorTargetAtom);

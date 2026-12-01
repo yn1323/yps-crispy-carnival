@@ -384,6 +384,34 @@ describe("シフトボードからの出力", () => {
     ]);
   });
 
+  it("削除したあとも勤務が使っているポジションは、シフト表の「（削除済み）」を付けずに、元の名前で出力へ渡す", () => {
+    const washId = "position-wash" as Id<"positions">;
+    const { result } = renderInitialized({
+      ...data,
+      positions: [
+        ...data.positions,
+        { _id: washId, name: "洗い場", color: "#a78bfa", isDefault: false, isDeleted: true },
+      ],
+      shiftAssignments: [{ staffId, date: "2099-01-20", startTime: "09:00", endTime: "17:00", positionId: washId }],
+    });
+    // シフト表では、印を付けた名前で出す。
+    expect(result.current.viewModel.shiftForm.positions.map((position) => position.name)).toEqual([
+      "シフト",
+      "洗い場（削除済み）",
+    ]);
+
+    act(() => result.current.intents.onOpenExport());
+
+    expect(mocks.export).toHaveBeenCalledTimes(1);
+    expect(mocks.export.mock.calls[0][0].positions).toEqual([
+      { id: positionId, name: "シフト", color: "#3b82f6" },
+      { id: washId, name: "洗い場", color: "#a78bfa" },
+    ]);
+    expect(
+      mocks.export.mock.calls[0][0].assignments.map((assignment: { positionId: string }) => assignment.positionId),
+    ).toEqual([washId]);
+  });
+
   it("開いている表示が「くわしく」かどうかを出力へ渡す", () => {
     const simple = renderInitialized({ ...data, shiftDetailMode: false });
     act(() => simple.result.current.intents.onOpenExport());

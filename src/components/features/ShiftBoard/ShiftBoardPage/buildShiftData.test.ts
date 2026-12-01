@@ -3,7 +3,7 @@ import type { Id } from "@/convex/_generated/dataModel";
 import { DEFAULT_POSITION } from "@/src/domains/shift/constants";
 import type { StaffType } from "@/src/domains/shift/types";
 import type { ShiftBoardData } from "../types";
-import { buildShiftData } from "./buildShiftData";
+import { buildShiftData, toShiftFormPositions } from "./buildShiftData";
 
 const date = "2026-05-21";
 const secondDate = "2026-05-22";
@@ -311,7 +311,7 @@ describe("buildShiftData", () => {
     expect(shifts[0].positions.map((position) => position.shiftTypeOptionId)).toEqual(["morning", "late"]);
   });
 
-  it("削除済みpositionIdの割当は現在のデフォルトポジションへフォールバックする", () => {
+  it("一覧にないpositionIdの割当は現在のデフォルトポジションへフォールバックする", () => {
     const shifts = buildShiftData(
       makeData({
         positions: [
@@ -331,7 +331,7 @@ describe("buildShiftData", () => {
     });
   });
 
-  it("削除済みpositionと実デフォルトの隣接区間は異なる保存IDとして統合しない", () => {
+  it("一覧にないpositionと実デフォルトの隣接区間は異なる保存IDとして統合しない", () => {
     const shifts = buildShiftData(
       makeData({
         shiftAssignments: [
@@ -352,6 +352,43 @@ describe("buildShiftData", () => {
     ).toEqual([
       { positionId, start: "09:00", end: "12:00" },
       { positionId, start: "12:00", end: "15:00" },
+    ]);
+  });
+
+  it("削除したあとも勤務が使っているポジションの割当は、ID と色を保ち、名前を「（削除済み）」付きで表示する", () => {
+    const washPositionId = "position-wash" as Id<"positions">;
+    const shifts = buildShiftData(
+      makeData({
+        positions: [
+          ...baseData.positions,
+          { _id: washPositionId, name: "洗い場", color: "#a78bfa", isDefault: false, isDeleted: true },
+        ],
+        shiftAssignments: [
+          { staffId, date, startTime: "09:00", endTime: "12:00", positionId: washPositionId },
+          { staffId, date, startTime: "12:00", endTime: "15:00", positionId },
+        ],
+      }),
+      [staff],
+      [date],
+    );
+
+    expect(
+      shifts[0].positions.map(({ positionId: displayedPositionId, positionName, color, start, end }) => ({
+        positionId: displayedPositionId,
+        positionName,
+        color,
+        start,
+        end,
+      })),
+    ).toEqual([
+      {
+        positionId: washPositionId,
+        positionName: "洗い場（削除済み）",
+        color: "#a78bfa",
+        start: "09:00",
+        end: "12:00",
+      },
+      { positionId, positionName: "ホール", color: "#0d9488", start: "12:00", end: "15:00" },
     ]);
   });
 
@@ -715,5 +752,19 @@ describe("buildShiftData: 希望から勤務の候補を作らない（くわし
 
     expect(shifts[0].positions).toMatchObject([{ positionId, start: "10:00", end: "18:00" }]);
     expect(Object.hasOwn(shifts[0], "breaks")).toBe(false);
+  });
+});
+
+describe("toShiftFormPositions", () => {
+  it("削除したあとも勤務が使っているポジションだけ、名前に「（削除済み）」を付けて印を残し、ほかのポジションは変えない", () => {
+    expect(
+      toShiftFormPositions([
+        { _id: positionId, name: "ホール", color: "#0d9488", isDefault: true },
+        { _id: secondPositionId, name: "洗い場", color: "#a78bfa", isDefault: false, isDeleted: true },
+      ]),
+    ).toEqual([
+      { id: positionId, name: "ホール", color: "#0d9488", isDefault: true },
+      { id: secondPositionId, name: "洗い場（削除済み）", color: "#a78bfa", isDefault: false, isDeleted: true },
+    ]);
   });
 });

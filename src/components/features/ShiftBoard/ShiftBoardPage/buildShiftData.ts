@@ -4,7 +4,7 @@ import { canonicalizeTimeAssignments } from "@/src/domains/shift/buildAssignment
 import { DEFAULT_POSITION } from "@/src/domains/shift/constants";
 import { resolveDisplayShiftLine } from "@/src/domains/shift/resolveDisplayShiftLine";
 import { minutesToTime } from "@/src/domains/shift/time";
-import type { ShiftData, ShiftTimeRange, StaffType } from "@/src/domains/shift/types";
+import type { PositionType, ShiftData, ShiftTimeRange, StaffType } from "@/src/domains/shift/types";
 import type { ShiftBoardData } from "../types";
 
 type ShiftRequestRange = { startTime: string; endTime: string; optionId: string | null };
@@ -50,8 +50,23 @@ const getShiftTypeOptionIdForRange = (
 };
 
 /**
+ * シフト表のポジションを、ShiftFormへ渡す形にする。
+ * 削除したあとも勤務が使っているポジションは、名前を「洗い場（削除済み）」の形にし、削除済みの印を残す。
+ * 削除したスタッフの名前（「名前（削除済み）」）と同じ形にする。出力と通知には、元の名前を使う。
+ */
+export const toShiftFormPositions = (positions: ShiftBoardData["positions"]): PositionType[] =>
+  positions.map((position) => ({
+    id: position._id,
+    name: position.isDeleted ? `${position.name}（削除済み）` : position.name,
+    color: position.color,
+    isDefault: position.isDefault,
+    ...(position.isDeleted ? { isDeleted: true } : {}),
+  }));
+
+/**
  * ConvexデータをShiftForm用の表示データへ決定的に変換する。
  * `createsRequestCandidates`がfalseのときは、希望から勤務の候補を作らず、希望は点線の枠だけで示す。
+ * 一覧にあるポジションの勤務は、削除済みのものもID、名前、色を保つ。一覧にないポジションの勤務は、既定のポジションへ寄せる。
  */
 export const buildShiftData = (
   data: ShiftBoardData,
@@ -61,13 +76,13 @@ export const buildShiftData = (
 ): ShiftData[] => {
   const createsRequestCandidates = options.createsRequestCandidates ?? true;
   const shopClosedDateSet = new Set(data.recruitment.shopClosedDates);
-  const positions = data.positions;
+  const positions = toShiftFormPositions(data.positions);
   const defaultPosition = positions.find((position) => position.isDefault);
   const fallbackPosition = defaultPosition
-    ? { id: defaultPosition._id, name: defaultPosition.name, color: defaultPosition.color }
+    ? { id: defaultPosition.id, name: defaultPosition.name, color: defaultPosition.color }
     : DEFAULT_POSITION;
   const positionById = new Map(
-    positions.map((position) => [position._id, { id: position._id, name: position.name, color: position.color }]),
+    positions.map((position) => [position.id, { id: position.id, name: position.name, color: position.color }]),
   );
 
   const requestMap = new Map<string, ShiftRequestRange[]>();
@@ -100,7 +115,7 @@ export const buildShiftData = (
   >();
   const displayAssignments =
     data.submissionPattern.kind === "time"
-      ? canonicalizeTimeAssignments(data.shiftAssignments, defaultPosition?._id)
+      ? canonicalizeTimeAssignments(data.shiftAssignments, defaultPosition?.id)
       : data.shiftAssignments;
   for (const assignment of displayAssignments) {
     const key = `${assignment.staffId}-${assignment.date}`;

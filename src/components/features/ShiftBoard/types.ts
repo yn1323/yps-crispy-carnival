@@ -59,11 +59,16 @@ export type ShiftBoardData = {
     optionId?: string | null;
     breaks?: Array<{ startTime: string; endTime: string }>;
   }>;
+  /**
+   * 有効なポジションのあとに、削除したあとも勤務が使っているポジションを、削除済みの印（isDeleted）付きで並べる。
+   * 削除済みのポジションは、すでにある勤務の表示にだけ使う。
+   */
   positions: Array<{
     _id: Id<"positions">;
     name: string;
     color: string;
     isDefault: boolean;
+    isDeleted?: boolean;
   }>;
   timeRange: TimeRange;
 };

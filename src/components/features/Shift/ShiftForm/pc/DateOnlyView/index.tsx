@@ -6,6 +6,7 @@ import { useAllShiftDateNotes, useShiftDateNotes } from "../../dateNotes";
 import { buildDateOnlyStaffingPresentation, buildDateOnlyWeekPresentation } from "../../dateOnlyPresentation";
 import { useRestoreRememberedWorkPosition } from "../../hooks/useRestoreRememberedWorkPosition";
 import {
+  activePositionsAtom,
   assignDateOnlyAtom,
   changeDateOnlyPositionAtom,
   dayStaffingViewByDateAtom,
@@ -39,7 +40,9 @@ export const DateOnlyView = () => {
   // くわしく表示のときだけ値を持つ。スタッフ向けの確定シフトでは空になる。
   const staffingViews = useAtomValue(dayStaffingViewByDateAtom);
 
-  const { dates, holidays, isReadOnly, positions, staffs } = config;
+  const { dates, holidays, isReadOnly, staffs } = config;
+  // 割り当て済みのピルのメニューには、有効なポジションだけを出す。削除したあとも勤務が使っているポジションは選べない。
+  const positions = useAtomValue(activePositionsAtom);
   // 日付選択は、勤務や希望があってもなくても、スタッフのページで決めた並び順のままにする。
   const sortedStaffs = useMemo(() => [...staffs].sort(compareDefaultStaffOrder), [staffs]);
   const isConfirmedDisplay = config.displayMode === "confirmed";

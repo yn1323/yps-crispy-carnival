@@ -11,9 +11,7 @@ import { modules, schema } from "../_test/setup.test-helper";
 import {
   POSITION_ACTIVE_LIMIT,
   POSITION_COLOR_PALETTE,
-  POSITION_REMOVAL_OPEN_RECRUITMENT_LIMIT,
   RECRUITMENT_PERIOD_DAYS_MAX,
-  SHIFT_ASSIGNMENT_LIMIT,
   SHIFT_BOARD_STAFF_LIMIT,
   SHIFT_DAY_TEMPLATE_BAR_LIMIT,
   SHIFT_DAY_TEMPLATE_CONCURRENT_BAR_LIMIT,
@@ -459,11 +457,11 @@ describe("shiftSetup/mutations", () => {
       expect({ ...after, positions: [] }).toEqual({ ...before, positions: [] });
     });
 
-    it("削除したポジションと以前に削除したポジションの勤務がある日は、確定前の下書きからその人のその日の勤務をまとめて消し、確定済みの募集と別店舗は残す", async () => {
+    it("ポジションを削除しても、確定していない募集と確定済みの募集の勤務を消さず、削除したポジションのまま残す", async () => {
       const t = convexTest(schema, modules);
       const ids = await seedShops(t);
-      const confirmedRecruitmentId = await t.run(async (ctx) => {
-        const recruitmentId = await ctx.db.insert("recruitments", {
+      await t.run(async (ctx) => {
+        const confirmedRecruitmentId = await ctx.db.insert("recruitments", {
           shopId: ids.shopId,
           periodStart: PERIOD_START,
           periodEnd: PERIOD_END,
@@ -473,120 +471,42 @@ describe("shiftSetup/mutations", () => {
           isDeleted: false,
           submissionPattern: TIME_PATTERN,
         });
-        const assign = (
-          recruitment: Id<"recruitments">,
-          staffId: Id<"staffs">,
-          date: string,
-          positionId: Id<"positions">,
-          startTime: string,
-          endTime: string,
-        ) =>
+        const assign = (recruitmentId: Id<"recruitments">, date: string, positionId: Id<"positions">) =>
           ctx.db.insert("shiftAssignments", {
-            recruitmentId: recruitment,
-            staffId,
+            recruitmentId,
+            staffId: ids.staffId,
             date,
             positionId,
-            startTime,
-            endTime,
-          });
-        // 対象スタッフの20日は、ホールとキッチンをまたぐ。21日はホールだけ。
-        await assign(ids.recruitmentId, ids.staffId, "2026-01-20", ids.hallPositionId, "09:00", "12:00");
-        await assign(ids.recruitmentId, ids.staffId, "2026-01-20", ids.kitchenPositionId, "12:00", "17:00");
-        await assign(ids.recruitmentId, ids.staffId, "2026-01-21", ids.hallPositionId, "09:00", "17:00");
-        // 2人目のスタッフの20日は、キッチンだけ。
-        await assign(ids.recruitmentId, ids.secondStaffId, "2026-01-20", ids.kitchenPositionId, "10:00", "14:00");
-        // 2人目のスタッフの22日は、以前に削除したポジションを指したまま残っている勤務と、ホールの勤務。
-        await assign(ids.recruitmentId, ids.secondStaffId, "2026-01-22", ids.deletedPositionId, "10:00", "14:00");
-        await assign(ids.recruitmentId, ids.secondStaffId, "2026-01-22", ids.hallPositionId, "14:00", "17:00");
-        // 確定済みの募集の勤務は、キッチンでも残す。
-        await assign(recruitmentId, ids.staffId, "2026-01-20", ids.kitchenPositionId, "12:00", "17:00");
-        // 同じ組織の別店舗の下書きは、同じポジションのIDを指していても触れない。
-        await assign(
-          ids.siblingRecruitmentId,
-          ids.siblingStaffId,
-          "2026-01-20",
-          ids.kitchenPositionId,
-          "12:00",
-          "17:00",
-        );
-        return recruitmentId;
-      });
-
-      await t.withIdentity({ subject: MANAGER_SUBJECT }).mutation(api.shiftSetup.mutations.savePositions, {
-        ...ids.scope,
-        positions: [
-          { id: ids.defaultPositionId, name: "フロア", color: "#3b82f6" },
-          { id: ids.hallPositionId, name: "ホール", color: "#7c3aed" },
-        ],
-      });
-
-      const remaining = await t.run(async (ctx) =>
-        (await ctx.db.query("shiftAssignments").collect())
-          .map(({ recruitmentId, staffId, date, positionId }) => ({ recruitmentId, staffId, date, positionId }))
-          .sort((a, b) =>
-            `${a.recruitmentId}${a.staffId}${a.date}`.localeCompare(`${b.recruitmentId}${b.staffId}${b.date}`),
-          ),
-      );
-      expect(remaining).toEqual(
-        [
-          {
-            recruitmentId: ids.recruitmentId,
-            staffId: ids.staffId,
-            date: "2026-01-21",
-            positionId: ids.hallPositionId,
-          },
-          {
-            recruitmentId: confirmedRecruitmentId,
-            staffId: ids.staffId,
-            date: "2026-01-20",
-            positionId: ids.kitchenPositionId,
-          },
-          {
-            recruitmentId: ids.siblingRecruitmentId,
-            staffId: ids.siblingStaffId,
-            date: "2026-01-20",
-            positionId: ids.kitchenPositionId,
-          },
-        ].sort((a, b) =>
-          `${a.recruitmentId}${a.staffId}${a.date}`.localeCompare(`${b.recruitmentId}${b.staffId}${b.date}`),
-        ),
-      );
-    });
-
-    it("ポジションを削除しない保存では、以前に削除したポジションの勤務を含めて、下書きの勤務を消さない", async () => {
-      const t = convexTest(schema, modules);
-      const ids = await seedShops(t);
-      await t.run(async (ctx) => {
-        for (const positionId of [ids.kitchenPositionId, ids.deletedPositionId]) {
-          await ctx.db.insert("shiftAssignments", {
-            recruitmentId: ids.recruitmentId,
-            staffId: ids.staffId,
-            date: positionId === ids.kitchenPositionId ? "2026-01-20" : "2026-01-21",
-            positionId,
-            startTime: "12:00",
+            startTime: "09:00",
             endTime: "17:00",
           });
-        }
+        // 確定していない募集に、これから削除するキッチンと、以前に削除したポジションと、残すホールの勤務を置く。
+        await assign(ids.recruitmentId, "2026-01-20", ids.kitchenPositionId);
+        await assign(ids.recruitmentId, "2026-01-21", ids.deletedPositionId);
+        await assign(ids.recruitmentId, "2026-01-22", ids.hallPositionId);
+        await assign(confirmedRecruitmentId, "2026-01-20", ids.kitchenPositionId);
       });
+      const readAssignments = () =>
+        t.run(async (ctx) =>
+          (await ctx.db.query("shiftAssignments").collect())
+            .map(({ recruitmentId, date, positionId }) => ({ recruitmentId, date, positionId }))
+            .sort((a, b) => `${a.recruitmentId}${a.date}`.localeCompare(`${b.recruitmentId}${b.date}`)),
+        );
+      const before = await readAssignments();
 
       await t.withIdentity({ subject: MANAGER_SUBJECT }).mutation(api.shiftSetup.mutations.savePositions, {
         ...ids.scope,
         positions: [
           { id: ids.defaultPositionId, name: "フロア", color: "#3b82f6" },
           { id: ids.hallPositionId, name: "ホール", color: "#7c3aed" },
-          { id: ids.kitchenPositionId, name: "厨房", color: "#c2410c" },
         ],
       });
 
-      const remaining = await t.run(async (ctx) => ctx.db.query("shiftAssignments").collect());
-      expect(
-        remaining
-          .map(({ staffId, date, positionId }) => ({ staffId, date, positionId }))
-          .sort((a, b) => a.date.localeCompare(b.date)),
-      ).toEqual([
-        { staffId: ids.staffId, date: "2026-01-20", positionId: ids.kitchenPositionId },
-        { staffId: ids.staffId, date: "2026-01-21", positionId: ids.deletedPositionId },
-      ]);
+      expect(before).toHaveLength(4);
+      expect(await readAssignments()).toEqual(before);
+      // 削除は論理削除のままで、既定のポジションは変わらない。
+      const kitchen = await t.run(async (ctx) => ctx.db.get(ids.kitchenPositionId));
+      expect(kitchen).toMatchObject({ isDeleted: true, isDefault: false });
     });
 
     it("同じ一覧をもう一度保存しても、同じ状態のままである", async () => {
@@ -781,13 +701,13 @@ describe("shiftSetup/mutations", () => {
       expect(active.filter((position) => position.isDefault).map((position) => position.sortOrder)).toEqual([0]);
     });
 
-    it("ポジションを削除する保存は、確定していない募集が上限の件数までなら受け付け、1件でも超えると拒否して下書きの勤務を消さない", async () => {
+    it("確定していない募集がいくつあっても、ポジションを削除でき、勤務を消さない", async () => {
       const t = convexTest(schema, modules);
       const ids = await seedShops(t);
-      const asManager = t.withIdentity({ subject: MANAGER_SUBJECT });
-      // seedShopsが置いた未確定の募集1件と合わせて、上限を1件超える件数にする。ホールの勤務は、足した募集の1件に置く。
-      await t.run(async (ctx) => {
-        for (let index = 1; index <= POSITION_REMOVAL_OPEN_RECRUITMENT_LIMIT; index += 1) {
+      // 以前の上限（確定していない募集50件）を超える件数にする。seedShopsが置いた1件と合わせて51件である。
+      const openRecruitmentIds = await t.run(async (ctx) => {
+        const recruitmentIds: Id<"recruitments">[] = [];
+        for (let index = 1; index <= 50; index += 1) {
           const recruitmentId = await ctx.db.insert("recruitments", {
             shopId: ids.shopId,
             periodStart: addDays(PERIOD_START, 7 * index),
@@ -798,75 +718,193 @@ describe("shiftSetup/mutations", () => {
             isDeleted: false,
             submissionPattern: TIME_PATTERN,
           });
-          if (index > 1) continue;
           await ctx.db.insert("shiftAssignments", {
             recruitmentId,
             staffId: ids.staffId,
-            date: addDays(PERIOD_START, 7),
+            date: addDays(PERIOD_START, 7 * index),
             positionId: ids.hallPositionId,
             startTime: "10:00",
             endTime: "14:00",
           });
+          recruitmentIds.push(recruitmentId);
         }
+        return recruitmentIds;
       });
-      const readAssignments = () => t.run(async (ctx) => ctx.db.query("shiftAssignments").collect());
-      const assignmentsBefore = await readAssignments();
-      const removeHall = () =>
-        asManager.mutation(api.shiftSetup.mutations.savePositions, {
+      const countAssignments = () => t.run(async (ctx) => (await ctx.db.query("shiftAssignments").collect()).length);
+
+      await t.withIdentity({ subject: MANAGER_SUBJECT }).mutation(api.shiftSetup.mutations.savePositions, {
+        ...ids.scope,
+        positions: [
+          { id: ids.defaultPositionId, name: "シフト", color: "#3b82f6" },
+          { id: ids.kitchenPositionId, name: "キッチン", color: "#c2410c" },
+        ],
+      });
+
+      expect(openRecruitmentIds).toHaveLength(50);
+      expect(await countAssignments()).toBe(50);
+      expect(await t.run(async (ctx) => (await ctx.db.get(ids.hallPositionId))?.isDeleted)).toBe(true);
+    });
+
+    describe("同じ名前で足したポジションを戻す", () => {
+      /** ホールを指す必要人数とスキルを置いてから、ホールを削除する。 */
+      async function seedDeletedHall(t: Test) {
+        const ids = await seedShops(t);
+        const asManager = t.withIdentity({ subject: MANAGER_SUBJECT });
+        await asManager.mutation(api.shiftSetup.mutations.saveDayTemplates, {
+          ...ids.scope,
+          templates: [
+            {
+              name: "通常",
+              weekdays: ["mon"],
+              appliesToHolidays: false,
+              requirements: timeRequirements([bar(ids.hallPositionId, "10:00", "18:00")]),
+            },
+          ],
+        });
+        await asManager.mutation(api.shiftSetup.mutations.saveStaffShiftProfiles, {
+          ...ids.scope,
+          profiles: [{ staffId: ids.staffId, positionSkills: [{ positionId: ids.hallPositionId, level: "newcomer" }] }],
+        });
+        await asManager.mutation(api.shiftSetup.mutations.savePositions, {
           ...ids.scope,
           positions: [
             { id: ids.defaultPositionId, name: "シフト", color: "#3b82f6" },
             { id: ids.kitchenPositionId, name: "キッチン", color: "#c2410c" },
           ],
         });
+        return ids;
+      }
 
-      expect(POSITION_REMOVAL_OPEN_RECRUITMENT_LIMIT).toBe(50);
-      expect(assignmentsBefore).toHaveLength(1);
-      await expectRejectedWithoutChange(t, removeHall, "確定していない募集が多いため、ポジションを削除できません");
-      expect(await readAssignments()).toEqual(assignmentsBefore);
+      it("削除済みのポジションと同じ名前の行は、新しく作らずに同じIDで戻し、残っていた必要人数とスキルがまた使われる", async () => {
+        const t = convexTest(schema, modules);
+        const ids = await seedDeletedHall(t);
+        const asManager = t.withIdentity({ subject: MANAGER_SUBJECT });
+        // 削除したあとの設定ページには、ホールの必要人数とスキルが出ない。
+        const hidden = await asManager.query(api.shiftSetup.queries.getShiftSetup, ids.scope);
+        expect(hidden?.dayTemplates.map((template) => template.requirements)).toEqual([timeRequirements([])]);
+        expect(hidden?.staffs.find((staff) => staff._id === ids.staffId)?.positionSkills).toEqual([]);
 
-      // 未確定の募集を上限ちょうどの件数へ減らすと、削除を受け付けて、削除したポジションの勤務を消す。
-      await t.run(async (ctx) => await ctx.db.patch(ids.recruitmentId, { isDeleted: true }));
-      await removeHall();
+        const savedIds = await asManager.mutation(api.shiftSetup.mutations.savePositions, {
+          ...ids.scope,
+          positions: [
+            { id: ids.defaultPositionId, name: "シフト", color: "#3b82f6" },
+            { name: "ホール", color: "#f472b6" },
+            { id: ids.kitchenPositionId, name: "キッチン", color: "#c2410c" },
+            // 名前が違う行は、新しく作る。
+            { name: "レジ", color: "#a78bfa" },
+          ],
+        });
 
-      expect(await readAssignments()).toEqual([]);
-      expect(
-        (await readSetupState(t)).positions
-          .filter((position) => position._id === ids.hallPositionId)
-          .map((position) => position.isDeleted),
-      ).toEqual([true]);
-    });
-
-    it("ポジションを削除する保存は、下書きの勤務が上限を超える募集がある店舗では拒否し、勤務を1件も消さない", async () => {
-      const t = convexTest(schema, modules);
-      const ids = await seedShops(t);
-      await t.run(async (ctx) => {
-        for (let index = 0; index <= SHIFT_ASSIGNMENT_LIMIT; index += 1) {
-          await ctx.db.insert("shiftAssignments", {
-            recruitmentId: ids.recruitmentId,
-            staffId: ids.staffId,
-            date: "2026-01-20",
-            positionId: ids.hallPositionId,
-            startTime: "10:00",
-            endTime: "14:00",
-          });
-        }
+        const positions = (await readSetupState(t)).positions.filter((position) => position.shopId === ids.shopId);
+        const register = positions.filter((position) => position.name === "レジ");
+        expect(register).toHaveLength(1);
+        expect(savedIds).toEqual([ids.defaultPositionId, ids.hallPositionId, ids.kitchenPositionId, register[0]._id]);
+        expect(positions.filter((position) => position.name === "ホール")).toHaveLength(1);
+        // 戻したポジションには、新しく足す行と同じく、入力の色と並び順を入れる。
+        expect(positions.find((position) => position._id === ids.hallPositionId)).toMatchObject({
+          name: "ホール",
+          color: "#f472b6",
+          sortOrder: 1,
+          isDefault: false,
+          isDeleted: false,
+        });
+        const restored = await asManager.query(api.shiftSetup.queries.getShiftSetup, ids.scope);
+        expect(restored?.dayTemplates.map((template) => template.requirements)).toEqual([
+          timeRequirements([bar(ids.hallPositionId, "10:00", "18:00")]),
+        ]);
+        expect(restored?.staffs.find((staff) => staff._id === ids.staffId)?.positionSkills).toEqual([
+          { positionId: ids.hallPositionId, level: "newcomer" },
+        ]);
       });
-      const countAssignments = () => t.run(async (ctx) => (await ctx.db.query("shiftAssignments").collect()).length);
 
-      await expectRejectedWithoutChange(
-        t,
-        () =>
-          t.withIdentity({ subject: MANAGER_SUBJECT }).mutation(api.shiftSetup.mutations.savePositions, {
+      it("この保存で削除したポジションも、同じ名前で足し直すと同じIDで戻し、既定を外した一覧の先頭なら既定にする", async () => {
+        const t = convexTest(schema, modules);
+        const ids = await seedShops(t);
+
+        // Dialogで既定とホールの行を消し、同じ名前のホールを先頭へ足し直した保存に当たる。
+        const savedIds = await t
+          .withIdentity({ subject: MANAGER_SUBJECT })
+          .mutation(api.shiftSetup.mutations.savePositions, {
+            ...ids.scope,
+            positions: [
+              { name: "ホール", color: "#7c3aed" },
+              { id: ids.kitchenPositionId, name: "キッチン", color: "#c2410c" },
+            ],
+          });
+
+        expect(savedIds).toEqual([ids.hallPositionId, ids.kitchenPositionId]);
+        const positions = (await readSetupState(t)).positions.filter((position) => position.shopId === ids.shopId);
+        expect(positions.filter((position) => position.name === "ホール")).toHaveLength(1);
+        expect(
+          positions
+            .filter((position) => !position.isDeleted)
+            .sort((a, b) => a.sortOrder - b.sortOrder)
+            .map(({ _id, sortOrder, isDefault }) => ({ _id, sortOrder, isDefault })),
+        ).toEqual([
+          { _id: ids.hallPositionId, sortOrder: 0, isDefault: true },
+          { _id: ids.kitchenPositionId, sortOrder: 1, isDefault: false },
+        ]);
+        expect(positions.find((position) => position._id === ids.defaultPositionId)).toMatchObject({
+          isDeleted: true,
+          isDefault: false,
+        });
+      });
+
+      it("同じ名前の削除済みのポジションが2つあるときは、作成が新しいほうを戻す", async () => {
+        const t = convexTest(schema, modules);
+        const ids = await seedShops(t);
+        const newerId = await t.run(async (ctx) =>
+          ctx.db.insert("positions", {
+            shopId: ids.shopId,
+            name: "削除済みポジション",
+            color: "#0f766e",
+            sortOrder: 4,
+            isDefault: false,
+            isDeleted: true,
+          }),
+        );
+
+        const savedIds = await t
+          .withIdentity({ subject: MANAGER_SUBJECT })
+          .mutation(api.shiftSetup.mutations.savePositions, {
             ...ids.scope,
             positions: [
               { id: ids.defaultPositionId, name: "シフト", color: "#3b82f6" },
-              { id: ids.kitchenPositionId, name: "キッチン", color: "#c2410c" },
+              { name: "削除済みポジション", color: "#dc2626" },
             ],
-          }),
-        "下書きの勤務が多いため、ポジションを削除できません",
-      );
-      expect(await countAssignments()).toBe(SHIFT_ASSIGNMENT_LIMIT + 1);
+          });
+
+        expect(savedIds).toEqual([ids.defaultPositionId, newerId]);
+        const state = await t.run(async (ctx) => ({
+          newer: await ctx.db.get(newerId),
+          older: await ctx.db.get(ids.deletedPositionId),
+        }));
+        expect(state.newer?.isDeleted).toBe(false);
+        expect(state.older?.isDeleted).toBe(true);
+      });
+
+      it("有効なポジションの名前を、削除済みのポジションと同じ名前へ変えただけのときは、戻さずに名前だけを変える", async () => {
+        const t = convexTest(schema, modules);
+        const ids = await seedShops(t);
+
+        const savedIds = await t
+          .withIdentity({ subject: MANAGER_SUBJECT })
+          .mutation(api.shiftSetup.mutations.savePositions, {
+            ...ids.scope,
+            positions: [
+              { id: ids.defaultPositionId, name: "シフト", color: "#3b82f6" },
+              { id: ids.kitchenPositionId, name: "削除済みポジション", color: "#c2410c" },
+            ],
+          });
+
+        expect(savedIds).toEqual([ids.defaultPositionId, ids.kitchenPositionId]);
+        const state = await t.run(async (ctx) => ({
+          kitchen: await ctx.db.get(ids.kitchenPositionId),
+          deleted: await ctx.db.get(ids.deletedPositionId),
+        }));
+        expect(state.kitchen).toMatchObject({ name: "削除済みポジション", isDeleted: false });
+        expect(state.deleted?.isDeleted).toBe(true);
+      });
     });
 
     it("空の一覧は拒否する", async () => {

@@ -1680,13 +1680,13 @@ export const PositionReorderBehavior: Story = {
 };
 
 export const PositionRemovedNoticeBehavior: Story = {
-  name: "Behavior: 保存済みのポジションを削除して決定すると、保存の前に下書きの割当を削除することを伝える",
+  name: "Behavior: 保存済みのポジションを削除して決定すると、保存の前に、削除したポジションは新しい勤務に選べなくなり、勤務は残ることを伝える",
   parameters: { screenshot: { skip: true } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const body = within(canvasElement.ownerDocument.body);
     const section = within(canvas.getByRole("region", { name: "ポジション" }));
-    const notice = "下書きのシフトから削除したポジションの割当を削除します。";
+    const notice = "削除したポジションは、新しい勤務に選べなくなります。";
     await expect(section.queryByText(notice)).not.toBeInTheDocument();
 
     await userEvent.click(section.getByRole("button", { name: "ポジションを編集する" }));
@@ -1695,6 +1695,7 @@ export const PositionRemovedNoticeBehavior: Story = {
     await userEvent.click(dialog.getByRole("button", { name: "決定する" }));
 
     await expect(await section.findByText(notice)).toBeVisible();
+    await expect(section.getByText("シフト表に入っている勤務は、そのまま残ります。")).toBeVisible();
   },
 };
 

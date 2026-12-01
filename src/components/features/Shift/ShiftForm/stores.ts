@@ -8,7 +8,12 @@ import type { AssignmentWarning } from "@/src/domains/shift/assignmentWarnings";
 import { applyBreakRange, type MinuteRange } from "@/src/domains/shift/breaks";
 import { DEFAULT_STAFF_SORT_MODE } from "@/src/domains/shift/constants";
 import { removeDateOnlyAssignment, setDateOnlyAssignment } from "@/src/domains/shift/dateOnlyAssignments";
-import { isPositionsUnsplit, mergeAdjacentPositions, resolveDefaultPosition } from "@/src/domains/shift/operations";
+import {
+  filterActivePositions,
+  isPositionsUnsplit,
+  mergeAdjacentPositions,
+  resolveDefaultPosition,
+} from "@/src/domains/shift/operations";
 import { collectNewcomerStaffIdsByPositionId } from "@/src/domains/shift/positionSkills";
 import { isCanonicalWorkPosition } from "@/src/domains/shift/positions";
 import {
@@ -151,7 +156,8 @@ export const changeDateOnlyPositionAtom = atom(
   (get, set, { staff, date, positionId }: { staff: StaffType; date: string; positionId: string }) => {
     if (!canEditAssignmentDate(get, date)) return;
     const config = get(shiftConfigAtom);
-    const position = config.positions.find((item) => item.id === positionId);
+    // 削除したあとも勤務が使っているポジションへは変えられない。
+    const position = get(activePositionsAtom).find((item) => item.id === positionId);
     if (!position) return;
     set(rememberWorkPositionAtom, positionId);
     commitShiftDrafts(
@@ -204,7 +210,8 @@ export const changeShiftTypePositionAtom = atom(
     }: { staff: StaffType; date: string; option: ShiftTypeOptionLike; positionId: string },
   ) => {
     if (!canEditAssignmentDate(get, date)) return;
-    const position = get(shiftConfigAtom).positions.find((item) => item.id === positionId);
+    // 削除したあとも勤務が使っているポジションへは変えられない。
+    const position = get(activePositionsAtom).find((item) => item.id === positionId);
     if (!position) return;
     set(rememberWorkPositionAtom, positionId);
     commitShiftDrafts(
@@ -329,7 +336,8 @@ export const assignShiftRangeAtom = atom(
     } else if (assignment.kind === "break") {
       next = applyBreakRange(shift, { start: minutesToTime(range.start), end: minutesToTime(range.end) });
     } else {
-      const position = config.positions.find((item) => item.id === assignment.positionId) ?? null;
+      // 削除したあとも勤務が使っているポジションは、範囲へ入れられない。
+      const position = get(activePositionsAtom).find((item) => item.id === assignment.positionId) ?? null;
       // メニューで選んだポジションを覚え、次に新しく入れる勤務にも使う。メニューで休憩を選んだときは覚えない。
       if (position) set(rememberWorkPositionAtom, position.id);
       next = position ? assignPositionToRange({ shift, range, position, segmentId }) : null;
@@ -412,24 +420,27 @@ export const breakEditorTargetAtom = atom<{ staffId: string; date: string } | nu
 // くわしく表示で、編集できる場合だけ、入れるものを選べる。
 export const isToolPaletteActiveAtom = atom((get) => get(detailModeAtom) && !get(shiftConfigAtom).isReadOnly);
 
-// ポジションを選び分けられるのは、ポジションが2つ以上ある店舗のくわしく表示だけ。
+// 有効なポジション。新しい勤務の選択肢と、人数と過不足に使う。削除したあとも勤務が使っているポジションは含めない。
+export const activePositionsAtom = atom((get) => filterActivePositions(get(shiftConfigAtom).positions));
+
+// ポジションを選び分けられるのは、有効なポジションが2つ以上ある店舗のくわしく表示だけ。
 export const isPositionSelectableAtom = atom(
-  (get) => get(isToolPaletteActiveAtom) && get(shiftConfigAtom).positions.length >= 2,
+  (get) => get(isToolPaletteActiveAtom) && get(activePositionsAtom).length >= 2,
 );
 
 // ポジションごとに勤務を見分けて示すかどうか。名前の表示と、ポジションの境目での区切りに使う。閲覧専用でも、くわしく表示なら見分ける。
+// 数には、削除したあとも勤務が使っているポジションを含める。その勤務の名前と色を出すためである。
 export const usesPositionColorsAtom = atom((get) => get(detailModeAtom) && get(shiftConfigAtom).positions.length >= 2);
 
 // 時間指定の勤務のバーと、日付選択の勤務のある日を、ポジションの色で塗るかどうか。くわしく表示で、名前を付けたポジションがある店舗なら、ポジションが1つでも塗る。
 export const paintsPositionColorAtom = atom(
-  (get) => get(detailModeAtom) && !isPositionsUnsplit(get(shiftConfigAtom).positions),
+  (get) => get(detailModeAtom) && !isPositionsUnsplit(get(activePositionsAtom)),
 );
 
 export const selectedPositionAtom = atom((get) => {
   if (!get(isPositionSelectableAtom)) return null;
-  const config = get(shiftConfigAtom);
   const id = get(selectedPositionIdAtom);
-  return id ? (config.positions.find((p) => p.id === id) ?? null) : null;
+  return id ? (get(activePositionsAtom).find((p) => p.id === id) ?? null) : null;
 });
 
 /**
@@ -445,12 +456,13 @@ export const rememberWorkPositionAtom = atom(null, (get, set, positionId: string
 
 /**
  * 時間指定のPCの日別表示と、パターン選択と日付選択の表で、次に入れるポジションを決める。この画面でまだ選んでいない場合だけ決める。
- * 端末に覚えたポジションがあればそれを使い、覚えていない場合と削除済みの場合は、ポジションの一覧の先頭を使う。
+ * 端末に覚えたポジションがあればそれを使い、覚えていない場合と削除済みの場合は、有効なポジションの一覧の先頭を使う。
  * 既定のポジションは画面から分からないため、ここでは使わない。
  */
 export const restoreRememberedWorkPositionAtom = atom(null, (get, set) => {
   if (get(selectedPositionIdAtom) !== null) return;
-  const { shopId, positions } = get(shiftConfigAtom);
+  const { shopId } = get(shiftConfigAtom);
+  const positions = get(activePositionsAtom);
   const rememberedId = readLastPositionId(shopId);
   const position = positions.find((item) => item.id === rememberedId) ?? positions[0];
   if (position) set(selectedPositionIdAtom, position.id);
@@ -458,10 +470,11 @@ export const restoreRememberedWorkPositionAtom = atom(null, (get, set) => {
 
 /**
  * 時間指定のPCの日別表示と、パターン選択と日付選択の表で、次に新しく入れる勤務のポジション。
- * メニューで最後に選んだポジションで、選んでいなければ一覧の先頭。ポジションを選び分けない表示では既定のポジション。
+ * メニューで最後に選んだポジションで、選んでいなければ有効なポジションの一覧の先頭。ポジションを選び分けない表示では既定のポジション。
+ * 削除したあとも勤務が使っているポジションにはならない。
  */
 export const nextWorkPositionAtom = atom((get) => {
-  const { positions } = get(shiftConfigAtom);
+  const positions = get(activePositionsAtom);
   if (!get(isPositionSelectableAtom)) return resolveDefaultPosition(positions);
   return get(selectedPositionAtom) ?? positions[0];
 });
@@ -498,7 +511,8 @@ export const dayStaffingViewByDateAtom = atom((get) => {
       buildDayStaffingView({
         date,
         shifts: shiftsByDate.get(date) ?? [],
-        positions: config.positions,
+        // 削除したあとも勤務が使っているポジションは、人数と過不足に入れない。その勤務は、どのポジションの人数にも数えない。
+        positions: get(activePositionsAtom),
         submissionPattern: config.submissionPattern,
         timeRange: config.timeRange,
         day: dayByDate.get(date),
@@ -518,7 +532,7 @@ export const selectedDayFulfillmentViewAtom = atom((get) => {
   if (config.submissionPattern.kind !== "time" || config.holidays.includes(date)) return null;
   return buildDayFulfillmentView({
     shifts: selectStaffingShifts(get(shiftsAtom), config.staffs, date),
-    positions: config.positions,
+    positions: get(activePositionsAtom),
     timeRange: config.timeRange,
     day: config.staffing?.days.find((day) => day.date === date),
   });

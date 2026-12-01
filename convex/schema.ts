@@ -789,6 +789,9 @@ const schema = defineSchema({
           name: v.string(),
           color: v.string(),
           isDefault: v.boolean(),
+          // 確定した時点ですでに削除していて、勤務だけが使っていたポジション。有効なポジションのあとに並べる。
+          // 省略は有効なポジション。この項目より前に確定した募集の行も省略のままでよく、backfillは不要。
+          isDeleted: v.optional(v.boolean()),
         }),
       ),
     ),

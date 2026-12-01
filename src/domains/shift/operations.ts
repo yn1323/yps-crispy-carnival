@@ -8,6 +8,11 @@ import type { LinkedResizeTarget, PositionSegment, PositionType, ShiftData } fro
 export const resolveDefaultPosition = (positions: readonly PositionType[]): PositionType =>
   positions.find((position) => position.isDefault) ?? DEFAULT_POSITION;
 
+/** 有効なポジションだけを返す。削除したあとも勤務が使っているポジションは、新しい勤務の選択肢と人数に使わない。 */
+export const filterActivePositions = <Position extends Pick<PositionType, "isDeleted">>(
+  positions: readonly Position[],
+): Position[] => positions.filter((position) => !position.isDeleted);
+
 /**
  * 店舗を作ったときにできる最初のポジションで、名前をまだ付けていないかを返す。
  * 「シフト」は、ポジションを分けていない店舗の勤務を入れておくための仮の名前で、利用者が付けた名前として扱わない。

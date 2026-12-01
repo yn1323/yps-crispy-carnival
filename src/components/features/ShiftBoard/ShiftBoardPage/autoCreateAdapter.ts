@@ -1,5 +1,6 @@
 import type { AutoCreateHistory } from "@/convex/shiftBoard/autoCreate/history";
 import type { AutoCreateInput } from "@/convex/shiftBoard/autoCreate/types";
+import { filterActivePositions } from "@/src/domains/shift/operations";
 import type { PositionType, StaffType } from "@/src/domains/shift/types";
 import type { ShiftBoardData, ShiftBoardStaffingData } from "../types";
 
@@ -33,7 +34,8 @@ export const toAutoCreateInput = ({
     staffs: staffs
       .filter((staff) => staff.isSubmitted && !staff.isRemoved)
       .map((staff) => ({ id: staff.id, positionSkills: staff.positionSkills ?? [] })),
-    positionIds: positions.map((position) => position.id),
+    // 削除したあとも勤務が使っているポジションには、新しい勤務を作らない。
+    positionIds: filterActivePositions(positions).map((position) => position.id),
     requestedSlots: data.requestedSlots.map((request) => ({
       staffId: request.staffId,
       date: request.date,

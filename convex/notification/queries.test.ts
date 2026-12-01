@@ -657,7 +657,7 @@ describe("notification/queries", () => {
         ]);
       });
 
-      it("削除したポジションの勤務は、シフト表と同じく既定のポジションの名前で伝える", async () => {
+      it("確定した時点の一覧を持たない募集では、削除したポジションの勤務を、シフト表と同じく既定のポジションの名前で伝える", async () => {
         const t = convexTest(schema, modules);
         const ids = await seedConfirmedShifts(t, {
           positions: [
@@ -704,6 +704,41 @@ describe("notification/queries", () => {
           // 確定のあとで、ホールの名前を変え、キッチンを削除する。
           await ctx.db.patch(hallPositionId, { name: "フロア" });
           await ctx.db.patch(kitchenPositionId, { isDeleted: true });
+        });
+
+        const result = await t.query(internal.notification.queries.getConfirmationEmailData, {
+          recruitmentId: ids.recruitmentId,
+        });
+
+        expect(result?.staffEntries).toHaveLength(1);
+        expect(result?.staffEntries[0].shifts).toEqual([
+          { date: "1/20(火)", timeLabel: "10:00-15:00 ホール" },
+          { date: "1/21(水)", timeLabel: "10:00-15:00 キッチン" },
+        ]);
+      });
+
+      it("確定した時点で削除していたポジションの勤務は、写しにある元の名前で伝え、削除済みの印を付けない", async () => {
+        const t = convexTest(schema, modules);
+        const ids = await seedConfirmedShifts(t, {
+          positions: [
+            { key: "default", name: "シフト" },
+            { key: "hall", name: "ホール" },
+            { key: "kitchen", name: "キッチン", isDeleted: true },
+          ],
+          assignments: [
+            { date: "2026-01-20", startTime: "10:00", endTime: "15:00", position: "hall" },
+            { date: "2026-01-21", startTime: "10:00", endTime: "15:00", position: "kitchen" },
+          ],
+        });
+        await t.run(async (ctx) => {
+          const { default: defaultPositionId, hall: hallPositionId, kitchen: kitchenPositionId } = ids.positionIds;
+          await ctx.db.patch(ids.recruitmentId, {
+            confirmedPositions: [
+              { positionId: defaultPositionId, name: "シフト", color: "#3b82f6", isDefault: true },
+              { positionId: hallPositionId, name: "ホール", color: "#3b82f6", isDefault: false },
+              { positionId: kitchenPositionId, name: "キッチン", color: "#3b82f6", isDefault: false, isDeleted: true },
+            ],
+          });
         });
 
         const result = await t.query(internal.notification.queries.getConfirmationEmailData, {

@@ -9,6 +9,7 @@ import { formatShiftClockTimeRange } from "@/src/domains/shift/time";
 import type { ShiftData, StaffSortMode, StaffType } from "@/src/domains/shift/types";
 import { formatStaffWorkTotal } from "@/src/domains/shift/workTotals";
 import {
+  activePositionsAtom,
   breakToolActiveAtom,
   detailModeAtom,
   isBreakToolActiveAtom,
@@ -159,7 +160,8 @@ export const RangeAssignPalette = () => {
   const isPositionSelectable = useAtomValue(isPositionSelectableAtom);
   const isBreakTool = useAtomValue(isBreakToolActiveAtom);
   const nextWorkPosition = useAtomValue(nextWorkPositionAtom);
-  const { positions } = useAtomValue(shiftConfigAtom);
+  // 削除したあとも勤務が使っているポジションは、新しく入れるものに選べない。
+  const positions = useAtomValue(activePositionsAtom);
   const rememberWorkPosition = useSetAtom(rememberWorkPositionAtom);
   const setBreakTool = useSetAtom(breakToolActiveAtom);
   if (!isActive) return null;
@@ -231,7 +233,8 @@ export const RangeAssignPalette = () => {
  */
 export const WorkPositionPicker = () => {
   const nextWorkPosition = useAtomValue(nextWorkPositionAtom);
-  const { positions } = useAtomValue(shiftConfigAtom);
+  // 削除したあとも勤務が使っているポジションは、入れるポジションに選べない。
+  const positions = useAtomValue(activePositionsAtom);
   const rememberWorkPosition = useSetAtom(rememberWorkPositionAtom);
   return (
     <Flex
@@ -268,6 +271,7 @@ export const WorkPositionPicker = () => {
 
 /**
  * ポジションの色の凡例。閲覧専用の表示で、色がどのポジションを表すかを示す。
+ * 削除したあとも勤務が使っているポジションも、その勤務の色を示すため並べる。
  * 編集できる表示では、日付や週の見出しに置く凡例か「ドラッグで設定する内容」が色を示すため出さない。
  */
 export const PositionLegend = () => {

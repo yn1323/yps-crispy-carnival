@@ -26,6 +26,7 @@ import { useScrollDateIntoView } from "../../hooks/useScrollDateIntoView";
 import { useSwipeDateChange } from "../../hooks/useSwipeDateChange";
 import { DayTemplateMenu, useDayStaffingView } from "../../staffingParts";
 import {
+  activePositionsAtom,
   assignDateOnlyAtom,
   changeDateOnlyPositionAtom,
   dailySortedStaffsAtom,
@@ -63,7 +64,9 @@ export const SPDateOnlyDailyView = () => {
   // その日の連絡事項は、表示設定にかかわらず、名前の下に全文を出す。
   const dateNotes = useAllShiftDateNotes();
 
-  const { dates, holidays, isReadOnly, positions } = config;
+  const { dates, holidays, isReadOnly } = config;
+  // 割り当て済みのピルで開くポジションの選択には、有効なものだけを出す。削除したあとも勤務が使っているポジションは選べない。
+  const positions = useAtomValue(activePositionsAtom);
   const isConfirmedDisplay = config.displayMode === "confirmed";
   const activeDate = dates.includes(selectedDate) ? selectedDate : (dates[0] ?? "");
   const isShopClosedDate = holidays.includes(activeDate);

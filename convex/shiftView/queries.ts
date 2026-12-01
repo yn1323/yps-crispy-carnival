@@ -90,7 +90,8 @@ export const getShiftViewData = staffSessionQuery({
       periodEnd: recruitment.periodEnd,
       staffs: orderedStaffs.map((s) => ({ _id: s._id, name: s.name })),
       shiftStaffSortMode: shop.shiftStaffSortMode ?? DEFAULT_SHIFT_STAFF_SORT_MODE,
-      positions,
+      // 確定した時点で削除していたポジションも、元の名前で返す。スタッフには削除済みの印を返さない。
+      positions: positions.map(({ _id, name, color, isDefault }) => ({ _id, name, color, isDefault })),
       assignments: projectedAssignments.map((a) => ({ staffId: a.staffId, ...toShiftAssignmentCore(a) })),
       shopClosedDates: recruitment.shopClosedDates,
       submissionPattern,

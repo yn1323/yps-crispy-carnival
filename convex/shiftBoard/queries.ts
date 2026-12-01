@@ -31,10 +31,12 @@ import { getActiveRecruitmentInShop } from "../recruitment/service";
 import { filterDayRequirementsByPositions } from "../shiftSetup/dayTemplates";
 import {
   listDayTemplates,
+  listDeletedPositionsInUse,
   listRecruitmentPositions,
   type RecruitmentStaffingDay,
   resolveRecruitmentStaffingDays,
   toPositionSkillsDto,
+  usesConfirmedPositions,
 } from "../shiftSetup/service";
 import { isShiftTargetStaff, listShiftTargetStaffsInShop } from "../staff/service";
 import type { AiDraftSource } from "./autoCreate/ai/aiDraftPrompt";
@@ -85,7 +87,17 @@ const shiftBoardDataValidator = v.object({
       isManager: v.boolean(),
     }),
   ),
-  positions: v.array(v.object({ _id: v.id("positions"), name: v.string(), color: v.string(), isDefault: v.boolean() })),
+  // 有効なポジション（設定した並び順）のあとに、削除したあとも勤務が使っているポジションを、削除済みの印付きで並べる。
+  // 確定した時点の一覧を持つ募集は、その一覧を返す。削除済みのポジションは、新しい勤務の選択肢と人数に使わない。
+  positions: v.array(
+    v.object({
+      _id: v.id("positions"),
+      name: v.string(),
+      color: v.string(),
+      isDefault: v.boolean(),
+      isDeleted: v.optional(v.boolean()),
+    }),
+  ),
   requestedSlots: v.array(
     v.object({
       staffId: v.id("staffs"),
@@ -122,7 +134,7 @@ export const getShiftBoardData = managerQuery({
       return null;
     }
 
-    const [allStaffs, shiftSlots, requestedDates, shiftAssignments, positions] = await Promise.all([
+    const [allStaffs, shiftSlots, requestedDates, shiftAssignments, recruitmentPositions] = await Promise.all([
       ctx.db
         .query("staffs")
         .withIndex("by_shopId_isDeleted", (q) => q.eq("shopId", shop._id).eq("isDeleted", false))
@@ -144,6 +156,17 @@ export const getShiftBoardData = managerQuery({
     if (shiftAssignments.length > SHIFT_ASSIGNMENT_LIMIT) {
       throw new Error("Shift assignment scope exceeds the supported limit");
     }
+    // 確定した時点の一覧を持たない募集では、削除したあとも勤務が使っているポジションを、印付きで足して表示する。
+    const positions = usesConfirmedPositions(recruitment)
+      ? recruitmentPositions
+      : [
+          ...recruitmentPositions,
+          ...(await listDeletedPositionsInUse(ctx, {
+            shopId: shop._id,
+            activePositions: recruitmentPositions,
+            positionIds: shiftAssignments.map((assignment) => assignment.positionId),
+          })),
+        ];
 
     if (allStaffs.length > SHIFT_BOARD_STAFF_LIMIT) throw new ConvexError("シフト表のスタッフ数が上限を超えています。");
     if (allStaffs.some((staff) => staff.organizationId !== shop.organizationId)) throw new ConvexError("Not found");
@@ -449,12 +472,14 @@ export const getShiftBoardStaffing = managerQuery({
     const recruitment = await getActiveRecruitmentInShop(ctx, shop._id, args.recruitmentId);
     if (!recruitment) return null;
 
-    const [positions, templates, staffs] = await Promise.all([
-      // 確定済みの募集は確定した時点のポジションで読み、削除したポジションの必要人数も残す。
+    const [recruitmentPositions, templates, staffs] = await Promise.all([
+      // 確定済みの募集は確定した時点のポジションで読み、確定のあとで削除したポジションの必要人数も残す。
       listRecruitmentPositions(ctx, recruitment),
       listDayTemplates(ctx, shop._id),
       listShiftTargetStaffsInShop(ctx, shop),
     ]);
+    // 必要人数とスキルは、有効なポジションだけで扱う。確定した時点ですでに削除していたポジションは除く。
+    const positions = recruitmentPositions.filter((position) => !position.isDeleted);
     const activePositionIds = new Set(positions.map((position) => position._id));
     const isLocked = recruitment.status === "confirmed";
     // ポジションを追加していない店舗は、「必要人数設定」で必要人数を扱えず、テンプレートも見えない。

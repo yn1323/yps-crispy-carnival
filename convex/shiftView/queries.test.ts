@@ -318,6 +318,39 @@ describe("shiftView/queries", () => {
       ]);
     });
 
+    it("確定した時点で削除していたポジションも元の名前で返し、削除済みの印は返さない", async () => {
+      const t = convexTest(schema, modules);
+      const ids = await setupConfirmedShiftView(t);
+      const kitchenPositionId = await t.run(async (ctx) => {
+        const kitchenPositionId = await ctx.db.insert("positions", {
+          shopId: ids.shopId,
+          name: "キッチン",
+          color: "#c2410c",
+          sortOrder: 1,
+          isDefault: false,
+          isDeleted: true,
+        });
+        await ctx.db.patch(ids.recruitmentId, {
+          confirmedPositions: [
+            { positionId: ids.positionId, name: "ホール", color: "#3b82f6", isDefault: true },
+            { positionId: kitchenPositionId, name: "キッチン", color: "#c2410c", isDefault: false, isDeleted: true },
+          ],
+        });
+        return kitchenPositionId;
+      });
+
+      const result = await t.query(api.shiftView.queries.getShiftViewData, {
+        sessionToken: ids.sessionToken,
+        accessKind: "view",
+        recruitmentId: ids.recruitmentId,
+      });
+
+      expect(result?.positions).toStrictEqual([
+        { _id: ids.positionId, name: "ホール", color: "#3b82f6", isDefault: true },
+        { _id: kitchenPositionId, name: "キッチン", color: "#c2410c", isDefault: false },
+      ]);
+    });
+
     it("割当が上限を超える場合は部分的な確定シフトを返さない", async () => {
       const t = convexTest(schema, modules);
       const ids = await setupConfirmedShiftView(t);

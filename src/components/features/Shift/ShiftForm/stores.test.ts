@@ -1183,6 +1183,135 @@ describe("次に入れるポジション（nextWorkPositionAtom / restoreRemembe
   });
 });
 
+describe("削除したあとも勤務が使っているポジション", () => {
+  // 管理者のシフト表は、削除済みのポジションを、名前に「（削除済み）」を付け、印を付けて渡す。
+  const wash: PositionType = {
+    id: "position-3",
+    name: "洗い場（削除済み）",
+    color: "#a78bfa",
+    isDefault: false,
+    isDeleted: true,
+  };
+  const washShift = (overrides: Partial<ShiftData> = {}) =>
+    draft({ positions: [workSegment(wash, "09:00", "18:00", { id: "segment-wash" })], ...overrides });
+
+  it("選び分けられるか、分けていない店舗か、色で塗るかは有効なポジションで数え、名前と色を出すかは一覧の全部で数える", () => {
+    // 有効なポジションは名前を付けたホールだけで、ほかに削除済みの洗い場の勤務がある店舗。
+    const store = createDetailStore({ positions: [position, wash] });
+
+    expect(store.get(isPositionSelectableAtom)).toBe(false);
+    expect(store.get(paintsPositionColorAtom)).toBe(true);
+    expect(store.get(usesPositionColorsAtom)).toBe(true);
+    // 新しく入れる勤務は、有効な既定のポジションになる。
+    expect(store.get(nextWorkPositionAtom)).toEqual(position);
+  });
+
+  it("開いた時点で選ぶポジションと、次に入れる勤務のポジションは、削除済みのポジションにならない", () => {
+    // 並びにかかわらず、削除済みのポジションは選ばない。
+    const store = createDetailStore({ submissionPattern: dateOnlyPattern, positions: [wash, kitchen, position] });
+
+    store.set(restoreRememberedWorkPositionAtom);
+    expect(store.get(selectedPositionIdAtom)).toBe(kitchen.id);
+
+    // 削除済みのポジションを選んだ状態が残っていても、有効なポジションの先頭で入れる。
+    store.set(selectedPositionIdAtom, wash.id);
+    expect(store.get(selectedPositionAtom)).toBeNull();
+    store.set(assignDateOnlyAtom, { staff, date });
+    expect(positionIdsOf(store.get(shiftsAtom))).toEqual([[kitchen.id]]);
+  });
+
+  it("勤務のポジションを、削除済みのポジションへは変えない", () => {
+    const dateOnly = createDetailStore({ submissionPattern: dateOnlyPattern, positions: [position, kitchen, wash] });
+    dateOnly.set(assignDateOnlyAtom, { staff, date });
+    const dateOnlyBefore = dateOnly.get(shiftsAtom);
+    dateOnly.set(changeDateOnlyPositionAtom, { staff, date, positionId: wash.id });
+    expect(dateOnly.get(shiftsAtom)).toBe(dateOnlyBefore);
+
+    const shiftType = createDetailStore({ submissionPattern: shiftTypePattern, positions: [position, kitchen, wash] });
+    shiftType.set(assignShiftTypeAtom, { staff, date, option: earlyOption });
+    const shiftTypeBefore = shiftType.get(shiftsAtom);
+    shiftType.set(changeShiftTypePositionAtom, { staff, date, option: earlyOption, positionId: wash.id });
+    expect(shiftType.get(shiftsAtom)).toBe(shiftTypeBefore);
+
+    const time = createDetailStore({ positions: [position, kitchen, wash] });
+    time.set(replaceShiftDraftsAtom, [draft({ positions: [workSegment(position, "09:00", "18:00")] })]);
+    expect(
+      time.set(assignShiftRangeAtom, {
+        shiftId: draft().id,
+        range: { start: timeToMinutes("12:00"), end: timeToMinutes("14:00") },
+        assignment: { kind: "position", positionId: wash.id },
+        segmentId: "new",
+      }),
+    ).toBe("unchanged");
+  });
+
+  it("削除済みのポジションの勤務の範囲を、有効なポジションへ変えられる。休憩を入れても、残りの勤務のポジションは変えない", () => {
+    const store = createDetailStore({ positions: [position, kitchen, wash] });
+    store.set(replaceShiftDraftsAtom, [washShift()]);
+
+    store.set(assignShiftRangeAtom, {
+      shiftId: draft().id,
+      range: { start: timeToMinutes("09:00"), end: timeToMinutes("12:00") },
+      assignment: { kind: "position", positionId: kitchen.id },
+      segmentId: "new",
+    });
+    store.set(assignShiftRangeAtom, {
+      shiftId: draft().id,
+      range: { start: timeToMinutes("14:00"), end: timeToMinutes("15:00") },
+      assignment: { kind: "break" },
+      segmentId: "break",
+    });
+
+    const [shift] = store.get(shiftsAtom);
+    expect(shift.positions.map((item) => [item.positionId, item.positionName, item.start, item.end])).toEqual([
+      [kitchen.id, kitchen.name, "09:00", "12:00"],
+      [wash.id, wash.name, "12:00", "18:00"],
+    ]);
+    expect(shift.breaks).toEqual([{ start: "14:00", end: "15:00" }]);
+  });
+
+  it("削除済みのポジションの勤務は、人数と過不足に入れず、どのポジションの人数にも数えない", () => {
+    const store = createDetailStore({
+      submissionPattern: dateOnlyPattern,
+      positions: [position, kitchen, wash],
+      staffing: staffingWith(null, {
+        days: [
+          {
+            date,
+            source: "weekday",
+            templateId: null,
+            templateName: null,
+            requirements: {
+              kind: "dateOnly",
+              counts: [
+                { positionId: position.id, count: 1 },
+                { positionId: kitchen.id, count: 1 },
+              ],
+            },
+          },
+        ],
+      }),
+    });
+    store.set(replaceShiftDraftsAtom, [
+      washShift(),
+      draft({
+        id: `shift-${secondStaff.id}-${date}`,
+        staffId: secondStaff.id,
+        staffName: secondStaff.name,
+        positions: [workSegment(position, "09:00", "18:00")],
+      }),
+    ]);
+
+    const view = store.get(dayStaffingViewByDateAtom).get(date);
+    expect(view?.slots.map((slot) => slot.positions.map((item) => [item.name, item.label]))).toEqual([
+      [
+        ["ホール", "1/1"],
+        ["キッチン", "0/1 ▲1"],
+      ],
+    ]);
+  });
+});
+
 describe("入れるものを選べるか（isPositionSelectableAtom / isBreakToolActiveAtom / usesPositionColorsAtom）", () => {
   const selectKitchenAndBreak = (store: ReturnType<typeof createDetailStore>) => {
     store.set(selectedPositionIdAtom, kitchen.id);

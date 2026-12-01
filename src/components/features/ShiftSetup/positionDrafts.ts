@@ -56,7 +56,7 @@ export function isSamePositions(left: readonly ShiftSetupPosition[], right: read
 
 /**
  * 保存済みのポジションのうち、編集中の一覧から外したものがあるかを返す。
- * 外したまま保存すると、確定前の下書きから、そのポジションの勤務がある日の勤務が消えるため、保存の前にそのことを伝える。
+ * 外したまま保存すると、そのポジションは新しい勤務に選べなくなるため、保存の前にそのことを伝える。シフト表の勤務は消えない。
  */
 export function hasRemovedSavedPositions(
   saved: readonly ShiftSetupPosition[],

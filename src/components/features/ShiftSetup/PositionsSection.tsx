@@ -114,13 +114,13 @@ export function PositionsSection({ positions, savedPositions, canWrite, isSaving
           </Flex>
         </SetupCard>
       )}
-      {/* 保存済みのポジションを外したまま保存していない間だけ、保存すると下書きの勤務が消えることを伝える。 */}
+      {/* 保存済みのポジションを外したまま保存していない間だけ、削除したポジションの扱いを伝える。勤務は消さない。 */}
       {hasRemovedSavedPositions(savedPositions, positions) && (
-        <Alert.Root status="warning" borderRadius="lg" alignItems="flex-start">
+        <Alert.Root status="info" borderRadius="lg" alignItems="flex-start">
           <Alert.Indicator mt="2px" />
           <Alert.Description fontSize="sm">
-            <Text>下書きのシフトから削除したポジションの割当を削除します。</Text>
-            <Text>確定済みのシフトはそのままです。</Text>
+            <Text>削除したポジションは、新しい勤務に選べなくなります。</Text>
+            <Text>シフト表に入っている勤務は、そのまま残ります。</Text>
           </Alert.Description>
         </Alert.Root>
       )}

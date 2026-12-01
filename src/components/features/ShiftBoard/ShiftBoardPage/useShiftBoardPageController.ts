@@ -29,6 +29,7 @@ import {
   isPastShiftPeriod,
 } from "@/src/domains/shift/date";
 import { isAssignmentsEqual } from "@/src/domains/shift/isAssignmentsEqual";
+import { filterActivePositions } from "@/src/domains/shift/operations";
 import { collectNewcomerStaffIdsByPositionId } from "@/src/domains/shift/positionSkills";
 import { listNewcomerOnlyPeriods, type NewcomerOnlyPeriod } from "@/src/domains/shift/staffing";
 import type { ShiftData, StaffType } from "@/src/domains/shift/types";
@@ -39,7 +40,7 @@ import { getConvexErrorCode } from "@/src/lib/convex/error";
 import { trackAppError, trackProductEvent } from "@/src/lib/webMeasurement";
 import { useManagerShopScope } from "@/src/providers/ManagerShopScopeProvider";
 import type { ShiftBoardData, ShiftBoardStaffingData } from "../types";
-import { buildShiftData } from "./buildShiftData";
+import { buildShiftData, toShiftFormPositions } from "./buildShiftData";
 import { buildShiftBoardExportData, resolveExportStaffs, type ShiftBoardExportData } from "./exportData";
 import { buildNewcomerOnlyItems } from "./newcomerOnlyPresentation";
 import { toPositionSkillsByStaffId, toShiftFormStaffing } from "./staffingAdapter";
@@ -167,16 +168,9 @@ export const useShiftBoardPageController = (
         .sort((a, b) => (a.displayOrder ?? Number.POSITIVE_INFINITY) - (b.displayOrder ?? Number.POSITIVE_INFINITY))
     );
   }, [data.staffs, displayOrderByStaffId, positionSkillsByStaffId]);
+  // 削除したあとも勤務が使っているポジションは、「洗い場（削除済み）」の形の名前で、削除済みの印を付けて渡す。
   const positions = useMemo(
-    () =>
-      data.positions.length > 0
-        ? data.positions.map((position) => ({
-            id: position._id,
-            name: position.name,
-            color: position.color,
-            isDefault: position.isDefault,
-          }))
-        : [DEFAULT_POSITION],
+    () => (data.positions.length > 0 ? toShiftFormPositions(data.positions) : [DEFAULT_POSITION]),
     [data.positions],
   );
   const assignmentBuildOptions = useMemo<BuildAssignmentsOptions<Id<"positions">>>(() => {
@@ -292,7 +286,8 @@ export const useShiftBoardPageController = (
       const periods = listNewcomerOnlyPeriods({
         shifts: shifts.filter((shift) => activeStaffIds.has(shift.staffId)),
         dates: dates.filter((date) => !shopClosedDateSet.has(date)),
-        positionIds: positions.map((position) => position.id),
+        // 削除したあとも勤務が使っているポジションは、人数に数えない。
+        positionIds: filterActivePositions(positions).map((position) => position.id),
         newcomerStaffIdsByPositionId: collectNewcomerStaffIdsByPositionId(staffs),
         pattern:
           pattern.kind === "time"

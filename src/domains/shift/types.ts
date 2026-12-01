@@ -39,6 +39,11 @@ export type PositionType = {
   name: string;
   color: string;
   isDefault: boolean;
+  /**
+   * 削除したあとも勤務が使っているポジション。すでにある勤務の表示にだけ使い、新しい勤務の選択肢と人数には使わない。
+   * 管理者のシフト表だけが渡す。省略は有効なポジション。
+   */
+  isDeleted?: boolean;
 };
 
 /**

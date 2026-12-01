@@ -231,3 +231,26 @@ describe("自動作成の結果を下書きへ取り込んだあとの確認事�
     expect(worked.every((shift) => OPEN_DATES.includes(shift.date))).toBe(true);
   });
 });
+
+describe("自動作成の入力（toAutoCreateInput）", () => {
+  it("削除したあとも勤務が使っているポジションは、勤務を作るポジションに入れない", () => {
+    const washId = "position-wash";
+    const data = baseData({});
+    const positions: PositionType[] = [
+      { id: hallId, name: "ホール", color: "#0d9488", isDefault: true },
+      { id: kitchenId, name: "キッチン", color: "#f97316", isDefault: false },
+      { id: washId, name: "洗い場（削除済み）", color: "#a78bfa", isDefault: false, isDeleted: true },
+    ];
+
+    const input = toAutoCreateInput({
+      data,
+      staffs: [],
+      positions,
+      staffing: baseStaffing(() => null),
+      history: { recruitmentCount: 0, staffs: [] },
+      includesBreaks: false,
+    });
+
+    expect(input.positionIds).toEqual([hallId, kitchenId]);
+  });
+});

@@ -28,6 +28,7 @@ import { getActiveRecruitmentInShop } from "../recruitment/service";
 import {
   listActivePositions,
   listDayTemplates,
+  listDeletedPositionsInUse,
   listRecruitmentPositions,
   resolveRecruitmentStaffingDays,
   usesConfirmedPositions,
@@ -271,7 +272,10 @@ export const saveShiftAssignments = managerMutation({
           // 確定済みの募集では、確定した時点のポジションを、あとで削除していても使える。
           if (confirmedPositionIds?.has(positionId)) return;
           const position = await ctx.db.get(positionId);
-          if (!position || position.isDeleted || position.shopId !== ctx.shop._id) {
+          // 確定時の一覧を持たない募集では、同じ店舗のポジションなら削除済みでも受け付ける。
+          // シフト表を開いたまま別の画面でポジションを削除しても、編集中の勤務を保存できるようにするためである。
+          // ほかの店舗のポジションと存在しないIDは、区別せずに拒否する。
+          if (!position || position.shopId !== ctx.shop._id || (hasConfirmedPositions && position.isDeleted)) {
             throw new ConvexError("Not found");
           }
         }),
@@ -578,17 +582,34 @@ export const confirmRecruitment = managerMutation({
     // 再確定も同じ導線で許可する。再通知では前回通知時点から変わったスタッフだけに届ける。
     // 未確定から確定へ変わるときだけ、確定した時点のポジションと必要人数を残す。再確定では書き直さない。
     const positionsAtConfirmation = isResend ? null : await listActivePositions(ctx, recruitment.shopId);
+    // 削除したあとも勤務が使っているポジションも、削除済みの印付きで写す。確定済みのシフト表と通知で、元の名前と色を使うためである。
+    const deletedPositionsInUse = positionsAtConfirmation
+      ? await listDeletedPositionsInUse(ctx, {
+          shopId: recruitment.shopId,
+          activePositions: positionsAtConfirmation,
+          positionIds: existingAssignments.map((assignment) => assignment.positionId),
+        })
+      : [];
     await ctx.db.patch(args.recruitmentId, {
       status: "confirmed",
       confirmedAt,
       ...(positionsAtConfirmation
         ? {
-            confirmedPositions: positionsAtConfirmation.map((position) => ({
-              positionId: position._id,
-              name: position.name,
-              color: position.color,
-              isDefault: position.isDefault,
-            })),
+            confirmedPositions: [
+              ...positionsAtConfirmation.map((position) => ({
+                positionId: position._id,
+                name: position.name,
+                color: position.color,
+                isDefault: position.isDefault,
+              })),
+              ...deletedPositionsInUse.map((position) => ({
+                positionId: position._id,
+                name: position.name,
+                color: position.color,
+                isDefault: false,
+                isDeleted: true,
+              })),
+            ],
           }
         : {}),
       lastConfirmationNotificationOperationKey: operationKey,

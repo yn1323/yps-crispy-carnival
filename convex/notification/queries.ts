@@ -120,10 +120,11 @@ async function buildConfirmationStaffEntries(
     submissionPattern.kind === "time" ? normalizeExactAdjacentTimeAssignments(assignments) : assignments;
   // ポジションが1つだけの店舗では、従来どおり時刻だけを伝える。
   // 確定済みの募集の再送と再確定では、確定した時点のポジションの名前で伝える。
+  // 確定した時点で削除していたポジションの勤務も、写しにある元の名前で伝える。スタッフには削除済みの印を見せない。
   const positions = await listRecruitmentPositions(ctx, recruitment);
   const positionNameById =
     positions.length >= 2 ? new Map(positions.map((position) => [position._id, position.name])) : null;
-  // 削除したポジションの勤務は、シフト表と同じく既定のポジションとして伝える。
+  // 一覧にないポジションの勤務は、シフト表と同じく既定のポジションとして伝える。
   const defaultPositionName = positions.find((position) => position.isDefault)?.name;
 
   const entries = await Promise.all(

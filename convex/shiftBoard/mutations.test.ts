@@ -1469,11 +1469,57 @@ describe("shiftBoard/mutations", () => {
         ]);
       });
 
-      it("削除済みのポジションを含む保存は拒否し、保存済みの割当を置き換えない", async () => {
+      it("確定していない募集では、同じ店舗の削除済みのポジションの勤務を、そのポジションのまま保存する", async () => {
+        const t = convexTest(schema, modules);
+        const { shopId, recruitmentId, staffId1 } = await setupTestData(t);
+        await seedDefaultPosition(t, shopId);
+        // シフト表を開いたまま、別の画面でこのポジションを削除した場合に当たる。
+        const deletedPositionId = await t.run(async (ctx) =>
+          ctx.db.insert("positions", {
+            shopId,
+            name: "洗い場",
+            color: "#c2410c",
+            sortOrder: 1,
+            isDefault: false,
+            isDeleted: true,
+          }),
+        );
+
+        await t.withIdentity({ subject: "user_manager" }).mutation(api.shiftBoard.mutations.saveShiftAssignments, {
+          shopId,
+          expectedOrganizationId: await getExpectedOrganizationId(t, shopId),
+          recruitmentId,
+          assignments: [
+            {
+              staffId: staffId1,
+              date: "2026-01-20",
+              startTime: "10:00",
+              endTime: "18:00",
+              positionId: deletedPositionId,
+            },
+          ],
+        });
+
+        expect(await readStoredAssignments(t, recruitmentId)).toEqual([
+          {
+            recruitmentId,
+            staffId: staffId1,
+            date: "2026-01-20",
+            startTime: "10:00",
+            endTime: "18:00",
+            positionId: deletedPositionId,
+          },
+        ]);
+      });
+
+      it.each([
+        { name: "ほかの店舗の削除済みのポジション", isDeleted: true },
+        { name: "ほかの店舗の有効なポジション", isDeleted: false },
+      ])("$name を含む保存は拒否し、保存済みの割当を置き換えない", async ({ isDeleted }) => {
         const t = convexTest(schema, modules);
         const { shopId, recruitmentId, staffId1 } = await setupTestData(t);
         const positionId = await seedDefaultPosition(t, shopId);
-        const deletedPositionId = await t.run(async (ctx) => {
+        const otherPositionId = await t.run(async (ctx) => {
           await ctx.db.insert("shiftAssignments", {
             recruitmentId,
             staffId: staffId1,
@@ -1482,16 +1528,61 @@ describe("shiftBoard/mutations", () => {
             endTime: "12:00",
             positionId,
           });
+          const other = await seedManagerShop(ctx, {
+            subject: "deleted_position_other_manager",
+            email: "deleted-position-other@example.com",
+            shopName: "ほかの店舗",
+          });
+          return await ctx.db.insert("positions", {
+            shopId: other.shopId,
+            name: "洗い場",
+            color: "#c2410c",
+            sortOrder: 0,
+            isDefault: false,
+            isDeleted,
+          });
+        });
+        const before = await readStoredAssignments(t, recruitmentId);
+
+        await expect(
+          t.withIdentity({ subject: "user_manager" }).mutation(api.shiftBoard.mutations.saveShiftAssignments, {
+            shopId,
+            expectedOrganizationId: await getExpectedOrganizationId(t, shopId),
+            recruitmentId,
+            assignments: [
+              {
+                staffId: staffId1,
+                date: "2026-01-20",
+                startTime: "10:00",
+                endTime: "18:00",
+                positionId: otherPositionId,
+              },
+            ],
+          }),
+        ).rejects.toThrowError("Not found");
+
+        expect(await readStoredAssignments(t, recruitmentId)).toEqual(before);
+      });
+
+      it("確定した時点の一覧を持つ募集では、一覧にない削除済みのポジションを含む保存を拒否する", async () => {
+        const t = convexTest(schema, modules);
+        const { shopId, recruitmentId, staffId1 } = await setupTestData(t);
+        const positionId = await seedDefaultPosition(t, shopId);
+        const deletedPositionId = await t.run(async (ctx) => {
+          await ctx.db.patch(recruitmentId, {
+            status: "confirmed",
+            confirmedAt: 1_000,
+            confirmedPositions: [{ positionId, name: "シフト", color: "#3b82f6", isDefault: true }],
+          });
           return await ctx.db.insert("positions", {
             shopId,
-            name: "削除済み",
+            name: "洗い場",
             color: "#c2410c",
             sortOrder: 1,
             isDefault: false,
             isDeleted: true,
           });
         });
-        const before = await readStoredAssignments(t, recruitmentId);
 
         await expect(
           t.withIdentity({ subject: "user_manager" }).mutation(api.shiftBoard.mutations.saveShiftAssignments, {
@@ -1509,8 +1600,6 @@ describe("shiftBoard/mutations", () => {
             ],
           }),
         ).rejects.toThrowError("Not found");
-
-        expect(await readStoredAssignments(t, recruitmentId)).toEqual(before);
       });
 
       it("休憩が勤務の外に出る保存は構造化エラーで拒否し、保存済みの割当を置き換えない", async () => {
@@ -3013,7 +3102,7 @@ describe("shiftBoard/mutations", () => {
             kind: "custom",
             requirements: { kind: "time", bars: [bar(kitchenPositionId, "17:00", "22:00")] },
           });
-          return { hallPositionId, kitchenPositionId, weekdayTemplateId };
+          return { hallPositionId, kitchenPositionId, deletedPositionId, weekdayTemplateId };
         });
         return { ...base, ...ids };
       }
@@ -3059,6 +3148,61 @@ describe("shiftBoard/mutations", () => {
             { date: "2026-01-23", templateName: "集め方を変える前のテンプレート", requirements: null },
           ].map((snapshot) => ({ recruitmentId: ids.recruitmentId, shopId: ids.shopId, ...snapshot })),
         );
+      });
+
+      it("未確定から確定へ変わるとき、有効なポジションのあとに、勤務が使っている削除済みのポジションを印付きで写す。必要人数の写しには入れない", async () => {
+        const t = convexTest(schema, modules);
+        const ids = await seedStaffingSettings(t);
+        await t.run(async (ctx) => {
+          const insertDeleted = (name: string, sortOrder: number) =>
+            ctx.db.insert("positions", {
+              shopId: ids.shopId,
+              name,
+              color: "#9ca3af",
+              sortOrder,
+              isDefault: false,
+              isDeleted: true,
+            });
+          // 名前を付けないまま削除した最初のポジションは、ポジションを持たない勤務として扱うため写さない。
+          const unnamedDeletedId = await insertDeleted("シフト", 0);
+          // 勤務が使っていない削除済みのポジションも写さない。
+          await insertDeleted("使っていないポジション", 3);
+          for (const [staffId, date, positionId] of [
+            [ids.staffId1, "2026-01-20", ids.deletedPositionId],
+            [ids.staffId2, "2026-01-20", unnamedDeletedId],
+            [ids.staffId1, "2026-01-24", ids.hallPositionId],
+          ] as const) {
+            await ctx.db.insert("shiftAssignments", {
+              recruitmentId: ids.recruitmentId,
+              staffId,
+              date,
+              startTime: "10:00",
+              endTime: "15:00",
+              positionId,
+            });
+          }
+        });
+
+        await confirm(t, ids);
+
+        const recruitment = await t.run(async (ctx) => ctx.db.get(ids.recruitmentId));
+        expect(recruitment?.confirmedPositions).toEqual([
+          { positionId: ids.hallPositionId, name: "ホール", color: "#3b82f6", isDefault: true },
+          { positionId: ids.kitchenPositionId, name: "キッチン", color: "#3b82f6", isDefault: false },
+          {
+            positionId: ids.deletedPositionId,
+            name: "削除済みポジション",
+            color: "#3b82f6",
+            isDefault: false,
+            isDeleted: true,
+          },
+        ]);
+        // 必要人数の写しは、有効なポジションだけで作る。削除済みのポジションのバーは入らない。
+        const tuesday = (await readSnapshots(t)).find((snapshot) => snapshot.date === "2026-01-20");
+        expect(tuesday?.requirements).toEqual({
+          kind: "time",
+          bars: [bar(ids.hallPositionId, "09:00", "10:00"), bar(ids.hallPositionId, "09:00", "15:00")],
+        });
       });
 
       it("確定済みの募集の再確定と再通知では、テンプレートを直していても、保存した必要人数を書き直さない", async () => {

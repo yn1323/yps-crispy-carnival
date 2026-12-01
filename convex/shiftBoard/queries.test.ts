@@ -1398,6 +1398,154 @@ describe("shiftBoard/queries", () => {
     });
   });
 
+  describe("getShiftBoardData（削除したポジション）", () => {
+    const readBoard = (t: TestConvex<typeof schema>, ids: StaffingBoardIds) =>
+      t.withIdentity({ subject: STAFFING_MANAGER }).query(api.shiftBoard.queries.getShiftBoardData, {
+        ...ids.scope,
+        recruitmentId: ids.recruitmentId,
+        refreshDayKey: QUERY_REFRESH_DAY_KEY,
+      });
+    const activePositions = (ids: StaffingBoardIds) => [
+      { _id: ids.hallPositionId, name: "ホール", color: "#7c3aed", isDefault: false },
+      { _id: ids.kitchenPositionId, name: "キッチン", color: "#c2410c", isDefault: false },
+      { _id: ids.defaultPositionId, name: "シフト", color: "#3b82f6", isDefault: true },
+    ];
+    const insertDeletedPosition = (
+      t: TestConvex<typeof schema>,
+      shopId: Id<"shops">,
+      name: string,
+      sortOrder: number,
+    ) =>
+      t.run(async (ctx) =>
+        ctx.db.insert("positions", { shopId, name, color: "#16a34a", sortOrder, isDefault: false, isDeleted: true }),
+      );
+
+    it("勤務が使っている削除済みのポジションを、有効なポジションのあとに、並び順で削除済みの印付きで返す。使っていない削除済みと、ほかの店舗のポジションは返さない", async () => {
+      const t = convexTest(schema, modules);
+      const ids = await seedStaffingBoard(t);
+      const washPositionId = await insertDeletedPosition(t, ids.shopId, "洗い場", 5);
+      await insertDeletedPosition(t, ids.shopId, "使っていないポジション", 4);
+      const assignments = [
+        {
+          staffId: ids.submittedStaffId,
+          date: "2026-08-17",
+          startTime: "10:00",
+          endTime: "15:00",
+          positionId: washPositionId,
+        },
+        {
+          staffId: ids.submittedStaffId,
+          date: "2026-08-18",
+          startTime: "10:00",
+          endTime: "15:00",
+          positionId: ids.deletedPositionId,
+        },
+        // ほかの店舗のポジションを指す勤務は、保存で拒否するため本来はない。読み取りでも一覧へ足さない。
+        {
+          staffId: ids.unsubmittedStaffId,
+          date: "2026-08-17",
+          startTime: "10:00",
+          endTime: "15:00",
+          positionId: ids.otherPositionId,
+        },
+      ];
+      await seedAssignments(t, ids.recruitmentId, assignments);
+
+      const result = await readBoard(t, ids);
+
+      expect(result?.positions).toEqual([
+        ...activePositions(ids),
+        {
+          _id: ids.deletedPositionId,
+          name: "削除済みポジション",
+          color: "#dc2626",
+          isDefault: false,
+          isDeleted: true,
+        },
+        { _id: washPositionId, name: "洗い場", color: "#16a34a", isDefault: false, isDeleted: true },
+      ]);
+      // 勤務は、削除済みのポジションを指したまま返す。
+      expect(byDateAndStaff(result?.shiftAssignments ?? [])).toEqual(byDateAndStaff(assignments));
+    });
+
+    it("名前が仮の名前のままの削除済みのポジションは返さない。その勤務は、ポジションを持たない勤務として返す", async () => {
+      const t = convexTest(schema, modules);
+      const ids = await seedStaffingBoard(t);
+      const unnamedPositionId = await insertDeletedPosition(t, ids.shopId, "シフト", 0);
+      await seedAssignments(t, ids.recruitmentId, [
+        {
+          staffId: ids.submittedStaffId,
+          date: "2026-08-17",
+          startTime: "10:00",
+          endTime: "15:00",
+          positionId: unnamedPositionId,
+        },
+      ]);
+
+      const result = await readBoard(t, ids);
+
+      expect(result?.positions).toEqual(activePositions(ids));
+      expect(result?.shiftAssignments.map((assignment) => assignment.positionId)).toEqual([unnamedPositionId]);
+    });
+
+    it("有効なポジションを分けていない店舗では、勤務が使っている削除済みのポジションを返さない", async () => {
+      const t = convexTest(schema, modules);
+      const ids = await seedStaffingBoard(t);
+      // すべてのポジションを削除して、ポジションを追加していない状態へ戻した店舗に当たる。
+      await t.run(async (ctx) => {
+        await ctx.db.patch(ids.hallPositionId, { isDeleted: true });
+        await ctx.db.patch(ids.kitchenPositionId, { isDeleted: true });
+      });
+      await seedAssignments(t, ids.recruitmentId, [
+        {
+          staffId: ids.submittedStaffId,
+          date: "2026-08-17",
+          startTime: "10:00",
+          endTime: "15:00",
+          positionId: ids.hallPositionId,
+        },
+      ]);
+
+      const result = await readBoard(t, ids);
+
+      expect(result?.positions).toEqual([
+        { _id: ids.defaultPositionId, name: "シフト", color: "#3b82f6", isDefault: true },
+      ]);
+    });
+
+    it("確定した時点の一覧を持つ募集では、その一覧を、削除済みの印を付けたまま返す", async () => {
+      const t = convexTest(schema, modules);
+      const ids = await seedStaffingBoard(t, { status: "confirmed" });
+      await t.run(async (ctx) =>
+        ctx.db.patch(ids.recruitmentId, {
+          confirmedPositions: [
+            { positionId: ids.hallPositionId, name: "ホール", color: "#7c3aed", isDefault: true },
+            {
+              positionId: ids.deletedPositionId,
+              name: "削除済みポジション",
+              color: "#dc2626",
+              isDefault: false,
+              isDeleted: true,
+            },
+          ],
+        }),
+      );
+
+      const result = await readBoard(t, ids);
+
+      expect(result?.positions).toEqual([
+        { _id: ids.hallPositionId, name: "ホール", color: "#7c3aed", isDefault: true },
+        {
+          _id: ids.deletedPositionId,
+          name: "削除済みポジション",
+          color: "#dc2626",
+          isDefault: false,
+          isDeleted: true,
+        },
+      ]);
+    });
+  });
+
   describe("getShiftBoardStaffing", () => {
     // AIを使える環境かどうかは環境変数で決まるため、実行する環境に左右されないよう、設定のない状態にそろえる。
     beforeEach(() => {
@@ -2013,6 +2161,51 @@ describe("shiftBoard/queries", () => {
         unsetDay("2026-08-22", "confirmed"),
         unsetDay("2026-08-23", "confirmed"),
       ]);
+    });
+
+    it("確定済みの募集では、確定した時点で削除済みだったポジションを、スキルと必要人数の扱いから除く", async () => {
+      const t = convexTest(schema, modules);
+      const ids = await seedStaffingBoard(t, { status: "confirmed" });
+      await t.run(async (ctx) => {
+        await ctx.db.patch(ids.recruitmentId, {
+          confirmedPositions: [
+            { positionId: ids.hallPositionId, name: "ホール", color: "#7c3aed", isDefault: true },
+            {
+              positionId: ids.deletedPositionId,
+              name: "削除済みポジション",
+              color: "#dc2626",
+              isDefault: false,
+              isDeleted: true,
+            },
+          ],
+        });
+        await ctx.db.patch(ids.submittedStaffId, {
+          positionSkills: [
+            { positionId: ids.hallPositionId, level: "newcomer" },
+            { positionId: ids.deletedPositionId, level: "unavailable" },
+          ],
+        });
+        await ctx.db.insert("recruitmentStaffingSnapshots", {
+          recruitmentId: ids.recruitmentId,
+          shopId: ids.shopId,
+          date: "2026-08-17",
+          templateName: "平日",
+          requirements: {
+            kind: "time",
+            bars: [bar(ids.hallPositionId, "09:00", "12:00"), bar(ids.deletedPositionId, "09:00", "12:00")],
+          },
+        });
+      });
+
+      const result = await getStaffing(t, ids);
+
+      expect(result?.staffProfiles).toEqual([
+        { staffId: ids.submittedStaffId, positionSkills: [{ positionId: ids.hallPositionId, level: "newcomer" }] },
+      ]);
+      expect(result?.days.find((day) => day.date === "2026-08-17")?.requirements).toEqual({
+        kind: "time",
+        bars: [bar(ids.hallPositionId, "09:00", "12:00")],
+      });
     });
 
     describe("AIでの作成の残りの回数", () => {
