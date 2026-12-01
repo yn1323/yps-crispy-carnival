@@ -21,6 +21,7 @@ import type {
   ActionInboxAction,
   ActionInboxActionContext,
   ActionInboxCategory,
+  ActionInboxGuidance,
   ActionInboxItem,
   ActionInboxItemCategory,
   ActionInboxMetadataItem,
@@ -382,7 +383,7 @@ function ActionCard({
           >
             {item.title}
           </Text>
-          {shouldShowRetryGuidance && <RetryGuidance />}
+          {item.guidance ? <CauseGuidance guidance={item.guidance} /> : shouldShowRetryGuidance && <RetryGuidance />}
         </Stack>
 
         <Metadata gridColumn="2" gridRow="3" values={item.metadata} />
@@ -425,6 +426,19 @@ function ActionCard({
           )}
         </Stack>
       </Box>
+    </Box>
+  );
+}
+
+function CauseGuidance({ guidance }: { guidance: ActionInboxGuidance }) {
+  return (
+    <Box mt={1} mb={0.5} borderWidth="1px" borderColor="gray.200" bg="gray.50" borderRadius="md" px={3} py={2.5}>
+      <Text fontSize="sm" lineHeight="tall" color="gray.800">
+        {guidance.cause}
+      </Text>
+      <Text fontSize="xs" lineHeight="tall" color="gray.700">
+        {guidance.action}
+      </Text>
     </Box>
   );
 }
