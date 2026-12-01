@@ -33,6 +33,13 @@ Dashboardの「要対応」も同じスタッフ申請・通知失敗カード�
 `email.failed`、`email.bounced`、`email.suppressed`を受信した場合は猶予を打ち切って即時に`sendFailed`へ移る。
 専用期限がない導入前の`email.delivery_delayed`状態は、既存データ互換のため`sendFailed`として読む。
 
+通知と管理者招待のカードは、Resendのbounceから届かなかった理由を読み取れた場合に、注意書きの代わりとして、理由と次にすることを灰色の枠で表示する。
+対象は`Permanent`の`General`と、`Transient`の`MailboxFull`の2種類だけである。
+管理者招待で理由を表示するのは、`sendFailed`で、招待の現在のバージョンに対応するOutboxの最後のprovider eventが`email.bounced`の場合に限る。
+管理者招待には送ったあとにメールアドレスを変える操作がない。
+そのため`Permanent`の`General`では、招待を取り消して正しいメールアドレスで招待し直すよう案内する。
+通知のカードの条件と、保存する値は[通知不達Dashboard](./notification-failure-dashboard.md)の表示ルールを参照する。
+
 ## 読み取りと追加取得
 
 - `api.appOrganization.actionInboxQueries.getActionInbox`が4種類を最小DTOへ投影する。

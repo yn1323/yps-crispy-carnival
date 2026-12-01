@@ -10,13 +10,14 @@
 
 - `src/components/features/Dashboard/HeroSummary/index.tsx` — 「要対応」に不達通知の件数と開閉パネルを表示する
 - `src/components/features/Dashboard/NotificationFailureRecovery/` — open 不達通知query、個別/一斉再通知、再送せず破棄するmutation、受付済み状態を所有する
-- `src/components/features/ActionInbox/` — Dashboardと`/actions`で共有する不達通知カード、退場animation、確認Dialog
+- `src/components/features/ActionInbox/` — Dashboardと`/actions`で共有する不達通知カード、届かなかった理由の案内文（`bounceGuidance.ts`）、退場animation、確認Dialog
 
 ### バックエンド（`convex/`）
 
 - `convex/notificationOutbox/queries.ts` — `notificationFailureInbox` の open 件をUI向けDTOで返す
 - `convex/notificationOutbox/mutations.ts` — 個別/一斉再通知を受け付けて対象 failure を `retrying` にするほか、無視操作を `resolved/dismissed` として記録する
-- `convex/notificationOutbox/resendWebhook.ts` — Resend provider の配送遅延・失敗を履歴と現在状態へ反映する
+- `convex/notificationOutbox/resendWebhook.ts` — Resend provider の配送遅延・失敗を履歴と現在状態へ反映する。`email.bounced`ではカードで案内する2種類の理由を読み取る
+- `convex/notificationOutbox/failureEligibility.ts` — 一覧に出す不達の判定と、不達に理由を付ける条件の判定
 - `convex/notificationOutbox/resendDelayedFailure.ts` — 最初の配送遅延から30分の猶予期限をOutboxごとに保持する
 - `convex/notification/actions.ts` / `convex/notification/reminderActions.ts` — enqueue/preparation 失敗の再通知を1スタッフ・1募集単位でOutboxに載せる
 - `convex/notificationOutbox/failureReminderActions.ts` / `failureReminderQueries.ts` — open 不達通知がある店舗のmanagerへ日次リマインダーを送る（cron `notification-failure-reminder-digest`）
@@ -60,8 +61,23 @@
 - 通知種別が`通知`（`other` = どの通知種別にもマッピングされないcontext）の不達は、管理画面から対応できる対象として扱わず、一覧・要対応有無（HeroSummaryの「送れなかった通知がN件あります」）・日次リマインダーのいずれにも出さない。判定は`isManagerActionableNotificationFailure`（`convex/notificationOutbox/failureResend.ts`）。記録自体は`notificationFailureInbox`に残す（配送ログ・Resend webhook突合のため）。
 - 個別の`resendFailure`は、IDを直接指定した`other`由来のOutbox失敗にactionable判定を再適用しない。管理画面の非表示とpublic mutationの保証を揃えるかは、[現行コードとの差分調査](../plans/2026-07-23_doc現行コード差分調査.md#4-コードと文書のどちらを直すか決める差分)に残す。
 - 募集に紐づく不達は、対象 `recruitments` が非削除かつ `status = open` の場合だけ一覧・要対応有無・日次リマインダー・一斉再通知の対象にする。募集終了後の不達行は記録としては残すが、Dashboard では扱わない。
-- エラー理由、スタッフID、解決済み操作は表示しない。
-- 不達理由を画面では断定せず、何度も失敗する場合はスタッフの通知先やLINE連携状態を確認し、問題が見つからなければ時間をおいて再送するよう案内する。
+- スタッフID、解決済み操作は表示しない。
+- 届かなかった理由を表示するのは、Resendの`email.bounced`のうち、bounceの`type`と`subType`が次の2種類の場合だけとする。
+  カードのタイトルの下に、注意書きの代わりとして、理由と次にすることを灰色の枠で表示する。
+  表示する文は`src/components/features/ActionInbox/bounceGuidance.ts`に置く。
+
+  | `type` | `subType` | 保存する値 | 案内の内容 |
+  |---|---|---|---|
+  | `Permanent` | `General` | `permanent` | メールアドレスの誤りと、正しいメールアドレスへの変更 |
+  | `Transient` | `MailboxFull` | `mailbox_full` | メールボックスの容量不足と、空き容量を作ってもらってからの再送 |
+
+- 理由を表示する条件は、失敗の記録が`sourceType = provider`、`channel = email`、`lastError = email_delivery_bounced`で、同じ店舗のOutboxの最後のprovider eventが`email.bounced`であり、そのOutboxに理由が保存されていることである。
+  `listOpenFailures`と`/actions`のqueryは、この条件を満たす不達だけに`bounceReason`を付けて返す。
+- ほかの種類のbounce、`email.failed`、`email.suppressed`、配送遅延、LINEの不達、送信時のエラー、理由を保存する前に記録された不達は、理由を画面で断定しない。
+  注意書き「※何度も失敗する場合はこちらを確認ください」を表示し、何度も失敗する場合はスタッフの通知先やLINE連携状態を確認し、問題が見つからなければ時間をおいて再送するよう案内する。
+- Webhookが`data.bounce`から読むのは`type`と`subType`だけで、Outboxの`resendBounceReason`には上の2つの値だけを保存する。
+  受信側サーバーの文（`message`、`diagnosticCode`）は個人情報を含みうるため、読まず、保存もログ出力もしない。
+  理由を保存したあとに、理由を読み取れないbounce、ほかのprovider event、配信成功を受信した場合は、保存した理由を消す。
 - メール channel の不達には、スタッフ詳細で登録メールアドレスを確認すること、問題が見つからなければ時間をおいて再送すること、メールを利用できない場合は対象店舗のLINE連携リンクを案内できることを補足する。
 - Resend provider由来の失敗・拒否・抑止は、既存行と同じ`送れなかった通知`として即時表示する。
   配送遅延は通知履歴へすぐ表示するが、最初の遅延から30分間は要対応へ表示せず、期限切れ回収後に同じ`送れなかった通知`として表示する。

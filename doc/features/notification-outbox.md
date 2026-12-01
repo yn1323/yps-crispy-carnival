@@ -91,6 +91,9 @@ LINE / メール通知を同期送信せず、Convex の `notificationOutbox` �
 - `RESEND_WEBHOOK_SECRET` と `svix-*` headersで上限内のraw bodyを変更せずに署名検証し、検証後だけJSON objectをparseしてDBへ反映する。
   `email.delivered`はメールサーバー到達として履歴へ反映する。
   `email.failed` / `email.bounced` / `email.suppressed`は要対応Inboxへ即時反映し、`email.delivery_delayed`は対応する履歴へ即時反映したうえで30分の猶予を開始する。
+- `email.bounced`では`data.bounce`の`type`と`subType`だけを読み、要対応のカードで案内する2種類に当たる場合だけ、`notificationOutbox.resendBounceReason`へ`permanent`または`mailbox_full`を保存する。
+  受信側サーバーの文（`message`、`diagnosticCode`）は読まない。
+  表示する条件は[通知不達Dashboard](./notification-failure-dashboard.md)の表示ルールを参照する。
 - 配送遅延の猶予期限は最初の`email.delivery_delayed`の`occurredAt`から30分後で固定し、同じOutboxの遅延eventを再受信しても延長しない。
   猶予中はFailureInboxや管理者招待の`sendFailed`を作らず、1分間隔cronが期限切れを回収した時点で既存の失敗経路へ昇格する。
 - 猶予中により新しい`email.delivered`を受信した場合は期限を削除して失敗扱いにしない。
