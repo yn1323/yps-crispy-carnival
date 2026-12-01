@@ -1,5 +1,6 @@
 import { v } from "convex/values";
 import {
+  RESEND_BOUNCE_REASONS,
   RESEND_PROVIDER_DELIVERY_STATUSES,
   RESEND_PROVIDER_EVENT_TYPES,
   RESEND_PROVIDER_ISSUE_EVENT_TYPES,
@@ -77,6 +78,12 @@ export const resendProviderDeliveryStatusValidator = v.union(
   v.literal(RESEND_PROVIDER_DELIVERY_STATUSES[1]),
   v.literal(RESEND_PROVIDER_DELIVERY_STATUSES[2]),
   v.literal(RESEND_PROVIDER_DELIVERY_STATUSES[3]),
+);
+
+// 保存するのはこの2つのliteralだけにし、providerのbounce messageは持たない。
+export const resendBounceReasonValidator = v.union(
+  v.literal(RESEND_BOUNCE_REASONS[0]),
+  v.literal(RESEND_BOUNCE_REASONS[1]),
 );
 
 export const notificationFailureInboxSourceTypeValidator = v.union(

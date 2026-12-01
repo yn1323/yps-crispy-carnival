@@ -37,6 +37,7 @@ import {
   notificationOutboxStatusValidator,
   notificationPayloadValidator,
   notificationPurposeValidator,
+  resendBounceReasonValidator,
   resendProviderDeliveryStatusValidator,
   resendProviderEventTypeValidator,
   resendProviderIssueEventTypeValidator,
@@ -1161,6 +1162,8 @@ const schema = defineSchema({
     resendLastEventType: v.optional(resendProviderIssueEventTypeValidator),
     resendLastEventAt: v.optional(v.number()),
     resendDeliveryStatus: v.optional(resendProviderDeliveryStatusValidator),
+    // 最後のprovider eventが`email.bounced`で、理由を読み取れたときだけ持つ。
+    resendBounceReason: v.optional(resendBounceReasonValidator),
     createdAt: v.number(),
     updatedAt: v.number(),
   })

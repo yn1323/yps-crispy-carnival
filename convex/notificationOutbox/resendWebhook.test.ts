@@ -9,6 +9,9 @@ import { RESEND_DELAYED_FAILURE_GRACE_MS, RESEND_WEBHOOK_BODY_MAX_BYTES } from "
 const RAW_SECRET = "test-resend-webhook-secret";
 const WEBHOOK_SECRET = `whsec_${bytesToBase64(new TextEncoder().encode(RAW_SECRET))}`;
 const NOW = new Date("2026-06-22T05:23:00.000Z").getTime();
+// 受信側サーバーの文の代わり。保存にもログにも残らないことを確かめるために使う。
+const BOUNCE_MESSAGE = "550 5.1.1 mail-staff@example.com user unknown";
+const BOUNCE_DIAGNOSTIC_CODE = "smtp; 550 5.1.1 The email account that you tried to reach does not exist";
 
 describe("notificationOutbox/resendWebhook", () => {
   beforeEach(() => {
@@ -20,6 +23,7 @@ describe("notificationOutbox/resendWebhook", () => {
   afterEach(() => {
     vi.useRealTimers();
     vi.unstubAllEnvs();
+    vi.restoreAllMocks();
   });
 
   it("署名不正ならDBを更新しない", async () => {
@@ -301,6 +305,171 @@ describe("notificationOutbox/resendWebhook", () => {
     expect(afterNewer.outbox?.resendLastEventAt).toBe(Date.parse("2026-06-22T05:25:00.000Z"));
   });
 
+  it.each([
+    ["Permanent / General", { type: "Permanent", subType: "General" }, "permanent"],
+    ["Transient / MailboxFull", { type: "Transient", subType: "MailboxFull" }, "mailbox_full"],
+  ] as const)(
+    "署名済みbounced（%s）は理由を送信記録に残し、受信側サーバーの文を保存もログ出力もしない",
+    async (_label, bounce, expectedReason) => {
+      const consoleSpies = (["log", "info", "warn", "error", "debug"] as const).map((method) =>
+        vi.spyOn(console, method).mockImplementation(() => undefined),
+      );
+      const t = convexTest(schema, modules);
+      const ids = await seedSentEmailOutbox(t, "email_bounce_reason");
+
+      const response = await postProviderEvent(
+        t,
+        "svix_bounce_reason",
+        withBounce(providerEmailEvent("email.bounced", "email_bounce_reason", ids.outboxId), {
+          ...bounce,
+          message: BOUNCE_MESSAGE,
+          diagnosticCode: [BOUNCE_DIAGNOSTIC_CODE],
+        }),
+      );
+
+      expect(response.status).toBe(200);
+      const state = await t.run(async (ctx) => ({
+        outbox: await ctx.db.get(ids.outboxId),
+        events: await ctx.db.query("notificationDeliveryEvents").collect(),
+        failures: await ctx.db.query("notificationFailureInbox").collect(),
+        histories: await ctx.db.query("notificationHistory").collect(),
+      }));
+      expect(state.outbox).toMatchObject({
+        resendLastEventType: "email.bounced",
+        resendDeliveryStatus: "bounced",
+        resendBounceReason: expectedReason,
+      });
+      expect(state.events).toHaveLength(1);
+      expect(state.failures).toHaveLength(1);
+      expect(state.histories).toHaveLength(1);
+      const stored = JSON.stringify(state);
+      expect(stored).not.toContain(BOUNCE_MESSAGE);
+      expect(stored).not.toContain(BOUNCE_DIAGNOSTIC_CODE);
+      const logged = JSON.stringify(consoleSpies.flatMap((spy) => spy.mock.calls));
+      expect(logged).not.toContain(BOUNCE_MESSAGE);
+      expect(logged).not.toContain(BOUNCE_DIAGNOSTIC_CODE);
+    },
+  );
+
+  it.each([
+    ["Permanent / NoEmail", { type: "Permanent", subType: "NoEmail" }],
+    ["Transient / General", { type: "Transient", subType: "General" }],
+    ["Transient / MessageTooLarge", { type: "Transient", subType: "MessageTooLarge" }],
+    ["Transient / ContentRejected", { type: "Transient", subType: "ContentRejected" }],
+    ["Transient / AttachmentRejected", { type: "Transient", subType: "AttachmentRejected" }],
+    ["Undetermined / Undetermined", { type: "Undetermined", subType: "Undetermined" }],
+    ["Permanent / MailboxFull", { type: "Permanent", subType: "MailboxFull" }],
+    ["一覧にないsubType", { type: "Permanent", subType: "Suppressed" }],
+    ["大文字と小文字が違う値", { type: "permanent", subType: "general" }],
+    ["subTypeが欠けた値", { type: "Permanent" }],
+    ["typeが欠けた値", { subType: "MailboxFull" }],
+    ["文字列でない値", { type: ["Permanent"], subType: { value: "General" } }],
+    ["objectでないbounce", "Permanent General"],
+    ["nullのbounce", null],
+    ["bounceなし", undefined],
+  ])("署名済みbounced（%s）は理由を残さず、今までどおり要対応へ出す", async (_label, bounce) => {
+    const t = convexTest(schema, modules);
+    const ids = await seedSentEmailOutbox(t, "email_bounce_without_reason");
+    const event = providerEmailEvent("email.bounced", "email_bounce_without_reason", ids.outboxId);
+
+    const response = await postProviderEvent(
+      t,
+      "svix_bounce_without_reason",
+      bounce === undefined ? event : withBounce(event, bounce),
+    );
+
+    expect(response.status).toBe(200);
+    const state = await t.run(async (ctx) => ({
+      outbox: await ctx.db.get(ids.outboxId),
+      failures: await ctx.db.query("notificationFailureInbox").collect(),
+    }));
+    expect(state.outbox).toMatchObject({ resendLastEventType: "email.bounced", resendDeliveryStatus: "bounced" });
+    expect(state.outbox).not.toHaveProperty("resendBounceReason");
+    expect(state.failures).toEqual([
+      expect.objectContaining({ sourceType: "provider", status: "open", lastError: "email_delivery_bounced" }),
+    ]);
+  });
+
+  it.each([
+    ["email.failed", "failed"],
+    ["email.suppressed", "suppressed"],
+    ["email.delivery_delayed", "delivery_delayed"],
+  ] as const)("bounce以外の%sにbounceが付いていても理由を残さない", async (eventType, deliveryStatus) => {
+    const t = convexTest(schema, modules);
+    const ids = await seedSentEmailOutbox(t, "email_non_bounce_with_bounce");
+
+    await postProviderEvent(
+      t,
+      "svix_non_bounce_with_bounce",
+      withBounce(providerEmailEvent(eventType, "email_non_bounce_with_bounce", ids.outboxId), {
+        type: "Permanent",
+        subType: "General",
+      }),
+    );
+
+    const outbox = await t.run(async (ctx) => await ctx.db.get(ids.outboxId));
+    expect(outbox).toMatchObject({ resendLastEventType: eventType, resendDeliveryStatus: deliveryStatus });
+    expect(outbox).not.toHaveProperty("resendBounceReason");
+  });
+
+  it.each([
+    ["理由を読み取れないbounced", "email.bounced", { type: "Undetermined", subType: "Undetermined" }],
+    ["email.failed", "email.failed", undefined],
+    ["email.suppressed", "email.suppressed", undefined],
+    ["email.delivered", "email.delivered", undefined],
+  ] as const)("理由を残したあとの%sで、前の理由を消す", async (_label, eventType, bounce) => {
+    const t = convexTest(schema, modules);
+    const ids = await seedSentEmailOutbox(t, "email_bounce_reason_cleared");
+    await postProviderEvent(
+      t,
+      "svix_bounce_reason_before_clear",
+      withBounce(
+        providerEmailEvent("email.bounced", "email_bounce_reason_cleared", ids.outboxId, "2026-06-22T05:24:00.000Z"),
+        { type: "Transient", subType: "MailboxFull" },
+      ),
+    );
+    const before = await t.run(async (ctx) => await ctx.db.get(ids.outboxId));
+    expect(before).toMatchObject({ resendBounceReason: "mailbox_full" });
+
+    const laterEvent = providerEmailEvent(
+      eventType,
+      "email_bounce_reason_cleared",
+      ids.outboxId,
+      "2026-06-22T05:25:00.000Z",
+    );
+    await postProviderEvent(t, "svix_bounce_reason_clear", bounce ? withBounce(laterEvent, bounce) : laterEvent);
+
+    const after = await t.run(async (ctx) => await ctx.db.get(ids.outboxId));
+    expect(after).toMatchObject({ resendLastEventAt: Date.parse("2026-06-22T05:25:00.000Z") });
+    expect(after).not.toHaveProperty("resendBounceReason");
+  });
+
+  it("理由を残したあとに届いた古いeventでは、理由を消さない", async () => {
+    const t = convexTest(schema, modules);
+    const ids = await seedSentEmailOutbox(t, "email_bounce_reason_stale");
+    await postProviderEvent(
+      t,
+      "svix_bounce_reason_newer",
+      withBounce(
+        providerEmailEvent("email.bounced", "email_bounce_reason_stale", ids.outboxId, "2026-06-22T05:24:00.000Z"),
+        { type: "Permanent", subType: "General" },
+      ),
+    );
+
+    await postProviderEvent(
+      t,
+      "svix_bounce_reason_older",
+      providerEmailEvent("email.failed", "email_bounce_reason_stale", ids.outboxId, "2026-06-22T05:23:30.000Z"),
+    );
+
+    const outbox = await t.run(async (ctx) => await ctx.db.get(ids.outboxId));
+    expect(outbox).toMatchObject({
+      resendLastEventType: "email.bounced",
+      resendLastEventAt: Date.parse("2026-06-22T05:24:00.000Z"),
+      resendBounceReason: "permanent",
+    });
+  });
+
   it("履歴のない既存Outboxでも新しいdeliveredはprovider由来の警告を解消する", async () => {
     const t = convexTest(schema, modules);
     const ids = await seedSentEmailOutbox(t, "email_legacy_without_history", { withHistory: false });
@@ -420,6 +589,10 @@ function providerEmailEvent(
       tags: outboxId ? { shiftori_outbox_id: outboxId } : {},
     },
   };
+}
+
+function withBounce(event: ReturnType<typeof providerEmailEvent>, bounce: unknown) {
+  return { ...event, data: { ...event.data, bounce } };
 }
 
 async function postProviderEvent(
