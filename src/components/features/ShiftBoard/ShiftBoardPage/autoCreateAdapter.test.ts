@@ -5,6 +5,7 @@ import { validateShiftAssignments } from "@/convex/shiftBoard/validation";
 import { computeAssignmentWarnings } from "@/src/domains/shift/assignmentWarnings";
 import { applyAutoAssignments } from "@/src/domains/shift/autoAssignments";
 import { buildAssignments } from "@/src/domains/shift/buildAssignments";
+import { DELETED_POSITION_COLOR } from "@/src/domains/shift/constants";
 import { getDateRange } from "@/src/domains/shift/date";
 import type { PositionType, StaffType } from "@/src/domains/shift/types";
 import type { ShiftBoardData, ShiftBoardStaffingData } from "../types";
@@ -239,7 +240,7 @@ describe("自動作成の入力（toAutoCreateInput）", () => {
     const positions: PositionType[] = [
       { id: hallId, name: "ホール", color: "#0d9488", isDefault: true },
       { id: kitchenId, name: "キッチン", color: "#f97316", isDefault: false },
-      { id: washId, name: "洗い場（削除済み）", color: "#a78bfa", isDefault: false, isDeleted: true },
+      { id: washId, name: "洗い場（削除済み）", color: DELETED_POSITION_COLOR, isDefault: false, isDeleted: true },
     ];
 
     const input = toAutoCreateInput({

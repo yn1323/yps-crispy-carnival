@@ -4,6 +4,7 @@ import { act, renderHook } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Id } from "@/convex/_generated/dataModel";
+import { DELETED_POSITION_COLOR } from "@/src/domains/shift/constants";
 import type { ShiftData } from "@/src/domains/shift/types";
 import { ManagerShopScopeProvider } from "@/src/providers/ManagerShopScopeProvider";
 import type { ShiftBoardData } from "../types";
@@ -384,7 +385,7 @@ describe("シフトボードからの出力", () => {
     ]);
   });
 
-  it("削除したあとも勤務が使っているポジションは、シフト表の「（削除済み）」を付けずに、元の名前で出力へ渡す", () => {
+  it("削除したあとも勤務が使っているポジションは、シフト表では「（削除済み）」付きの灰色で出し、出力へは元の名前と色で渡す", () => {
     const washId = "position-wash" as Id<"positions">;
     const { result } = renderInitialized({
       ...data,
@@ -394,10 +395,10 @@ describe("シフトボードからの出力", () => {
       ],
       shiftAssignments: [{ staffId, date: "2099-01-20", startTime: "09:00", endTime: "17:00", positionId: washId }],
     });
-    // シフト表では、印を付けた名前で出す。
-    expect(result.current.viewModel.shiftForm.positions.map((position) => position.name)).toEqual([
-      "シフト",
-      "洗い場（削除済み）",
+    // シフト表では、印を付けた名前と、決まった灰色で出す。
+    expect(result.current.viewModel.shiftForm.positions.map(({ name, color }) => ({ name, color }))).toEqual([
+      { name: "シフト", color: "#3b82f6" },
+      { name: "洗い場（削除済み）", color: DELETED_POSITION_COLOR },
     ]);
 
     act(() => result.current.intents.onOpenExport());

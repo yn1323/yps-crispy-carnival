@@ -1,7 +1,7 @@
 import type { Id } from "@/convex/_generated/dataModel";
 import { mergeBreaks } from "@/src/domains/shift/breaks";
 import { canonicalizeTimeAssignments } from "@/src/domains/shift/buildAssignments";
-import { DEFAULT_POSITION } from "@/src/domains/shift/constants";
+import { DEFAULT_POSITION, DELETED_POSITION_COLOR } from "@/src/domains/shift/constants";
 import { resolveDisplayShiftLine } from "@/src/domains/shift/resolveDisplayShiftLine";
 import { minutesToTime } from "@/src/domains/shift/time";
 import type { PositionType, ShiftData, ShiftTimeRange, StaffType } from "@/src/domains/shift/types";
@@ -51,14 +51,16 @@ const getShiftTypeOptionIdForRange = (
 
 /**
  * シフト表のポジションを、ShiftFormへ渡す形にする。
- * 削除したあとも勤務が使っているポジションは、名前を「洗い場（削除済み）」の形にし、削除済みの印を残す。
- * 削除したスタッフの名前（「名前（削除済み）」）と同じ形にする。出力と通知には、元の名前を使う。
+ * 削除したあとも勤務が使っているポジションは、名前を「洗い場（削除済み）」の形にし、色を決まった灰色にして、削除済みの印を残す。
+ * 名前は、削除したスタッフの名前（「名前（削除済み）」）と同じ形にする。
+ * 灰色にするのは、店舗が選んだ色のままだと、有効なポジションと見分けにくいためである。
+ * 出力は元の名前と色を使い、通知は元の名前を使う。
  */
 export const toShiftFormPositions = (positions: ShiftBoardData["positions"]): PositionType[] =>
   positions.map((position) => ({
     id: position._id,
     name: position.isDeleted ? `${position.name}（削除済み）` : position.name,
-    color: position.color,
+    color: position.isDeleted ? DELETED_POSITION_COLOR : position.color,
     isDefault: position.isDefault,
     ...(position.isDeleted ? { isDeleted: true } : {}),
   }));
@@ -66,7 +68,7 @@ export const toShiftFormPositions = (positions: ShiftBoardData["positions"]): Po
 /**
  * ConvexデータをShiftForm用の表示データへ決定的に変換する。
  * `createsRequestCandidates`がfalseのときは、希望から勤務の候補を作らず、希望は点線の枠だけで示す。
- * 一覧にあるポジションの勤務は、削除済みのものもID、名前、色を保つ。一覧にないポジションの勤務は、既定のポジションへ寄せる。
+ * 一覧にあるポジションの勤務は、削除済みのものもIDを保ち、toShiftFormPositionsの名前と色で表示する。一覧にないポジションの勤務は、既定のポジションへ寄せる。
  */
 export const buildShiftData = (
   data: ShiftBoardData,

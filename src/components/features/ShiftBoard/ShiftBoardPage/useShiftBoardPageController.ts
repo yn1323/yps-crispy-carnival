@@ -184,7 +184,7 @@ export const useShiftBoardPageController = (
         .sort((a, b) => (a.displayOrder ?? Number.POSITIVE_INFINITY) - (b.displayOrder ?? Number.POSITIVE_INFINITY))
     );
   }, [data.staffs, displayOrderByStaffId, positionSkillsByStaffId]);
-  // 削除したあとも勤務が使っているポジションは、「洗い場（削除済み）」の形の名前で、削除済みの印を付けて渡す。
+  // 削除したあとも勤務が使っているポジションは、「洗い場（削除済み）」の形の名前と決まった灰色で、削除済みの印を付けて渡す。
   const positions = useMemo(
     () => (data.positions.length > 0 ? toShiftFormPositions(data.positions) : [DEFAULT_POSITION]),
     [data.positions],

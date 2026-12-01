@@ -1,6 +1,7 @@
 import type { ExtractAtomValue } from "jotai";
 import { createStore } from "jotai/vanilla";
 import { describe, expect, it } from "vitest";
+import { DELETED_POSITION_COLOR } from "@/src/domains/shift/constants";
 import { timeToMinutes } from "@/src/domains/shift/time";
 import type { PositionSegment, PositionType, ShiftData, StaffType } from "@/src/domains/shift/types";
 import { DEFAULT_TIME_PATTERN } from "@/src/domains/shop/submissionPattern";
@@ -1184,11 +1185,11 @@ describe("次に入れるポジション（nextWorkPositionAtom / restoreRemembe
 });
 
 describe("削除したあとも勤務が使っているポジション", () => {
-  // 管理者のシフト表は、削除済みのポジションを、名前に「（削除済み）」を付け、印を付けて渡す。
+  // 管理者のシフト表は、削除済みのポジションを、名前に「（削除済み）」を付け、決まった灰色にして、印を付けて渡す。
   const wash: PositionType = {
     id: "position-3",
     name: "洗い場（削除済み）",
-    color: "#a78bfa",
+    color: DELETED_POSITION_COLOR,
     isDefault: false,
     isDeleted: true,
   };
