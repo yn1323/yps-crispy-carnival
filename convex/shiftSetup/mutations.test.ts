@@ -656,6 +656,11 @@ describe("shiftSetup/mutations", () => {
         extra: [{ name: "あ".repeat(21), color: "#db2777" }],
         message: "ポジション名は20文字以内で入力してください",
       },
+      {
+        name: "前後の空白を除くと「休憩」になる名前",
+        extra: [{ name: " 休憩 ", color: "#db2777" }],
+        message: "「休憩」以外の名前を入力してください",
+      },
     ])("$name は拒否する", async ({ extra, message }) => {
       const t = convexTest(schema, modules);
       const ids = await seedShops(t);

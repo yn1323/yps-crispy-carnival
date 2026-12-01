@@ -170,6 +170,15 @@ describe("ポジションの編集", () => {
       rows: { empty: "ポジション名を入力してください", duplicated: "ポジション名が重複しています" },
     });
   });
+
+  it("「休憩」の名前は、その行の誤りにする", () => {
+    const errors = findPositionDraftErrors([
+      ...drafts,
+      { rowKey: "break", name: "休憩", color: "#f472b6", isDefault: false },
+    ]);
+
+    expect(errors).toEqual({ rows: { break: "「休憩」以外の名前を入力してください" } });
+  });
 });
 
 describe("保存していない変更の表示", () => {

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { requiredDisplayTextSchema } from "../_lib/validation";
 import {
+  BREAK_POSITION_NAME,
   LEGACY_POSITION_COLOR_PALETTE,
   POSITION_ACTIVE_LIMIT,
   POSITION_COLOR_PALETTE,
@@ -12,9 +13,12 @@ import {
 // 「必要人数設定」の入力をフロントエンドと共有するschema。
 // DBアクセス・Convex APIのインポート禁止。
 
+// 前後の空白を除いた名前が「休憩」のポジションは、画面でも保存でも受け付けない。
 export const positionNameSchema = requiredDisplayTextSchema({
   label: "ポジション名",
   maxLength: POSITION_NAME_MAX_LENGTH,
+}).refine((name) => name !== BREAK_POSITION_NAME, {
+  message: `「${BREAK_POSITION_NAME}」以外の名前を入力してください`,
 });
 
 // 以前の色は、色を変えずに保存し直しても拒否しないよう、そのまま受け付ける。
