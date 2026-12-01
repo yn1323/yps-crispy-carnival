@@ -24,7 +24,7 @@ export const useShiftTypeDailyPresentation = () => {
   // 人数と過不足を出す日（くわしく表示の営業日）だけ値が入る。シンプル表示、定休日、スタッフ向けの確定シフトではnullになる。
   const staffingView = useDayStaffingView(selectedDate);
 
-  const { submissionPattern } = config;
+  const { submissionPattern, positions } = config;
   const isConfirmedDisplay = config.displayMode === "confirmed";
 
   const presentation = useMemo(
@@ -36,11 +36,13 @@ export const useShiftTypeDailyPresentation = () => {
         shiftByStaffId: indexShiftsByStaffId(shiftsForDate),
         isConfirmedDisplay,
         usesPositionColors,
+        positions,
         hasNote: (staffId) => allDateNotes.getNote(staffId, selectedDate) !== undefined,
       }),
     [
       allDateNotes,
       isConfirmedDisplay,
+      positions,
       selectedDate,
       shiftsForDate,
       sortedStaffs,

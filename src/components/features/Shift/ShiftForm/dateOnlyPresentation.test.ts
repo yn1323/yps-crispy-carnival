@@ -10,6 +10,10 @@ import { buildStaffingCountView, type DayStaffingView, type StaffingSlotView } f
 
 const HALL = { id: "hall", name: "販売", color: "#60a5fa" };
 const KITCHEN = { id: "kitchen", name: "製造", color: "#fb923c" };
+// 削除したあとも勤務が使っているポジション。管理者のシフト表は、名前に「（削除済み）」を付けて灰色にし、削除済みの印と元の名前を付けて渡す。
+const WASH = { id: "wash", name: "洗い場（削除済み）", color: "#6b7280" };
+// シフト表へ渡したポジションの一覧。
+const positions = [HALL, KITCHEN, { ...WASH, isDeleted: true, originalName: "洗い場" }];
 
 // 11/30(月)は期間外、12/3(木)は定休日。
 const dates = [
@@ -73,6 +77,7 @@ const buildWeek = (overrides: Partial<Parameters<typeof buildDateOnlyWeekPresent
     holidays,
     isConfirmedDisplay: false,
     usesPositionColors: true,
+    positions,
     getNote,
     ...overrides,
   });
@@ -235,6 +240,82 @@ describe("buildDateOnlyWeekPresentation", () => {
     });
   });
 
+  describe("削除済みのポジションの勤務", () => {
+    const summarizePill = (cell: ReturnType<typeof buildWeek>["rows"][number]["cells"][number]) => ({
+      date: cell.key,
+      pill: cell.pillLabel,
+      strikesThrough: cell.strikesThroughLabel,
+      title: cell.pillTitle,
+      color: cell.positionColor,
+      ariaLabel: cell.ariaLabel,
+    });
+
+    it("ピルは中身を元の名前にして打ち消し線を引き、「（削除済み）」付きの名前は、マウスを乗せると出す名前とボタンの名前に残す。有効なポジションのピルは変えない", () => {
+      const row = buildWeek({
+        shifts: [
+          shift(kobayashi, "2026-12-01", { requested: true, position: WASH }),
+          shift(kobayashi, "2026-12-02", { requested: true, position: HALL }),
+        ],
+      }).rows.find((item) => item.key === kobayashi.id);
+
+      expect(row?.cells.filter((cell) => cell.assigned).map(summarizePill)).toEqual([
+        {
+          date: "2026-12-01",
+          pill: "洗い場",
+          strikesThrough: true,
+          title: "洗い場（削除済み）",
+          color: "#6b7280",
+          ariaLabel: "小林 悠斗 12/1(火) 勤務あり、洗い場（削除済み）",
+        },
+        {
+          date: "2026-12-02",
+          pill: "販売",
+          strikesThrough: false,
+          title: null,
+          color: "#60a5fa",
+          ariaLabel: "小林 悠斗 12/2(水) 勤務あり、販売",
+        },
+      ]);
+    });
+
+    it("「（削除済み）」で終わる名前でも、削除済みの印のない有効なポジションには、打ち消し線を引かない", () => {
+      const lookalike = { id: "old-register", name: "旧レジ（削除済み）", color: "#a78bfa" };
+      const row = buildWeek({
+        shifts: [shift(kobayashi, "2026-12-01", { requested: true, position: lookalike })],
+        positions: [...positions, lookalike],
+      }).rows.find((item) => item.key === kobayashi.id);
+
+      expect(row?.cells.filter((cell) => cell.assigned).map(summarizePill)).toEqual([
+        {
+          date: "2026-12-01",
+          pill: "旧レジ（削除済み）",
+          strikesThrough: false,
+          title: null,
+          color: "#a78bfa",
+          ariaLabel: "小林 悠斗 12/1(火) 勤務あり、旧レジ（削除済み）",
+        },
+      ]);
+    });
+
+    it("ポジションを塗り分けない表示では、「○」のピルにし、打ち消し線を引かない", () => {
+      const row = buildWeek({
+        shifts: [shift(kobayashi, "2026-12-01", { requested: true, position: WASH })],
+        usesPositionColors: false,
+      }).rows.find((item) => item.key === kobayashi.id);
+
+      expect(row?.cells.filter((cell) => cell.assigned).map(summarizePill)).toEqual([
+        {
+          date: "2026-12-01",
+          pill: "○",
+          strikesThrough: false,
+          title: null,
+          color: null,
+          ariaLabel: "小林 悠斗 12/1(火) 勤務あり",
+        },
+      ]);
+    });
+  });
+
   it("スタッフ向けの確定シフトでは、希望の輪、点、「未提出」、まとまりを出さず、全員を行に出す", () => {
     const week = buildWeek({ isConfirmedDisplay: true });
     expect(week.rows).toHaveLength(staffs.length);
@@ -270,6 +351,7 @@ describe("buildDateOnlyDayPresentation", () => {
       isClosed: false,
       isConfirmedDisplay: false,
       usesPositionColors: true,
+      positions,
       getNote,
       ...overrides,
     });
@@ -322,6 +404,29 @@ describe("buildDateOnlyDayPresentation", () => {
     ]);
     expect(day.foldedGroup).toBeNull();
     expect(day.rows.filter((row) => row.cell.showsRequestRing || row.cell.dot !== null)).toEqual([]);
+  });
+
+  it("削除済みのポジションの勤務のピルは、中身を元の名前にして打ち消し線を引く。有効なポジションのピルは変えない", () => {
+    const day = buildDay({
+      shifts: [
+        shift(kobayashi, date, { requested: true, position: WASH }),
+        shift(yamamoto, date, { requested: true, position: HALL }),
+      ],
+    });
+
+    expect(
+      day.rows
+        .filter((row) => row.cell.assigned)
+        .map(({ staffName, cell }) => ({
+          staffName,
+          pill: cell.pillLabel,
+          strikesThrough: cell.strikesThroughLabel,
+          title: cell.pillTitle,
+        })),
+    ).toEqual([
+      { staffName: "小林 悠斗", pill: "洗い場", strikesThrough: true, title: "洗い場（削除済み）" },
+      { staffName: "山本 拓海", pill: "販売", strikesThrough: false, title: null },
+    ]);
   });
 });
 

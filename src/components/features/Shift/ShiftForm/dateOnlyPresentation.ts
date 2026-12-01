@@ -8,7 +8,7 @@ import {
 import { calculateDateOnlyFulfillmentPercent } from "@/src/domains/shift/staffingFulfillment";
 import type { ShiftData, StaffType } from "@/src/domains/shift/types";
 import type { AssignmentPillCell } from "./assignmentCellParts";
-import { buildAssignmentPillFields } from "./assignmentCellPresentation";
+import { type AssignmentPillPosition, buildAssignmentPillFields } from "./assignmentCellPresentation";
 import {
   type DayStaffingView,
   type PositionStaffingCountPresentation,
@@ -82,12 +82,13 @@ type CellInput = {
   hasNote: boolean;
   isConfirmedDisplay: boolean;
   usesPositionColors: boolean;
+  positions: readonly AssignmentPillPosition[];
 };
 
 const buildCellPresentation = (input: CellInput) => {
-  const { staff, shift, date, status, hasNote, isConfirmedDisplay, usesPositionColors } = input;
+  const { staff, shift, date, status, hasNote, isConfirmedDisplay, usesPositionColors, positions } = input;
   const cell = buildDateOnlyCell({ shift, staff, status });
-  const pill = buildAssignmentPillFields(cell, { isConfirmedDisplay, usesPositionColors });
+  const pill = buildAssignmentPillFields(cell, { isConfirmedDisplay, usesPositionColors, positions });
   const descriptions = [
     ...(pill.showsRequestRing ? ["希望あり"] : []),
     ...pill.noticeTexts,
@@ -155,6 +156,7 @@ export const buildDateOnlyWeekPresentation = ({
   holidays,
   isConfirmedDisplay,
   usesPositionColors,
+  positions,
   getNote,
 }: {
   /** 表示する順に並べたスタッフ。 */
@@ -167,6 +169,8 @@ export const buildDateOnlyWeekPresentation = ({
   isConfirmedDisplay: boolean;
   /** ポジションを塗り分ける表示（くわしく表示で、ポジションが2つ以上）かどうか。 */
   usesPositionColors: boolean;
+  /** シフト表へ渡したポジションの一覧。削除済みのポジションの勤務のピルを、打ち消し線で出すために使う。 */
+  positions: readonly AssignmentPillPosition[];
   /** 表示設定にかかわらず、提出された連絡事項を返す。 */
   getNote: GetNote;
 }): DateOnlyWeekPresentation => {
@@ -188,6 +192,7 @@ export const buildDateOnlyWeekPresentation = ({
         hasNote,
         isConfirmedDisplay,
         usesPositionColors,
+        positions,
       });
     });
     const notes = dates.flatMap((date) => {
@@ -244,6 +249,7 @@ export const buildDateOnlyDayPresentation = ({
   isClosed,
   isConfirmedDisplay,
   usesPositionColors,
+  positions,
   getNote,
 }: {
   /** 表示する順に並べたスタッフ。同じまとまりの中では、この順を保つ。 */
@@ -253,6 +259,8 @@ export const buildDateOnlyDayPresentation = ({
   isClosed: boolean;
   isConfirmedDisplay: boolean;
   usesPositionColors: boolean;
+  /** シフト表へ渡したポジションの一覧。削除済みのポジションの勤務のピルを、打ち消し線で出すために使う。 */
+  positions: readonly AssignmentPillPosition[];
   getNote: GetNote;
 }): DateOnlyDayPresentation => {
   const shiftByStaffDate = indexShifts(shifts);
@@ -268,6 +276,7 @@ export const buildDateOnlyDayPresentation = ({
       hasNote: note !== null,
       isConfirmedDisplay,
       usesPositionColors,
+      positions,
     });
     const row: DateOnlyDayRowPresentation = {
       ...toRowBase(staff, isConfirmedDisplay),

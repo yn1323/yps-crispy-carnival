@@ -84,9 +84,20 @@ export const SPDateOnlyDailyView = () => {
         isClosed: isShopClosedDate,
         isConfirmedDisplay,
         usesPositionColors,
+        // ピルの中身には、削除したあとも勤務が使っているポジションも引く。打ち消し線で出すためである。
+        positions: config.positions,
         getNote: dateNotes.getNote,
       }),
-    [activeDate, dateNotes.getNote, isConfirmedDisplay, isShopClosedDate, shifts, sortedStaffs, usesPositionColors],
+    [
+      activeDate,
+      config.positions,
+      dateNotes.getNote,
+      isConfirmedDisplay,
+      isShopClosedDate,
+      shifts,
+      sortedStaffs,
+      usesPositionColors,
+    ],
   );
   const staffing = useMemo(
     () => (staffingView ? buildDateOnlyStaffingPresentation([staffingView]) : null),

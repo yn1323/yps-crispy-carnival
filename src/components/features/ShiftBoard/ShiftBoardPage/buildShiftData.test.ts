@@ -756,7 +756,7 @@ describe("buildShiftData: 希望から勤務の候補を作らない（くわし
 });
 
 describe("toShiftFormPositions", () => {
-  it("削除したあとも勤務が使っているポジションだけ、名前に「（削除済み）」を付けて灰色にし、印を残す。ほかのポジションは名前も色も変えない", () => {
+  it("削除したあとも勤務が使っているポジションだけ、名前に「（削除済み）」を付けて灰色にし、印と元の名前を残す。ほかのポジションは名前も色も変えない", () => {
     expect(
       toShiftFormPositions([
         { _id: positionId, name: "ホール", color: "#0d9488", isDefault: true },
@@ -770,6 +770,8 @@ describe("toShiftFormPositions", () => {
         color: DELETED_POSITION_COLOR,
         isDefault: false,
         isDeleted: true,
+        // 日付選択とパターン選択のピルが、打ち消し線を引いて出す名前。
+        originalName: "洗い場",
       },
     ]);
   });

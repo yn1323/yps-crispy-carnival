@@ -54,6 +54,7 @@ const getShiftTypeOptionIdForRange = (
  * 削除したあとも勤務が使っているポジションは、名前を「洗い場（削除済み）」の形にし、色を決まった灰色にして、削除済みの印を残す。
  * 名前は、削除したスタッフの名前（「名前（削除済み）」）と同じ形にする。
  * 灰色にするのは、店舗が選んだ色のままだと、有効なポジションと見分けにくいためである。
+ * 元の名前も持たせる。日付選択とパターン選択のピルが、「（削除済み）」の代わりに打ち消し線を引いて出すためである。
  * 出力は元の名前と色を使い、通知は元の名前を使う。
  */
 export const toShiftFormPositions = (positions: ShiftBoardData["positions"]): PositionType[] =>
@@ -62,7 +63,7 @@ export const toShiftFormPositions = (positions: ShiftBoardData["positions"]): Po
     name: position.isDeleted ? `${position.name}（削除済み）` : position.name,
     color: position.isDeleted ? DELETED_POSITION_COLOR : position.color,
     isDefault: position.isDefault,
-    ...(position.isDeleted ? { isDeleted: true } : {}),
+    ...(position.isDeleted ? { isDeleted: true, originalName: position.name } : {}),
   }));
 
 /**

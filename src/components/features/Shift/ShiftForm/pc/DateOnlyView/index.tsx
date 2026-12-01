@@ -71,9 +71,20 @@ export const DateOnlyView = () => {
         holidays,
         isConfirmedDisplay,
         usesPositionColors,
+        // ピルの中身には、削除したあとも勤務が使っているポジションも引く。打ち消し線で出すためである。
+        positions: config.positions,
         getNote: allDateNotes.getNote,
       }),
-    [allDateNotes.getNote, holidays, isConfirmedDisplay, shifts, sortedStaffs, usesPositionColors, visibleDates],
+    [
+      allDateNotes.getNote,
+      config.positions,
+      holidays,
+      isConfirmedDisplay,
+      shifts,
+      sortedStaffs,
+      usesPositionColors,
+      visibleDates,
+    ],
   );
   // 表示中の週の営業日の人数。くわしく表示でない場合と、スタッフ向けの確定シフトではnullにする。
   const staffing = useMemo(() => {

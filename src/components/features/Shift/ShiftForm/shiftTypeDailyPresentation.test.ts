@@ -19,6 +19,10 @@ const submissionPattern: ShiftSubmissionPattern = {
 };
 const HALL = { id: "hall", name: "ホール", color: "#60a5fa" };
 const KITCHEN = { id: "kitchen", name: "キッチン", color: "#fb923c" };
+// 削除したあとも勤務が使っているポジション。管理者のシフト表は、名前に「（削除済み）」を付けて灰色にし、削除済みの印と元の名前を付けて渡す。
+const WASH = { id: "wash", name: "洗い場（削除済み）", color: "#6b7280" };
+// シフト表へ渡したポジションの一覧。
+const positions = [HALL, KITCHEN, { ...WASH, isDeleted: true, originalName: "洗い場" }];
 
 const segment = (optionId: string, position = HALL): PositionSegment => {
   const option = submissionPattern.options.find((item) => item.id === optionId);
@@ -51,6 +55,7 @@ const build = (
   overrides: {
     isConfirmedDisplay?: boolean;
     usesPositionColors?: boolean;
+    positions?: Array<{ id: string; isDeleted?: boolean; originalName?: string }>;
     hasNote?: (staffId: string) => boolean;
   } = {},
 ) =>
@@ -60,6 +65,7 @@ const build = (
     staffs,
     shiftByStaffId: new Map(shifts.map((item) => [item.staffId, item])),
     isConfirmedDisplay: false,
+    positions,
     ...overrides,
   });
 
@@ -140,6 +146,78 @@ describe("buildShiftTypeDailyPresentation", () => {
     const [row] = build([staff("a", "森 莉子")], [shift("a", ["early"], [segment("early", KITCHEN)])]).rows;
 
     expect(row.cells[0]).toMatchObject({ pillLabel: "○", positionColor: null, positionId: "kitchen" });
+  });
+
+  describe("削除済みのポジションの勤務", () => {
+    const summarizePill = (cell: ReturnType<typeof build>["rows"][number]["cells"][number]) => ({
+      key: cell.key,
+      pill: cell.pillLabel,
+      strikesThrough: cell.strikesThroughLabel,
+      title: cell.pillTitle,
+      color: cell.positionColor,
+      ariaLabel: cell.ariaLabel,
+    });
+
+    it("ピルは中身を元の名前にして打ち消し線を引き、「（削除済み）」付きの名前はマウスを乗せると出す。ボタンの名前と、有効なポジションのピルは変えない", () => {
+      const [row] = build(
+        [staff("a", "森 莉子")],
+        [shift("a", ["early", "late"], [segment("early", WASH), segment("late", HALL)])],
+        { usesPositionColors: true },
+      ).rows;
+
+      expect(row.cells.filter((cell) => cell.assigned).map(summarizePill)).toEqual([
+        {
+          key: "early",
+          pill: "洗い場",
+          strikesThrough: true,
+          title: "洗い場（削除済み）",
+          color: "#6b7280",
+          ariaLabel: "森 莉子 早番 勤務あり",
+        },
+        {
+          key: "late",
+          pill: "ホール",
+          strikesThrough: false,
+          title: null,
+          color: "#60a5fa",
+          ariaLabel: "森 莉子 遅番 勤務あり",
+        },
+      ]);
+    });
+
+    it("「（削除済み）」で終わる名前でも、削除済みの印のない有効なポジションには、打ち消し線を引かない", () => {
+      const lookalike = { id: "old-register", name: "旧レジ（削除済み）", color: "#a78bfa" };
+      const [row] = build([staff("a", "森 莉子")], [shift("a", ["early"], [segment("early", lookalike)])], {
+        usesPositionColors: true,
+        positions: [...positions, lookalike],
+      }).rows;
+
+      expect(row.cells.filter((cell) => cell.assigned).map(summarizePill)).toEqual([
+        {
+          key: "early",
+          pill: "旧レジ（削除済み）",
+          strikesThrough: false,
+          title: null,
+          color: "#a78bfa",
+          ariaLabel: "森 莉子 早番 勤務あり",
+        },
+      ]);
+    });
+
+    it("ポジションを塗り分けない表示では、「○」のピルにし、打ち消し線を引かない", () => {
+      const [row] = build([staff("a", "森 莉子")], [shift("a", ["early"], [segment("early", WASH)])]).rows;
+
+      expect(row.cells.filter((cell) => cell.assigned).map(summarizePill)).toEqual([
+        {
+          key: "early",
+          pill: "○",
+          strikesThrough: false,
+          title: null,
+          color: null,
+          ariaLabel: "森 莉子 早番 勤務あり",
+        },
+      ]);
+    });
   });
 
   it("点の理由を文言にし、時間が重なる勤務パターンに両方入っても重なりは知らせない", () => {

@@ -15,6 +15,10 @@ export type AssignmentPillCell = {
   assigned: boolean;
   /** ピルの中身。ポジションを塗り分ける表示ではポジション名、それ以外は「○」。割り当てがなければnull。 */
   pillLabel: string | null;
+  /** ピルの中身に打ち消し線を引くか。削除済みのポジションの勤務で、中身を元の名前にして引く。 */
+  strikesThroughLabel: boolean;
+  /** ピルの中身にマウスを乗せると出す名前。打ち消し線を引くピルは「洗い場（削除済み）」、それ以外はnull。 */
+  pillTitle: string | null;
   /** 入っている勤務のポジション。割り当てがなければnull。 */
   positionId: string | null;
   /** ピルを塗るポジションの色。ポジションを塗り分けない表示と、割り当てのないセルではnull。 */
@@ -142,7 +146,13 @@ export const AssignmentPill = forwardRef<HTMLButtonElement, PillProps>(
                 : undefined
             }
           >
-            <chakra.span truncate>{cell.pillLabel}</chakra.span>
+            <chakra.span
+              truncate
+              textDecoration={cell.strikesThroughLabel ? "line-through" : undefined}
+              title={cell.pillTitle ?? undefined}
+            >
+              {cell.pillLabel}
+            </chakra.span>
           </Flex>
         ) : (
           cell.showsRequestRing && (

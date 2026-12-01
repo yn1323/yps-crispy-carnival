@@ -9,7 +9,7 @@ import { calculateShiftTypeFulfillmentPercent } from "@/src/domains/shift/staffi
 import { timeToMinutes } from "@/src/domains/shift/time";
 import type { ShiftData, StaffType } from "@/src/domains/shift/types";
 import { getOrderedShiftTypeOptions } from "@/src/domains/shop/submissionPattern";
-import { buildAssignmentPillFields } from "./assignmentCellPresentation";
+import { type AssignmentPillPosition, buildAssignmentPillFields } from "./assignmentCellPresentation";
 import { formatShiftTypeTimeRange } from "./shiftTypeDisplay";
 import {
   type DayStaffingView,
@@ -41,6 +41,10 @@ export type ShiftTypeDailyCellPresentation = {
   assigned: boolean;
   /** ピルの中身。ポジションを塗り分ける表示ではポジション名、それ以外は「○」。割り当てがなければnull。 */
   pillLabel: string | null;
+  /** ピルの中身に打ち消し線を引くか。削除済みのポジションの勤務で、中身を元の名前にして引く。 */
+  strikesThroughLabel: boolean;
+  /** ピルの中身にマウスを乗せると出す名前。打ち消し線を引くピルは「洗い場（削除済み）」、それ以外はnull。 */
+  pillTitle: string | null;
   /** 入っている勤務のポジション。割り当てがなければnull。 */
   positionId: string | null;
   /** ピルを塗るポジションの色。ポジションを塗り分けない表示と、割り当てのないセルではnull。 */
@@ -98,6 +102,7 @@ export function buildShiftTypeDailyPresentation({
   shiftByStaffId,
   isConfirmedDisplay,
   usesPositionColors = false,
+  positions,
   hasNote = () => false,
 }: {
   submissionPattern: ShiftSubmissionPattern;
@@ -108,6 +113,8 @@ export function buildShiftTypeDailyPresentation({
   isConfirmedDisplay: boolean;
   /** ポジションを塗り分ける表示（くわしく表示で、ポジションが2つ以上）かどうか。 */
   usesPositionColors?: boolean;
+  /** シフト表へ渡したポジションの一覧。削除済みのポジションの勤務のピルを、打ち消し線で出すために使う。 */
+  positions: readonly AssignmentPillPosition[];
   /** その日の連絡事項がある人か。連絡事項のある休み希望の人は、まとめずに通常の行へ出す。 */
   hasNote?: (staffId: string) => boolean;
 }): ShiftTypeDailyPresentation {
@@ -126,7 +133,7 @@ export function buildShiftTypeDailyPresentation({
       isNameMuted: !staff.isSubmitted,
       isUnsubmitted: !isConfirmedDisplay && !staff.isSubmitted,
       cells: buildShiftTypeCells({ shift, staff, options }).map((cell) => {
-        const pill = buildAssignmentPillFields(cell, { isConfirmedDisplay, usesPositionColors });
+        const pill = buildAssignmentPillFields(cell, { isConfirmedDisplay, usesPositionColors, positions });
         const descriptions = [...(pill.showsRequestRing ? ["希望あり"] : []), ...pill.noticeTexts];
         return {
           key: cell.option.id,

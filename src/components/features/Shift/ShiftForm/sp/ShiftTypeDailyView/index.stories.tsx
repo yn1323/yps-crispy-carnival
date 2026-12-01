@@ -1,5 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, waitFor, within } from "storybook/test";
+import { DELETED_POSITION_COLOR } from "@/src/domains/shift/constants";
+import type { PositionType } from "@/src/domains/shift/types";
 import { ShiftForm } from "../..";
 import { mockShiftTypeDates } from "../../stories/fixtures";
 import { fullscreenParameters, mobileGlobals, shiftFormDecorators } from "../../stories/shared";
@@ -36,6 +38,56 @@ export const Board: Story = {
   args: shiftTypeBoardDetailArgs,
   globals: mobileGlobals,
   beforeEach: clearRememberedBoardPosition,
+};
+
+// 削除したあとも勤務が使っているポジション。管理者のシフト表は、名前に「（削除済み）」を付けて灰色にし、削除済みの印と元の名前を付けて渡す。
+const deletedWash: PositionType = {
+  id: "wash",
+  name: "洗い場（削除済み）",
+  color: DELETED_POSITION_COLOR,
+  isDefault: false,
+  isDeleted: true,
+  originalName: "洗い場",
+};
+
+/**
+ * 削除したポジションの勤務のピルは、元の名前に打ち消し線を引いて、灰色で出す。幅が狭く「（削除済み）」が途中で切れるためである。
+ * 「（削除済み）」付きの名前は、マウスを乗せると出す。有効なポジションのピルには打ち消し線を引かない。
+ */
+export const DetailWithDeletedPosition: Story = {
+  name: "Detail With Deleted Position",
+  args: {
+    ...shiftTypeBoardDetailArgs,
+    positions: [...shiftTypeBoardDetailArgs.positions, deletedWash],
+    // 吉田さんの遅番は、削除した洗い場の勤務が残っている。
+    initialShifts: shiftTypeBoardDetailArgs.initialShifts.map((item) =>
+      item.staffId === "yoshida"
+        ? {
+            ...item,
+            positions: item.positions.map((segment) => ({
+              ...segment,
+              positionId: deletedWash.id,
+              positionName: deletedWash.name,
+              color: deletedWash.color,
+            })),
+          }
+        : item,
+    ),
+  },
+  globals: mobileGlobals,
+  beforeEach: clearRememberedBoardPosition,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const deletedPill = await canvas.findByRole("button", { name: "吉田 蓮 遅番 勤務あり" });
+    const deletedLabel = within(deletedPill).getByText("洗い場");
+    await expect(getComputedStyle(deletedLabel).textDecorationLine).toBe("line-through");
+    await expect(deletedLabel).toHaveAttribute("title", "洗い場（削除済み）");
+
+    const activePill = canvas.getByRole("button", { name: "森 莉子 早番 勤務あり" });
+    const activeLabel = within(activePill).getByText("ホール");
+    await expect(getComputedStyle(activeLabel).textDecorationLine).toBe("none");
+    await expect(activeLabel).not.toHaveAttribute("title");
+  },
 };
 
 /** 充足の欄は閉じた状態で始まり、開くとポジションごと・勤務パターンごとの「配置/必要」を出す。 */

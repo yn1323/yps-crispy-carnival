@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import type { ComponentProps } from "react";
 import { expect, userEvent, waitFor, within } from "storybook/test";
+import { DELETED_POSITION_COLOR } from "@/src/domains/shift/constants";
 import type { PositionType, ShiftData, StaffType } from "@/src/domains/shift/types";
 import { ShiftForm } from "../..";
 import { lastPositionStorageKey } from "../../lastPositionStorage";
@@ -257,6 +258,45 @@ export const DetailReadOnly: Story = {
   name: "Detail Read Only",
   args: { ...detailArgs, isReadOnly: true },
   globals: desktopGlobals,
+};
+
+// 削除したあとも勤務が使っているポジション。管理者のシフト表は、名前に「（削除済み）」を付けて灰色にし、削除済みの印と元の名前を付けて渡す。
+const deletedWash: PositionType = {
+  id: "wash",
+  name: "洗い場（削除済み）",
+  color: DELETED_POSITION_COLOR,
+  isDefault: false,
+  isDeleted: true,
+  originalName: "洗い場",
+};
+
+/**
+ * 削除したポジションの勤務のピルは、元の名前に打ち消し線を引いて、灰色で出す。幅が狭く「（削除済み）」が途中で切れるためである。
+ * 「（削除済み）」付きの名前は、マウスを乗せると出す。有効なポジションのピルには打ち消し線を引かない。
+ */
+export const DetailWithDeletedPosition: Story = {
+  name: "Detail With Deleted Position",
+  args: {
+    ...detailArgs,
+    positions: [...detailPositions, deletedWash],
+    // 田中さんが希望した6/5(金)に、削除した洗い場の勤務が残っている。
+    initialShifts: detailShifts.map((item) =>
+      item.staffId === "staff1" && item.date === "2026-06-05" ? shift("staff1", "2026-06-05", deletedWash) : item,
+    ),
+  },
+  globals: desktopGlobals,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const deletedPill = await canvas.findByRole("button", { name: "田中 太郎 6/5(金) 勤務あり、洗い場（削除済み）" });
+    const deletedLabel = within(deletedPill).getByText("洗い場");
+    await expect(getComputedStyle(deletedLabel).textDecorationLine).toBe("line-through");
+    await expect(deletedLabel).toHaveAttribute("title", "洗い場（削除済み）");
+
+    const activePill = canvas.getByRole("button", { name: "田中 太郎 6/2(火) 勤務あり、ホール" });
+    const activeLabel = within(activePill).getByText("ホール");
+    await expect(getComputedStyle(activeLabel).textDecorationLine).toBe("none");
+    await expect(activeLabel).not.toHaveAttribute("title");
+  },
 };
 
 /** スタッフ向けの確定シフト表示では、ポジションだけを足す。希望の輪、点、人数は出さない。 */
