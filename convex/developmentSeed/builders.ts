@@ -4,6 +4,7 @@ import type { MutationCtx } from "../_generated/server";
 import { generateDateRange } from "../_lib/dateFormat";
 import type { ShiftSubmissionPattern } from "../_lib/submissionPattern";
 import { generateUUID } from "../_lib/uuid";
+import { DEFAULT_POSITION_COLOR, DEFAULT_POSITION_NAME, INITIAL_DETAIL_POSITION_NAME } from "../constants";
 import { getLegalConsentVersions } from "../legal/documents";
 import { upsertOrganizationPersonLineLink } from "../line/service";
 import { buildConfirmationSnapshotSignature } from "../notification/confirmationSnapshots";
@@ -57,6 +58,9 @@ type SeedStaffPerson = {
 type SeedShop = {
   shopId: Id<"shops">;
   pattern: ShiftSubmissionPattern;
+  /** 「シンプル」表示だけが使う既定の「シフト」。 */
+  defaultPositionId: Id<"positions">;
+  /** 「くわしく」表示で使うポジション。 */
   positions: Id<"positions">[];
   staffs: SeedStaff[];
 };
@@ -206,16 +210,35 @@ async function insertShopGraph(
       isDeleted: false,
     });
 
+    // 画面から作った店舗と同じく、「シンプル」表示だけが使う既定の「シフト」を、どの店舗にも持たせる。
+    const defaultPositionId = await writer.insert("positions", {
+      shopId,
+      name: DEFAULT_POSITION_NAME,
+      color: DEFAULT_POSITION_COLOR,
+      sortOrder: 0,
+      isDefault: true,
+      isDeleted: false,
+    });
+    // 「くわしく」表示で使うポジション。「シフト」は入れない。
     const positions: Id<"positions">[] = [];
     const staffs: SeedStaff[] = [];
-    if (scenario.dataProfile !== "billingOnly") {
+    if (scenario.dataProfile === "billingOnly") {
+      await writer.insert("positions", {
+        shopId,
+        name: INITIAL_DETAIL_POSITION_NAME,
+        color: DEFAULT_POSITION_COLOR,
+        sortOrder: 1,
+        isDefault: false,
+        isDeleted: false,
+      });
+    } else {
       positions.push(
         await writer.insert("positions", {
           shopId,
           name: "[SEED] 通常",
           color: "#60a5fa",
-          sortOrder: 0,
-          isDefault: true,
+          sortOrder: 1,
+          isDefault: false,
           isDeleted: false,
         }),
       );
@@ -225,7 +248,7 @@ async function insertShopGraph(
             shopId,
             name: "[SEED] リーダー",
             color: "#14b8a6",
-            sortOrder: 1,
+            sortOrder: 2,
             isDefault: false,
             isDeleted: false,
           }),
@@ -253,7 +276,7 @@ async function insertShopGraph(
         });
       }
     }
-    shops.push({ shopId, pattern, positions, staffs });
+    shops.push({ shopId, pattern, defaultPositionId, positions, staffs });
   }
   return shops;
 }
@@ -325,7 +348,7 @@ async function insertRecruitment(
     isDeleted: false,
     submissionPattern: shop.pattern,
     // 勤務のある募集は、下書きを保存したときの表示を記録しておく。記録がないと「シンプル」で開くためである。
-    // ポジションが2つ以上ある店舗は、ポジションを分けた勤務を入れるため「くわしく」にする。
+    // 「くわしく」表示で使うポジションが2つ以上ある店舗は、ポジションを分けた勤務を入れるため「くわしく」にする。
     ...(options.withAssignments
       ? { draftSavedAt: now - 90 * 60 * 1000, shiftDetailMode: shop.positions.length >= 2 }
       : {}),
@@ -355,7 +378,8 @@ async function insertRecruitment(
       date: firstDate,
       startTime: option?.startTime ?? "09:00",
       endTime: option?.endTime ?? "17:00",
-      positionId: shop.positions[1] ?? shop.positions[0],
+      // 「シンプル」で保存した勤務は「シフト」に入る。「くわしく」の店舗は、2つ目のポジションへ入れる。
+      positionId: shop.positions[1] ?? shop.defaultPositionId,
       ...(option ? { optionId: option.id } : {}),
     };
     await writer.insert("shiftAssignments", {

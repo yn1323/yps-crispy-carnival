@@ -18,7 +18,7 @@ import { upsertStaffLineAccount } from "./line/service";
 import { clearResendDelayedFailureDeadline } from "./notificationOutbox/resendDelayedFailure";
 import { isOrganizationInvitationIssued } from "./organizationInvitation/lifecycle";
 import { deriveInvitationToken, digestInvitationToken, invitationRateLimitKey } from "./organizationInvitation/token";
-import { ensureDefaultPosition } from "./position/service";
+import { createInitialPositions, ensureDefaultPosition } from "./position/service";
 import schema from "./schema";
 import { resolveStaffRegistrationCapability } from "./staffRegistration/capability";
 
@@ -882,6 +882,8 @@ async function createScenarioShop(ctx: MutationCtx, args: { organizationId: Id<"
     regularClosedDays: [],
     isDeleted: false,
   });
+  // 画面から作った店舗と同じく、「シフト」と「勤務」の2件を持たせる。
+  await createInitialPositions(ctx, shopId);
   return shopId;
 }
 

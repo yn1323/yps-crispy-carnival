@@ -348,7 +348,7 @@ export const DEVELOPMENT_SEED_TABLE_COVERAGE = {
   shiftConfirmationSnapshots: seeded(PRO_NOTIFICATIONS),
   shiftSubmissions: seeded(OPERATIONS),
   recruitmentStats: seeded(OPERATIONS),
-  positions: seeded(OPERATIONS),
+  positions: seeded(ALL),
   shiftDayTemplates: empty("テンプレートは店舗が自分で設定する。未設定の店舗を標準の状態にする"),
   shiftDayTemplateOverrides: empty("その日だけの指定は店舗が自分で設定する"),
   nationalHolidays: empty("店舗に属さない祝日の表は、運営者がinternal mutationで入れる"),

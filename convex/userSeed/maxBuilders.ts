@@ -27,6 +27,7 @@ import {
 } from "../constants";
 import { ORGANIZATION_PLAN_LIMITS } from "../organizationBilling/planLimits";
 import { getOrganizationInvitationExpiresAt } from "../organizationInvitation/constants";
+import { filterDetailPositions, isSimpleOnlyPosition } from "../position/service";
 import { getOrganizationCreationAvailability } from "../setup/service";
 import {
   type AssignmentCore,
@@ -556,11 +557,12 @@ export async function seedUserMaxRecruitment(
   const window = buildUserSeedMaxRecruitmentWindows(today).find((candidate) => candidate.key === args.recruitmentKey);
   if (!window) throw new Error(`Unknown recruitment key: ${args.recruitmentKey}`);
 
-  const [positions, staffs, templates, existingRecruitments] = await Promise.all([
+  const [activePositions, staffs, templates, existingRecruitments] = await Promise.all([
+    // 有効なポジションは、「くわしく」表示で使う上限の件数と、「シフト」の1件である。
     ctx.db
       .query("positions")
       .withIndex("by_shopId_isDeleted", (q) => q.eq("shopId", shop._id).eq("isDeleted", false))
-      .take(POSITION_ACTIVE_LIMIT),
+      .take(POSITION_ACTIVE_LIMIT + 1),
     ctx.db
       .query("staffs")
       .withIndex("by_shopId_isDeleted", (q) => q.eq("shopId", shop._id).eq("isDeleted", false))
@@ -578,7 +580,9 @@ export async function seedUserMaxRecruitment(
   if (existingRecruitments.some((recruitment) => recruitment.periodStart === window.periodStart)) {
     throw new Error("User seed max recruitment already exists");
   }
-  positions.sort((a, b) => a.sortOrder - b.sortOrder);
+  const defaultPosition = activePositions.find(isSimpleOnlyPosition);
+  if (!defaultPosition) throw new Error("User seed max shop has no default position");
+  const positions = filterDetailPositions(activePositions).sort((a, b) => a.sortOrder - b.sortOrder);
   templates.sort((a, b) => a.sortOrder - b.sortOrder);
   const templateIds: TemplateIds = {
     weekday: templates[0]._id,
@@ -596,6 +600,7 @@ export async function seedUserMaxRecruitment(
       workRate: 1,
     },
     shopId: shop._id,
+    defaultPosition,
     positions,
     staffs: staffs
       .filter((staff) => !staff.excludedFromShift)

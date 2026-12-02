@@ -102,7 +102,7 @@ describe("userSeed 上限の確認用データ", () => {
   });
 
   describe("seedMaxUserOrganizations", () => {
-    it("組織を上限の数だけ作り、1つ目の組織の店舗、人、管理者、名前、必要人数、募集を上限まで入れる", async () => {
+    it("組織を上限の数だけ作り、1つ目の組織の店舗、人、管理者、名前、「くわしく」で使うポジション、必要人数、募集を上限まで入れ、どの店舗にも既定の「シフト」を1件持たせる", async () => {
       const { t, userId } = await setupFreshUser();
 
       const result = await t.action(internal.userSeed.actions.seedMaxUserOrganizations, {
@@ -217,8 +217,14 @@ describe("userSeed 上限の確認用データ", () => {
             staffNameLengths: [
               ...new Set(staffs.filter((staff) => staff.userId !== userId).map((staff) => staff.name.length)),
             ],
-            positionCount: positions.length,
-            positionNameLengths: [...new Set(positions.map((position) => position.name.length))],
+            // 上限まで入れるのは「くわしく」で使うポジションである。既定の「シフト」は、その数に入れない。
+            defaultPositions: positions
+              .filter((position) => position.isDefault)
+              .map(({ name, isDeleted }) => ({ name, isDeleted })),
+            positionCount: positions.filter((position) => !position.isDefault && !position.isDeleted).length,
+            positionNameLengths: [
+              ...new Set(positions.filter((position) => !position.isDefault).map((position) => position.name.length)),
+            ],
             templateCount: templates.length,
             templateNameLengths: [...new Set(templates.map((template) => template.name.length))],
             templateIssue: findDayTemplateIssue({ templates, pattern: shop.submissionPattern }),
@@ -280,6 +286,7 @@ describe("userSeed 上限の確認用データ", () => {
         nameLength: SHOP_NAME_MAX_LENGTH,
         staffCount: TRIAL_LIMITS.maxPeople,
         staffNameLengths: [PERSON_NAME_MAX_LENGTH],
+        defaultPositions: [{ name: "シフト", isDeleted: false }],
         positionCount: POSITION_ACTIVE_LIMIT,
         positionNameLengths: [POSITION_NAME_MAX_LENGTH],
         templateCount: SHIFT_DAY_TEMPLATE_LIMIT,

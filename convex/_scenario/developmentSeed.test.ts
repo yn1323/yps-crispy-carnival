@@ -164,7 +164,7 @@ describe("development seed rebuild", () => {
     expect(preflight.scenarioKeys).toEqual(DEVELOPMENT_SEED_SCENARIO_KEYS);
     expect(verification).toEqual({
       contractVersion: "development-seed-v8",
-      contractFingerprint: "a9b67995",
+      contractFingerprint: "9f38ed4f",
       scenarioCount: 9,
       tableCount: 65,
       organizationCount: 9,

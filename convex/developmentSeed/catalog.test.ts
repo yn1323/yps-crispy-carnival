@@ -28,7 +28,7 @@ describe("development seed catalog", () => {
 
   it("CLIとdeployment backendを削除前に照合する固定契約を持つ", () => {
     expect(DEVELOPMENT_SEED_CONTRACT_VERSION).toBe("development-seed-v8");
-    expect(DEVELOPMENT_SEED_CONTRACT_FINGERPRINT).toBe("a9b67995");
+    expect(DEVELOPMENT_SEED_CONTRACT_FINGERPRINT).toBe("9f38ed4f");
     expect(DEVELOPMENT_SEED_EXPECTED_TABLE_COUNT).toBe(65);
   });
 

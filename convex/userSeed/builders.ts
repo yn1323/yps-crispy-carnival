@@ -14,6 +14,7 @@ import {
 import { buildConfirmationSnapshotSignature } from "../notification/confirmationSnapshots";
 import { recordOrganizationAuditEvent } from "../organization/audit";
 import { calculateTrialEndsAt } from "../organizationBilling/policy";
+import { ensureDefaultPosition } from "../position/service";
 import { resolveRecruitmentStaffingDays } from "../shiftSetup/service";
 import { insertNotificationRecords } from "./notificationRecords";
 import { userSeedCoManagerAuthTokenIdentifier } from "./service";
@@ -425,6 +426,9 @@ export function countNoteMismatches(pattern: ShiftSubmissionPattern, preferences
 export type SeedShop = {
   definition: ShopDefinition;
   shopId: Id<"shops">;
+  /** 「シンプル」表示だけが使う既定の「シフト」。 */
+  defaultPosition: Doc<"positions">;
+  /** 「くわしく」表示で使うポジション。「シフト」は入れない。 */
   positions: Array<Doc<"positions">>;
   /** シフト対象のスタッフ。`isManager`は管理者本人だけがtrueで、ほかの管理者はスタッフと同じに扱う。 */
   staffs: Array<{ staffId: Id<"staffs">; name: string; isManager: boolean; skills: Map<Id<"positions">, string> }>;
@@ -778,14 +782,19 @@ export async function insertShop(
     breakRule: definition.breakRule,
     isDeleted: false,
   });
+  // 画面から作った店舗と同じく、「シンプル」表示だけが使う既定の「シフト」を持たせる。「シンプル」で入れた勤務は「シフト」に入る。
+  const defaultPositionId = await ensureDefaultPosition(ctx, shopId);
+  const defaultPosition = await ctx.db.get(defaultPositionId);
+  if (!defaultPosition) throw new Error("Seeded default position was not found");
+  // 名前を付けたポジションは、「くわしく」表示で使うポジションとして「シフト」のあとに並べる。
   const positions: Array<Doc<"positions">> = [];
-  for (const [sortOrder, position] of definition.positions.entries()) {
+  for (const [index, position] of definition.positions.entries()) {
     const positionId = await ctx.db.insert("positions", {
       shopId,
       name: position.name,
       color: position.color,
-      sortOrder,
-      isDefault: sortOrder === 0,
+      sortOrder: index + 1,
+      isDefault: false,
       isDeleted: false,
     });
     const inserted = await ctx.db.get(positionId);
@@ -865,7 +874,14 @@ export async function insertShop(
       skills: new Map(positionSkills.map((skill) => [skill.positionId, skill.level])),
     });
   }
-  return { definition, shopId, positions, staffs, staffCount: args.staffPeople.length + coManagers.length + 1 };
+  return {
+    definition,
+    shopId,
+    defaultPosition,
+    positions,
+    staffs,
+    staffCount: args.staffPeople.length + coManagers.length + 1,
+  };
 }
 
 export type TemplateIds = { weekday: Id<"shiftDayTemplates">; weekend: Id<"shiftDayTemplates"> };
@@ -1024,11 +1040,14 @@ export type AssignmentCore = {
   breaks?: Array<{ startTime: string; endTime: string }>;
 };
 
-/** 担当外でないポジションから選ぶ。既定のポジションを選びやすくする。 */
+/** 担当外でないポジションから選ぶ。先頭のポジションを選びやすくする。 */
 function choosePosition(random: Random, shop: SeedShop, skills: Map<Id<"positions">, string>) {
   const candidates = shop.positions.filter((position) => skills.get(position._id) !== "unavailable");
   if (candidates.length === 0) return null;
-  const weighted = candidates.flatMap((position) => (position.isDefault ? [position, position] : [position]));
+  const firstPositionId = shop.positions[0]?._id;
+  const weighted = candidates.flatMap((position) =>
+    position._id === firstPositionId ? [position, position] : [position],
+  );
   return pick(random, weighted)._id;
 }
 
@@ -1097,7 +1116,8 @@ export async function insertRecruitment(
     ...(hasAssignments ? { draftSavedAt: now - 3 * 60 * 60 * 1000, shiftDetailMode: true } : {}),
     ...(isConfirmed
       ? {
-          confirmedPositions: shop.positions.map((position) => ({
+          // 画面からの確定と同じく、「シフト」も写しに残す。
+          confirmedPositions: [shop.defaultPosition, ...shop.positions].map((position) => ({
             positionId: position._id,
             name: position.name,
             color: position.color,
