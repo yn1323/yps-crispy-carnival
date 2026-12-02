@@ -256,8 +256,12 @@ const swipe = async (
 
 const getSpan = (canvasElement: HTMLElement, name: string) => within(canvasElement).getByRole("button", { name });
 
-const findCountDialog = async (positionName: string) =>
-  within(await within(document.body).findByRole("dialog", { name: `${positionName}の必要人数を入れる` }));
+const findCountDialog = async (positionName: string) => {
+  const dialog = await within(document.body).findByRole("dialog", { name: `${positionName}の必要人数を入れる` });
+  // 開いた直後の初期フォーカスが入る前に入力を始めると、途中でフォーカスを取られて入力が途切れる。
+  await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true));
+  return within(dialog);
+};
 
 const expectNoDialog = () => waitFor(() => expect(within(document.body).queryByRole("dialog")).not.toBeInTheDocument());
 
