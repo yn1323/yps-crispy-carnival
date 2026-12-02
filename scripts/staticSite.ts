@@ -1,17 +1,17 @@
 import { existsSync, readdirSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
-import { articleSlugAliases, resolveArticleSlug } from "../src/components/features/ArticleSite/articleAliases";
-import { legacyHelpGuideRedirects } from "../src/components/features/HelpCenter/helpAliases";
-import { SHIFT_MANAGEMENT_SCENARIO } from "../src/components/features/HelpCenter/helpScenario";
-import { HELP_TASK_IDS } from "../src/components/features/HelpCenter/helpTasks";
-import { NOTIFICATION_BASICS_HELP } from "../src/components/features/HelpCenter/notificationBasicsHelp";
-import { ORGANIZATION_STRUCTURE_HELP } from "../src/components/features/HelpCenter/organizationStructureHelp";
+import { articleSlugAliases, resolveArticleSlug } from "../src/components/features/ArticleSite/articleAliases.ts";
+import { legacyHelpGuideRedirects } from "../src/components/features/HelpCenter/helpAliases.ts";
+import { SHIFT_MANAGEMENT_SCENARIO } from "../src/components/features/HelpCenter/helpScenario.ts";
+import { HELP_TASK_IDS } from "../src/components/features/HelpCenter/helpTasks.ts";
+import { NOTIFICATION_BASICS_HELP } from "../src/components/features/HelpCenter/notificationBasicsHelp.ts";
+import { ORGANIZATION_STRUCTURE_HELP } from "../src/components/features/HelpCenter/organizationStructureHelp.ts";
 
-import { SHIFT_EXPORT_HELP } from "../src/components/features/HelpCenter/shiftExportHelp";
+import { SHIFT_EXPORT_HELP } from "../src/components/features/HelpCenter/shiftExportHelp.ts";
 import {
   getProductFeatureHref,
   PRODUCT_FEATURE_SLUGS,
-} from "../src/components/features/ProductFeatures/productFeatureRoutes";
+} from "../src/components/features/ProductFeatures/productFeatureRoutes.ts";
 
 export const STATIC_CLIENT_OUTPUT_DIR = "dist/client";
 export const STATIC_404_BUILD_PATH = "/__static-404";
