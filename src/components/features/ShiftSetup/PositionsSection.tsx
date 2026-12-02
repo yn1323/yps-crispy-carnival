@@ -376,9 +376,7 @@ function PositionsForm({ positions, savedPositions, onSubmit }: FormProps) {
 
         {isRenamed && (
           <Text fontSize="sm" color="fg.muted" lineHeight="tall">
-            名前の変更は、確定していないシフトから反映されます。
-            <br />
-            確定済みのシフトは、確定したときの名前のまま表示されます。
+            名称変更は確定済みシフトに適用されません。
           </Text>
         )}
       </Stack>
