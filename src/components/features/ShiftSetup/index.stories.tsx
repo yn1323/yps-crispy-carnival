@@ -1661,8 +1661,11 @@ export const PositionReorderBehavior: Story = {
     const body = within(canvasElement.ownerDocument.body);
     const section = within(canvas.getByRole("region", { name: "ポジション" }));
     await userEvent.click(section.getByRole("button", { name: "ポジションを編集する" }));
-    const dialog = within(await body.findByRole("dialog", { name: "ポジションを編集" }));
+    const dialogElement = await body.findByRole("dialog", { name: "ポジションを編集" });
+    const dialog = within(dialogElement);
 
+    // Dialogが開いた直後の初期フォーカスが入る前に動かすと、後から初期フォーカスで上書きされる。
+    await waitFor(() => expect(dialogElement.contains(document.activeElement)).toBe(true));
     // キーボードでは、つかむボタンでスペース、矢印、スペースの順に押して動かす。
     const handle = dialog.getByRole("button", { name: /レジをドラッグして並べ替え/ });
     handle.focus();
