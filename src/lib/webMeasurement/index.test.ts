@@ -325,6 +325,7 @@ describe("Web計測runtime", () => {
       value: 1200,
       rating: "good",
       navigationType: "navigate",
+      navigationId: 1,
       delta: 1200,
       id: "not-sent",
       entries: [],

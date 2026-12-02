@@ -378,14 +378,15 @@ export type SerializedWebMeasurementEvent =
 const environmentSet = new Set<string>(webMeasurementEnvironments);
 const metricNames = new Set(["CLS", "FCP", "INP", "LCP", "TTFB"] as const);
 const metricRatings = new Set(["good", "needs-improvement", "poor"] as const);
-const navigationTypes = new Set([
+// web-vitals 6で増えた"soft-navigation"は、計測を有効にしていないため送信対象に含めない。
+const navigationTypes = new Set<Metric["navigationType"]>([
   "navigate",
   "reload",
   "back-forward",
   "back-forward-cache",
   "prerender",
   "restore",
-] as const);
+]);
 
 /** Turnstileのerror codeは数字だけを送り、それ以外の値は外部へ渡さない。 */
 export function normalizeSecurityCheckErrorCode(value: string | undefined): string {
