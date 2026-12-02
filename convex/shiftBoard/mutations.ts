@@ -23,7 +23,7 @@ import {
 } from "../notification/confirmationSnapshots";
 import { ensureNotificationFanoutOperation } from "../notification/fanout";
 import { getBusinessNotificationOrigin } from "../notificationOutbox/origin";
-import { ensureDefaultPosition } from "../position/service";
+import { ensureDefaultPosition, filterDetailPositions } from "../position/service";
 import { getActiveRecruitmentInShop } from "../recruitment/service";
 import {
   listActivePositions,
@@ -628,7 +628,11 @@ export const confirmRecruitment = managerMutation({
       lastConfirmationNotificationOperationKey: operationKey,
       lastConfirmationNotificationRunId: notificationRunId,
     });
-    if (positionsAtConfirmation) await saveRecruitmentStaffingSnapshots(ctx, recruitment, positionsAtConfirmation);
+    // 写しには「シフト」も残す。確定済みの募集で、ポジションを持たない勤務の入れ先を、写しの既定から引くためである。
+    // 必要人数の写しは、「くわしく」表示で使うポジションの分だけを残す。
+    if (positionsAtConfirmation) {
+      await saveRecruitmentStaffingSnapshots(ctx, recruitment, filterDetailPositions(positionsAtConfirmation));
+    }
     // 配送だけの再送は利用実績へ加えない。確定後に保存したシフトの再確定は記録する。
     if (!isResend || (recruitment.draftSavedAt ?? 0) > (recruitment.confirmedAt ?? 0)) {
       await recordAnalyticsUsage(ctx, {

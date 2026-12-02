@@ -24,7 +24,7 @@ import {
   collectIssuedInvitationsByInviter,
   collectIssuedInvitationsByOrganization,
 } from "../organizationInvitation/lifecycle";
-import { ensureDefaultPosition } from "../position/service";
+import { createInitialPositions } from "../position/service";
 import { recalculateOpenRecruitmentStatsForShops } from "../recruitment/stats";
 import { updateShopSettingsSchema } from "../shop/schemas";
 import { editStaffSchema } from "../staff/schemas";
@@ -324,7 +324,7 @@ async function addShopForActor(
     submissionPattern: normalizeSubmissionPattern(parsed.data.submissionPattern),
     isDeleted: false,
   });
-  await ensureDefaultPosition(ctx, shopId);
+  await createInitialPositions(ctx, shopId);
   await syncActivatedOrganizationStaffOrder(ctx, { organizationId: organization._id });
   await recordOrganizationAuditEvent(ctx, {
     organizationId: organization._id,

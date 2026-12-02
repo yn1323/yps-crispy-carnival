@@ -522,7 +522,7 @@ describe("notification/queries", () => {
         });
       }
 
-      it("「くわしく」で作ったシフトで、ポジションが2つ以上の店舗では、時刻の後ろへポジション名と休憩を添え、snapshotにも休憩を持つ", async () => {
+      it("「くわしく」で作ったシフトで、ポジションが2つ以上の店舗では、時刻の後ろへポジション名と休憩を添え、snapshotにも休憩を持つ。「シフト」の勤務は時刻だけを伝える", async () => {
         const t = convexTest(schema, modules);
         const ids = await seedConfirmedShifts(t, {
           shiftDetailMode: true,
@@ -560,7 +560,7 @@ describe("notification/queries", () => {
         expect(result?.staffEntries).toHaveLength(1);
         expect(result?.staffEntries[0].shifts).toEqual([
           { date: "1/20(火)", timeLabel: "10:00-19:00 ホール（休憩 14:00-15:00）" },
-          { date: "1/21(水)", timeLabel: "09:00-12:00 キッチン（休憩 10:00-10:15、11:00-11:15） / 13:00-18:00 シフト" },
+          { date: "1/21(水)", timeLabel: "09:00-12:00 キッチン（休憩 10:00-10:15、11:00-11:15） / 13:00-18:00" },
         ]);
         expect(result?.staffEntries[0].snapshotAssignments).toEqual([
           {
@@ -621,6 +621,7 @@ describe("notification/queries", () => {
             positions: [
               { key: "default", name: "シフト" },
               { key: "hall", name: "ホール" },
+              { key: "kitchen", name: "キッチン" },
             ],
             submissionPattern,
             assignments: [{ date: "2026-01-20", position: "hall", ...assignment }],
@@ -663,12 +664,12 @@ describe("notification/queries", () => {
         ]);
       });
 
-      it("確定した時点の一覧を持たない募集では、削除したポジションの勤務を、シフト表と同じく既定のポジションの名前で伝える", async () => {
+      it("名前を付けたポジションが既定の店舗で、確定した時点の一覧を持たない募集では、削除したポジションの勤務を、シフト表と同じく既定のポジションの名前で伝える", async () => {
         const t = convexTest(schema, modules);
         const ids = await seedConfirmedShifts(t, {
           shiftDetailMode: true,
           positions: [
-            { key: "default", name: "シフト" },
+            { key: "default", name: "フロア" },
             { key: "hall", name: "ホール" },
             { key: "kitchen", name: "キッチン", isDeleted: true },
           ],
@@ -681,8 +682,63 @@ describe("notification/queries", () => {
 
         expect(result?.staffEntries).toHaveLength(1);
         expect(result?.staffEntries[0].shifts).toEqual([
-          { date: "1/20(火)", timeLabel: "10:00-15:00 シフト" },
+          { date: "1/20(火)", timeLabel: "10:00-15:00 フロア" },
           { date: "1/21(水)", timeLabel: null },
+        ]);
+      });
+
+      it("既定が「シフト」の店舗で、確定した時点の一覧を持たない募集では、削除したポジションの勤務を、「シフト」の名前を付けずに時刻だけで伝える", async () => {
+        const t = convexTest(schema, modules);
+        const ids = await seedConfirmedShifts(t, {
+          shiftDetailMode: true,
+          positions: [
+            { key: "default", name: "シフト" },
+            { key: "hall", name: "ホール" },
+            { key: "kitchen", name: "キッチン", isDeleted: true },
+          ],
+          assignments: [
+            { date: "2026-01-20", startTime: "10:00", endTime: "15:00", position: "kitchen" },
+            { date: "2026-01-21", startTime: "10:00", endTime: "15:00", position: "hall" },
+          ],
+        });
+
+        const result = await t.query(internal.notification.queries.getConfirmationEmailData, {
+          recruitmentId: ids.recruitmentId,
+        });
+
+        expect(result?.staffEntries).toHaveLength(1);
+        expect(result?.staffEntries[0].shifts).toEqual([
+          { date: "1/20(火)", timeLabel: "10:00-15:00" },
+          { date: "1/21(水)", timeLabel: "10:00-15:00" },
+        ]);
+      });
+
+      it("「シフト」と「勤務」の店舗では、ポジション名を伝えず、続いた「シフト」と「勤務」の勤務を1つの時間にまとめる。snapshotは保存してあるポジションのまま持つ", async () => {
+        const t = convexTest(schema, modules);
+        const ids = await seedConfirmedShifts(t, {
+          shiftDetailMode: true,
+          positions: [
+            { key: "default", name: "シフト" },
+            { key: "hall", name: "勤務" },
+          ],
+          assignments: [
+            { date: "2026-01-20", startTime: "10:00", endTime: "13:00", position: "default" },
+            { date: "2026-01-20", startTime: "13:00", endTime: "18:00", position: "hall" },
+          ],
+        });
+
+        const result = await t.query(internal.notification.queries.getConfirmationEmailData, {
+          recruitmentId: ids.recruitmentId,
+        });
+
+        expect(result?.staffEntries).toHaveLength(1);
+        expect(result?.staffEntries[0].shifts).toEqual([
+          { date: "1/20(火)", timeLabel: "10:00-18:00" },
+          { date: "1/21(水)", timeLabel: null },
+        ]);
+        expect(result?.staffEntries[0].snapshotAssignments).toEqual([
+          { date: "2026-01-20", startTime: "10:00", endTime: "13:00", positionId: ids.positionIds.default },
+          { date: "2026-01-20", startTime: "13:00", endTime: "18:00", positionId: ids.positionIds.hall },
         ]);
       });
 

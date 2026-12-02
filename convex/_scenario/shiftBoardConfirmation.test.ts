@@ -126,9 +126,12 @@ describe("シフト表作成・確定シナリオ", () => {
       startTime: "11:00",
       endTime: "17:00",
     });
-    expect(draftBoard?.positions.some((position) => position._id === draftBoard.shiftAssignments[0].positionId)).toBe(
-      true,
-    );
+    // ポジションを付けずに保存した勤務は、保存のときに作られた「シフト」に入る。シフト表へ返す一覧には「シフト」を出さない。
+    expect(draftBoard?.positions).toEqual([]);
+    const draftPositionId = draftBoard?.shiftAssignments[0].positionId;
+    if (!draftPositionId) throw new Error("draft assignment is missing");
+    const draftPosition = await t.run(async (ctx) => await ctx.db.get(draftPositionId));
+    expect(draftPosition).toMatchObject({ shopId: ids.shopId, name: "シフト", isDefault: true, isDeleted: false });
 
     // Act: シフト担当者がシフトを確定する。
     vi.setSystemTime(SCENARIO_NOW + 4_000);

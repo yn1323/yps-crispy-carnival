@@ -3269,6 +3269,87 @@ describe("shiftBoard/mutations", () => {
         });
       });
 
+      it("「シフト」を持つ店舗では、ポジションを付けずに保存した勤務が「シフト」に入り、確定した時点の一覧に「シフト」も写す。必要人数の写しには「シフト」のバーを入れない", async () => {
+        const t = convexTest(schema, modules);
+        const base = await setupTestData(t);
+        const ids = await t.run(async (ctx) => {
+          const insertPosition = (name: string, sortOrder: number) =>
+            ctx.db.insert("positions", {
+              shopId: base.shopId,
+              name,
+              color: "#60a5fa",
+              sortOrder,
+              isDefault: sortOrder === 0,
+              isDeleted: false,
+            });
+          const simplePositionId = await insertPosition("シフト", 0);
+          const workPositionId = await insertPosition("勤務", 1);
+          // 「シフト」を指すバーは、移行の前の設定などで残っていても、必要人数の写しに入れない。
+          await ctx.db.insert("shiftDayTemplates", {
+            shopId: base.shopId,
+            name: "平日",
+            weekdays: ["tue"],
+            sortOrder: 0,
+            appliesToHolidays: false,
+            requirements: {
+              kind: "time",
+              bars: [bar(simplePositionId, "09:00", "15:00"), bar(workPositionId, "10:00", "14:00")],
+            },
+          });
+          return { simplePositionId, workPositionId };
+        });
+        const scope = { shopId: base.shopId, expectedOrganizationId: await getExpectedOrganizationId(t, base.shopId) };
+        await t.withIdentity({ subject: "user_manager" }).mutation(api.shiftBoard.mutations.saveShiftAssignments, {
+          ...scope,
+          recruitmentId: base.recruitmentId,
+          assignments: [
+            { staffId: base.staffId1, date: "2026-01-20", startTime: "10:00", endTime: "13:00" },
+            {
+              staffId: base.staffId1,
+              date: "2026-01-20",
+              startTime: "13:00",
+              endTime: "18:00",
+              positionId: ids.workPositionId,
+            },
+          ],
+        });
+
+        await confirm(t, { shopId: base.shopId, recruitmentId: base.recruitmentId });
+
+        const saved = await t.run(async (ctx) => ({
+          recruitment: await ctx.db.get(base.recruitmentId),
+          assignments: await ctx.db
+            .query("shiftAssignments")
+            .withIndex("by_recruitmentId", (q) => q.eq("recruitmentId", base.recruitmentId))
+            .take(10),
+        }));
+        expect(
+          saved.assignments
+            .map(({ startTime, endTime, positionId }) => ({ startTime, endTime, positionId }))
+            .sort((a, b) => a.startTime.localeCompare(b.startTime)),
+        ).toEqual([
+          { startTime: "10:00", endTime: "13:00", positionId: ids.simplePositionId },
+          { startTime: "13:00", endTime: "18:00", positionId: ids.workPositionId },
+        ]);
+        expect(saved.recruitment?.confirmedPositions).toEqual([
+          { positionId: ids.simplePositionId, name: "シフト", color: "#60a5fa", isDefault: true },
+          { positionId: ids.workPositionId, name: "勤務", color: "#60a5fa", isDefault: false },
+        ]);
+        expect(
+          (await readSnapshots(t)).map(({ date, templateName, requirements }) => ({
+            date,
+            templateName,
+            requirements,
+          })),
+        ).toEqual([
+          {
+            date: "2026-01-20",
+            templateName: "平日",
+            requirements: { kind: "time", bars: [bar(ids.workPositionId, "10:00", "14:00")] },
+          },
+        ]);
+      });
+
       it("確定済みの募集の再確定と再通知では、テンプレートを直していても、保存した必要人数を書き直さない", async () => {
         const t = convexTest(schema, modules);
         const ids = await seedStaffingSettings(t);

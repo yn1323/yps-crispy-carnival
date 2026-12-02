@@ -47,7 +47,8 @@ async function seedAssistShop(
       });
     const kitchenPositionId = await insertPosition({ name: "キッチン", sortOrder: 2 });
     await insertPosition({ name: "削除済みポジション", sortOrder: 3, isDeleted: true });
-    const defaultPositionId = await insertPosition({ name: "シフト", sortOrder: 0, isDefault: true });
+    // 「シンプル」表示だけが使う既定の「シフト」は、下書きの必要人数に入らない。
+    await insertPosition({ name: "シフト", sortOrder: 0, isDefault: true });
     const hallPositionId = await insertPosition({ name: "ホール", sortOrder: 1 });
     await ctx.db.insert("positions", {
       shopId: other.shopId,
@@ -70,8 +71,8 @@ async function seedAssistShop(
       actor: { userId: actor.userId, memberId: actor.memberId, shopId: actor.shopId },
       organizationId: actor.organizationId,
       otherShopId: other.shopId,
-      // 下書きの必要人数は、有効なポジションを設定の並び順で持つ。
-      activePositionIds: [defaultPositionId, hallPositionId, kitchenPositionId],
+      // 下書きの必要人数は、「くわしく」で使うポジションを設定の並び順で持つ。
+      detailPositionIds: [hallPositionId, kitchenPositionId],
     };
   });
 }
@@ -179,34 +180,40 @@ describe("shiftSetup/actions", () => {
       { name: "時間指定", pattern: { kind: "time" as const, startTime: "09:00", endTime: "22:00" } },
       { name: "パターン選択", pattern: SHIFT_TYPE_PATTERN },
       { name: "日付選択", pattern: { kind: "dateOnly" as const } },
-    ])("$name の店舗では、集め方に合う必要人数を持つ下書きを返し、設定を変えない", async ({ pattern }) => {
-      vi.stubEnv("SHIFT_SETUP_ASSIST_MODE", "random");
-      const t = convexTest(schema, modules);
-      const ids = await seedAssistShop(t, { submissionPattern: pattern, regularClosedDays: ["wed", "sun"] });
-      const before = await readState(t);
+    ])(
+      "$name の店舗では、集め方に合う必要人数を「くわしく」で使うポジションの分だけ持つ下書きを返し、設定を変えない",
+      async ({ pattern }) => {
+        vi.stubEnv("SHIFT_SETUP_ASSIST_MODE", "random");
+        const t = convexTest(schema, modules);
+        const ids = await seedAssistShop(t, { submissionPattern: pattern, regularClosedDays: ["wed", "sun"] });
+        const before = await readState(t);
 
-      const result = await t
-        .withIdentity({ subject: MANAGER_SUBJECT })
-        .action(api.shiftSetup.actions.suggestShiftSetup, { ...ids.scope, situation: SITUATION });
+        const result = await t
+          .withIdentity({ subject: MANAGER_SUBJECT })
+          .action(api.shiftSetup.actions.suggestShiftSetup, { ...ids.scope, situation: SITUATION });
 
-      if (result.status !== "ok") throw new Error(`expected an ok draft but received ${result.status}`);
-      // 本数と人数だけがランダムなので、それ以外の形は完全一致で確かめる。定休日（水・日）はテンプレートに入らない。
-      expect(
-        result.templates.map((template) => ({ ...template, requirements: toRequirementsShape(template.requirements) })),
-      ).toEqual(
-        [
-          { name: "平日", weekdays: ["mon", "tue", "thu"] },
-          { name: "週末", weekdays: ["fri", "sat"] },
-        ].map((template) => ({
-          ...template,
-          appliesToHolidays: false,
-          requirements: expectedRequirementsShape(pattern, ids.activePositionIds),
-        })),
-      );
-      // 下書きは、そのまま保存しても検証を通る形である。
-      expect(findDayTemplateIssue({ templates: result.templates, pattern })).toBeNull();
-      expect((await readState(t)).settings).toEqual(before.settings);
-    });
+        if (result.status !== "ok") throw new Error(`expected an ok draft but received ${result.status}`);
+        // 本数と人数だけがランダムなので、それ以外の形は完全一致で確かめる。定休日（水・日）はテンプレートに入らない。
+        expect(
+          result.templates.map((template) => ({
+            ...template,
+            requirements: toRequirementsShape(template.requirements),
+          })),
+        ).toEqual(
+          [
+            { name: "平日", weekdays: ["mon", "tue", "thu"] },
+            { name: "週末", weekdays: ["fri", "sat"] },
+          ].map((template) => ({
+            ...template,
+            appliesToHolidays: false,
+            requirements: expectedRequirementsShape(pattern, ids.detailPositionIds),
+          })),
+        );
+        // 下書きは、そのまま保存しても検証を通る形である。
+        expect(findDayTemplateIssue({ templates: result.templates, pattern })).toBeNull();
+        expect((await readState(t)).settings).toEqual(before.settings);
+      },
+    );
 
     it("未認証は拒否し、設定もrate limitも変えない", async () => {
       vi.stubEnv("SHIFT_SETUP_ASSIST_MODE", "random");

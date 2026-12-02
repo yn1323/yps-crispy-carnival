@@ -26,7 +26,7 @@ import {
 } from "../constants";
 import { getOrganizationStaffOrderScope } from "../organization/staffOrder";
 import { getOrganizationAccessPolicy } from "../organizationBilling/service";
-import { isPositionsUnsplit } from "../position/service";
+import { filterDetailPositions, isPositionsUnsplit } from "../position/service";
 import { getActiveRecruitmentInShop } from "../recruitment/service";
 import { filterDayRequirementsByPositions } from "../shiftSetup/dayTemplates";
 import {
@@ -160,11 +160,14 @@ export const getShiftBoardData = managerQuery({
     if (shiftAssignments.length > SHIFT_ASSIGNMENT_LIMIT) {
       throw new Error("Shift assignment scope exceeds the supported limit");
     }
+    // 画面へ返すのは、「くわしく」表示で使うポジションだけである。「シンプル」表示だけが使う「シフト」は返さない。
+    // 「シフト」に入っている勤務は、画面が一覧にないポジションの勤務として扱い、保存ではポジションを付けずに送る。
+    const detailPositions = filterDetailPositions(recruitmentPositions);
     // 確定した時点の一覧を持たない募集では、削除したあとも勤務が使っているポジションを、印付きで足して表示する。
     const positions = usesConfirmedPositions(recruitment)
-      ? recruitmentPositions
+      ? detailPositions
       : [
-          ...recruitmentPositions,
+          ...detailPositions,
           ...(await listDeletedPositionsInUse(ctx, {
             shopId: shop._id,
             activePositions: recruitmentPositions,
@@ -489,12 +492,14 @@ export const getShiftBoardStaffing = managerQuery({
       listDayTemplates(ctx, shop._id),
       listShiftTargetStaffsInShop(ctx, shop),
     ]);
-    // 必要人数とスキルは、有効なポジションだけで扱う。確定した時点ですでに削除していたポジションは除く。
-    const positions = recruitmentPositions.filter((position) => !position.isDeleted);
+    // 必要人数とスキルは、「くわしく」表示で使う有効なポジションだけで扱う。
+    // 確定した時点ですでに削除していたポジションと、「シンプル」表示だけが使う「シフト」は除く。
+    const positions = filterDetailPositions(recruitmentPositions).filter((position) => !position.isDeleted);
     const activePositionIds = new Set(positions.map((position) => position._id));
     const isLocked = recruitment.status === "confirmed";
-    // ポジションを追加していない店舗は、「必要人数設定」で必要人数を扱えず、テンプレートも見えない。
+    // 「くわしく」表示で使うポジションが1件もない店舗（「勤務」を足す移行の前の店舗）は、「必要人数設定」で必要人数を扱えず、テンプレートも見えない。
     // 確定していない募集のシフト表でも同じにそろえ、テンプレートを出さず、どの日も未設定として返す。
+    // TODO[narrow]: m051（shops_add_work_position）が本番で完了したら、この分岐を外す。
     const hidesTemplates = !isLocked && isPositionsUnsplit(positions);
     const days: ShiftBoardStaffingDay[] = isLocked
       ? await listConfirmedStaffingDays(ctx, recruitment, activePositionIds)

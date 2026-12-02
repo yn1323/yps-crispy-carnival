@@ -352,6 +352,98 @@ describe("shiftView/queries", () => {
       ]);
     });
 
+    describe("「シンプル」表示だけが使う「シフト」", () => {
+      /** 確定シフトの店舗のポジションを、「シフト」（既定）と、名前を付けたポジションへ置き換える。 */
+      async function replaceWithSimpleOnlyPosition(
+        t: TestConvex<typeof schema>,
+        ids: Awaited<ReturnType<typeof setupConfirmedShiftView>>,
+        detailNames: string[],
+      ) {
+        return await t.run(async (ctx) => {
+          await ctx.db.patch(ids.positionId, { name: "シフト", isDefault: true });
+          const detailIds = [];
+          for (const [index, name] of detailNames.entries()) {
+            detailIds.push(
+              await ctx.db.insert("positions", {
+                shopId: ids.shopId,
+                name,
+                color: "#c2410c",
+                sortOrder: index + 1,
+                isDefault: false,
+                isDeleted: false,
+              }),
+            );
+          }
+          await ctx.db.patch(ids.recruitmentId, { shiftDetailMode: true });
+          return detailIds;
+        });
+      }
+
+      it("「シフト」と「勤務」の店舗では、「シフト」を返さず、「シフト」の勤務を「勤務」の勤務として、続いた勤務を1つの時間にまとめて返す", async () => {
+        const t = convexTest(schema, modules);
+        const ids = await setupConfirmedShiftView(t);
+        const [workPositionId] = await replaceWithSimpleOnlyPosition(t, ids, ["勤務"]);
+        // 11:00-13:00と13:00-19:00の「シフト」の勤務のうち、後ろを「勤務」の勤務にする。
+        await t.run(async (ctx) => {
+          const assignments = await ctx.db
+            .query("shiftAssignments")
+            .withIndex("by_recruitmentId", (q) => q.eq("recruitmentId", ids.recruitmentId))
+            .take(10);
+          const later = assignments.find((assignment) => assignment.startTime === "13:00");
+          if (!later) throw new Error("assignment fixture is missing");
+          await ctx.db.patch(later._id, { positionId: workPositionId });
+        });
+
+        const result = await t.query(api.shiftView.queries.getShiftViewData, {
+          sessionToken: ids.sessionToken,
+          accessKind: "view",
+          recruitmentId: ids.recruitmentId,
+        });
+
+        expect(result?.positions).toStrictEqual([
+          { _id: workPositionId, name: "勤務", color: "#c2410c", isDefault: false },
+        ]);
+        expect(result?.assignments).toStrictEqual([
+          {
+            staffId: ids.staffId,
+            date: "2026-07-20",
+            startTime: "11:00",
+            endTime: "19:00",
+            positionId: workPositionId,
+          },
+        ]);
+        // ポジションが1つで休憩もないので、ポジションを見せない。
+        expect(result?.showsShiftDetails).toBe(false);
+      });
+
+      it("「くわしく」で使うポジションが2つ以上の店舗では、「シフト」を返さず、「シフト」の勤務は保存してあるポジションのまま返す", async () => {
+        const t = convexTest(schema, modules);
+        const ids = await setupConfirmedShiftView(t);
+        const [hallPositionId, kitchenPositionId] = await replaceWithSimpleOnlyPosition(t, ids, ["ホール", "キッチン"]);
+
+        const result = await t.query(api.shiftView.queries.getShiftViewData, {
+          sessionToken: ids.sessionToken,
+          accessKind: "view",
+          recruitmentId: ids.recruitmentId,
+        });
+
+        expect(result?.positions).toStrictEqual([
+          { _id: hallPositionId, name: "ホール", color: "#c2410c", isDefault: false },
+          { _id: kitchenPositionId, name: "キッチン", color: "#c2410c", isDefault: false },
+        ]);
+        expect(result?.assignments).toStrictEqual([
+          {
+            staffId: ids.staffId,
+            date: "2026-07-20",
+            startTime: "11:00",
+            endTime: "19:00",
+            positionId: ids.positionId,
+          },
+        ]);
+        expect(result?.showsShiftDetails).toBe(true);
+      });
+    });
+
     describe("ポジションと休憩を見せるか（showsShiftDetails）", () => {
       type ViewCase = {
         name: string;

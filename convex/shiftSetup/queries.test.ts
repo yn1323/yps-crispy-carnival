@@ -74,6 +74,8 @@ async function seedShiftSetup(t: TestConvex<typeof schema>) {
           { positionId: hallPositionId, startTime: "09:00", endTime: "12:00" },
           { positionId: hallPositionId, startTime: "10:00", endTime: "15:00" },
           { positionId: deletedPositionId, startTime: "10:00", endTime: "15:00" },
+          // 「シンプル」表示だけが使う既定の「シフト」を指すバー。設定ページへは返さない。
+          { positionId: defaultPositionId, startTime: "10:00", endTime: "15:00" },
           { positionId: hallPositionId, startTime: "15:00", endTime: "23:00" },
           { positionId: kitchenPositionId, startTime: "17:00", endTime: "23:30" },
         ],
@@ -102,7 +104,7 @@ async function seedShiftSetup(t: TestConvex<typeof schema>) {
       name: "リーダースタッフ",
       email: "lead@example.com",
     });
-    // 保存の順はポジションの並び順とずらし、削除済みと別組織のポジションを指す項目も混ぜる。
+    // 保存の順はポジションの並び順とずらし、削除済み、別組織、既定の「シフト」を指す項目も混ぜる。
     await ctx.db.patch(leadStaffId, {
       positionSkills: [
         { positionId: kitchenPositionId, level: "unavailable" },
@@ -215,7 +217,7 @@ describe("shiftSetup/queries", () => {
       ).resolves.toBeNull();
     });
 
-    it("店舗の設定とシフト対象スタッフの属性を、有効なものだけの最小DTOで返す", async () => {
+    it("店舗の設定とシフト対象スタッフの属性を、「くわしく」で使う有効なポジションの分だけの最小DTOで返し、既定の「シフト」は返さない", async () => {
       const t = convexTest(schema, modules);
       const ids = await seedShiftSetup(t);
 
@@ -231,7 +233,6 @@ describe("shiftSetup/queries", () => {
         canWriteBusinessData: true,
         businessWriteBlockReason: null,
         positions: [
-          { _id: ids.defaultPositionId, name: "シフト", color: "#3b82f6", isDefault: true },
           { _id: ids.hallPositionId, name: "ホール", color: "#7c3aed", isDefault: false },
           { _id: ids.kitchenPositionId, name: "キッチン", color: "#c2410c", isDefault: false },
         ],
@@ -241,7 +242,7 @@ describe("shiftSetup/queries", () => {
             name: "平日",
             weekdays: ["mon", "tue"],
             appliesToHolidays: false,
-            // 受付時間の外に出たバーは残し、削除済みのポジションのバーだけを除く。
+            // 受付時間の外に出たバーは残し、削除済みのポジションと「シフト」のバーだけを除く。
             requirements: {
               kind: "time",
               bars: [
@@ -276,9 +277,8 @@ describe("shiftSetup/queries", () => {
           {
             _id: ids.leadStaffId,
             name: "リーダースタッフ",
-            // 削除済みと別組織のポジションを指す項目を除き、ポジションの並び順で返す。
+            // 削除済み、別組織、「シフト」を指す項目を除き、ポジションの並び順で返す。
             positionSkills: [
-              { positionId: ids.defaultPositionId, level: "lead" },
               { positionId: ids.hallPositionId, level: "newcomer" },
               { positionId: ids.kitchenPositionId, level: "unavailable" },
             ],
@@ -302,11 +302,10 @@ describe("shiftSetup/queries", () => {
           staffs: result?.staffs.filter((staff) => staff._id === fixture.leadStaffId),
         };
       };
-      // 既定とホールが担当外で、キッチンではリーダーのスタッフにする。
+      // ホールが担当外で、キッチンではリーダーのスタッフにする。
       await t.run(async (ctx) => {
         await ctx.db.patch(fixture.leadStaffId, {
           positionSkills: [
-            { positionId: fixture.defaultPositionId, level: "unavailable" },
             { positionId: fixture.hallPositionId, level: "unavailable" },
             { positionId: fixture.kitchenPositionId, level: "lead" },
           ],
@@ -314,13 +313,12 @@ describe("shiftSetup/queries", () => {
       });
 
       await expect(getStaffs()).resolves.toEqual({
-        positionIds: [fixture.defaultPositionId, fixture.hallPositionId, fixture.kitchenPositionId],
+        positionIds: [fixture.hallPositionId, fixture.kitchenPositionId],
         staffs: [
           {
             _id: fixture.leadStaffId,
             name: "リーダースタッフ",
             positionSkills: [
-              { positionId: fixture.defaultPositionId, level: "unavailable" },
               { positionId: fixture.hallPositionId, level: "unavailable" },
               { positionId: fixture.kitchenPositionId, level: "lead" },
             ],
@@ -334,15 +332,12 @@ describe("shiftSetup/queries", () => {
       });
 
       await expect(getStaffs()).resolves.toEqual({
-        positionIds: [fixture.defaultPositionId, fixture.hallPositionId],
+        positionIds: [fixture.hallPositionId],
         staffs: [
           {
             _id: fixture.leadStaffId,
             name: "リーダースタッフ",
-            positionSkills: [
-              { positionId: fixture.defaultPositionId, level: "unavailable" },
-              { positionId: fixture.hallPositionId, level: "unavailable" },
-            ],
+            positionSkills: [{ positionId: fixture.hallPositionId, level: "unavailable" }],
           },
         ],
       });

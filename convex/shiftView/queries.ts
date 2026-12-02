@@ -10,7 +10,7 @@ import { timeToMinutes } from "../_lib/time";
 import { SHIFT_ASSIGNMENT_LIMIT, SHIFT_BOARD_STAFF_LIMIT, SHIFT_BOARD_TIME_UNIT_MINUTES } from "../constants";
 import { listShopStaffIdsInSavedOrder, sortStaffsInSavedOrder } from "../organization/staffOrder";
 import { getActiveRecruitmentInShop } from "../recruitment/service";
-import { listRecruitmentPositions } from "../shiftSetup/service";
+import { listRecruitmentDetailPositions, projectAssignmentsOntoSoleDetailPosition } from "../shiftSetup/service";
 import { isShiftTargetStaff } from "../staff/service";
 
 const shiftViewDataValidator = v.object({
@@ -69,7 +69,8 @@ export const getShiftViewData = staffSessionQuery({
         .query("shiftAssignments")
         .withIndex("by_recruitmentId", (q) => q.eq("recruitmentId", recruitmentId))
         .take(SHIFT_ASSIGNMENT_LIMIT + 1),
-      listRecruitmentPositions(ctx, recruitment),
+      // スタッフへ返すのは、「くわしく」表示で使うポジションだけである。「シフト」という名前は返さない。
+      listRecruitmentDetailPositions(ctx, recruitment),
       // 管理者かどうかをスタッフへ示さないよう、並び順が有効でない組織では登録順のままにする。
       listShopStaffIdsInSavedOrder(ctx, { organizationId: shop.organizationId, shopId: shop._id }),
     ]);
@@ -80,8 +81,10 @@ export const getShiftViewData = staffSessionQuery({
     const orderedStaffs = sortStaffsInSavedOrder(staffs.filter(isShiftTargetStaff), savedOrder);
 
     const submissionPattern = recruitment.submissionPattern;
+    // 「くわしく」表示で使うポジションが1件の間は、「シフト」の勤務をその1件の勤務として返し、続いた勤務を1つの時間にまとめる。
+    const detailAssignments = projectAssignmentsOntoSoleDetailPosition(assignments, positions);
     const projectedAssignments =
-      submissionPattern.kind === "time" ? normalizeExactAdjacentTimeAssignments(assignments) : assignments;
+      submissionPattern.kind === "time" ? normalizeExactAdjacentTimeAssignments(detailAssignments) : detailAssignments;
     const { startTime: startTimeStr, endTime: endTimeStr } = getSubmissionPatternTimeRange(submissionPattern);
     const editableStartMinutes = timeToMinutes(startTimeStr);
     const editableEndMinutes = timeToMinutes(endTimeStr);

@@ -198,8 +198,11 @@ export const NOTIFICATION_FAILURE_REMINDER_WINDOW_MS = DAY_MS;
 export const NOTIFICATION_FAILURE_REMINDER_PENDING_PAGE_SIZE = 100;
 export const NOTIFICATION_FAILURE_REMINDER_MANAGER_LIMIT = 20;
 
+// 店舗がいつも1件持つ、「シンプル」表示だけが使う既定のポジションの名前。画面、通知、出力には出さない。
 export const DEFAULT_POSITION_NAME = "シフト";
 export const DEFAULT_POSITION_COLOR = "#60a5fa";
+// 「くわしく」表示で使うポジションとして、店舗を作ったときに1件作るポジションの名前。色は既定と同じ。
+export const INITIAL_DETAIL_POSITION_NAME = "勤務";
 // 画面は、勤務の中の休憩を、名前が「休憩」の特別なポジションとして扱う（src/domains/shift/constants.tsのBREAK_POSITION）。
 // 見分けられなくなるため、ポジション名には使えない。
 export const BREAK_POSITION_NAME = "休憩";

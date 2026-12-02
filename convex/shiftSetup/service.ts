@@ -9,7 +9,7 @@ import {
   SHIFT_DAY_TEMPLATE_LIMIT,
 } from "../constants";
 import { listNationalHolidayDates } from "../nationalHoliday/service";
-import { isPositionsUnsplit } from "../position/service";
+import { filterDetailPositions, isPositionsUnsplit } from "../position/service";
 import {
   buildEmptyDayRequirements,
   type DayRequirements,
@@ -31,9 +31,17 @@ export async function listActivePositions(ctx: DbCtx, shopId: Id<"shops">): Prom
   return positions.sort((left, right) => left.sortOrder - right.sortOrder || left._creationTime - right._creationTime);
 }
 
-/** 店舗の有効なポジションのID。受け取ったポジションが、同じ店舗の有効なものかを確かめるために使う。 */
-export async function listActivePositionIds(ctx: DbCtx, shopId: Id<"shops">): Promise<Set<Id<"positions">>> {
-  const positions = await listActivePositions(ctx, shopId);
+/**
+ * 店舗の「くわしく」表示で使うポジションを、設定した並び順で返す。
+ * 有効なポジションから、「シンプル」表示だけが使う「シフト」を除いたもの。設定ページ、必要人数、スキル、自動作成はこの一覧だけを扱う。
+ */
+export async function listDetailPositions(ctx: DbCtx, shopId: Id<"shops">): Promise<Doc<"positions">[]> {
+  return filterDetailPositions(await listActivePositions(ctx, shopId));
+}
+
+/** 「くわしく」表示で使うポジションのID。受け取ったポジションが、必要人数とスキルに使えるものかを確かめるために使う。 */
+export async function listDetailPositionIds(ctx: DbCtx, shopId: Id<"shops">): Promise<Set<Id<"positions">>> {
+  const positions = await listDetailPositions(ctx, shopId);
   return new Set(positions.map((position) => position._id));
 }
 
@@ -125,6 +133,47 @@ export async function listRecruitmentPositions(
   }
   const positions = await listActivePositions(ctx, recruitment.shopId);
   return positions.map(toPositionDto);
+}
+
+/**
+ * 募集の「くわしく」表示で使うポジションを、並び順で返す。
+ * listRecruitmentPositionsから、「シンプル」表示だけが使う「シフト」を除いたもの。確定した時点の一覧にも同じ判定を使う。
+ * 画面、スタッフ向けの確定シフト、通知、自動作成へ渡す一覧は、こちらを使う。
+ */
+export async function listRecruitmentDetailPositions(
+  ctx: DbCtx,
+  recruitment: Pick<Doc<"recruitments">, "shopId" | "status" | "confirmedPositions">,
+): Promise<RecruitmentPosition[]> {
+  return filterDetailPositions(await listRecruitmentPositions(ctx, recruitment));
+}
+
+/**
+ * 「くわしく」表示で使う有効なポジションがちょうど1件のとき、そのIDを返す。それ以外はnullを返す。
+ * この間は、「シフト」に入っている勤務を、その1件のポジションの勤務と同じに扱う。
+ */
+export function findSoleDetailPositionId(
+  detailPositions: ReadonlyArray<Pick<RecruitmentPosition, "_id" | "isDeleted">>,
+): Id<"positions"> | null {
+  const active = detailPositions.filter((position) => !position.isDeleted);
+  return active.length === 1 ? active[0]._id : null;
+}
+
+/**
+ * 勤務を、読む側へ渡す形へ直す。保存してある勤務は変えない。
+ * 「くわしく」表示で使う有効なポジションが1件の間は、一覧にないポジションの勤務（「シフト」の勤務）を、その1件の勤務にする。
+ * 続いた勤務を1つの時間にまとめ、人数にも同じポジションとして数えられるようにするためである。
+ * 2件以上、または0件のときは、そのまま返す。
+ */
+export function projectAssignmentsOntoSoleDetailPosition<Assignment extends { positionId: Id<"positions"> }>(
+  assignments: readonly Assignment[],
+  detailPositions: ReadonlyArray<Pick<RecruitmentPosition, "_id" | "isDeleted">>,
+): Assignment[] {
+  const solePositionId = findSoleDetailPositionId(detailPositions);
+  if (solePositionId === null) return [...assignments];
+  const knownIds = new Set(detailPositions.map((position) => position._id));
+  return assignments.map((assignment) =>
+    knownIds.has(assignment.positionId) ? assignment : { ...assignment, positionId: solePositionId },
+  );
 }
 
 export async function listDayTemplates(ctx: DbCtx, shopId: Id<"shops">): Promise<Doc<"shiftDayTemplates">[]> {

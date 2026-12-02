@@ -1434,7 +1434,7 @@ describe("shiftBoard/queries", () => {
       ]);
     });
 
-    it("有効なポジションだけを、店舗が決めた並び順で返す", async () => {
+    it("「シンプル」表示だけが使う「シフト」を除き、有効なポジションだけを、店舗が決めた並び順で返す", async () => {
       const t = convexTest(schema, modules);
       const ids = await seedStaffingBoard(t);
 
@@ -1449,7 +1449,6 @@ describe("shiftBoard/queries", () => {
       expect(result?.positions).toEqual([
         { _id: ids.hallPositionId, name: "ホール", color: "#7c3aed", isDefault: false },
         { _id: ids.kitchenPositionId, name: "キッチン", color: "#c2410c", isDefault: false },
-        { _id: ids.defaultPositionId, name: "シフト", color: "#3b82f6", isDefault: true },
       ]);
     });
   });
@@ -1464,7 +1463,6 @@ describe("shiftBoard/queries", () => {
     const activePositions = (ids: StaffingBoardIds) => [
       { _id: ids.hallPositionId, name: "ホール", color: "#7c3aed", isDefault: false },
       { _id: ids.kitchenPositionId, name: "キッチン", color: "#c2410c", isDefault: false },
-      { _id: ids.defaultPositionId, name: "シフト", color: "#3b82f6", isDefault: true },
     ];
     const insertDeletedPosition = (
       t: TestConvex<typeof schema>,
@@ -1544,10 +1542,10 @@ describe("shiftBoard/queries", () => {
       expect(result?.shiftAssignments.map((assignment) => assignment.positionId)).toEqual([unnamedPositionId]);
     });
 
-    it("有効なポジションを分けていない店舗では、勤務が使っている削除済みのポジションを返さない", async () => {
+    it("「シフト」だけの店舗では、勤務が使っている削除済みのポジションも「シフト」も返さず、空の一覧を返す", async () => {
       const t = convexTest(schema, modules);
       const ids = await seedStaffingBoard(t);
-      // すべてのポジションを削除して、ポジションを追加していない状態へ戻した店舗に当たる。
+      // 「勤務」を足す移行（m051）が終わる前の店舗に当たる。
       await t.run(async (ctx) => {
         await ctx.db.patch(ids.hallPositionId, { isDeleted: true });
         await ctx.db.patch(ids.kitchenPositionId, { isDeleted: true });
@@ -1564,9 +1562,7 @@ describe("shiftBoard/queries", () => {
 
       const result = await readBoard(t, ids);
 
-      expect(result?.positions).toEqual([
-        { _id: ids.defaultPositionId, name: "シフト", color: "#3b82f6", isDefault: true },
-      ]);
+      expect(result?.positions).toEqual([]);
     });
 
     it("確定した時点の一覧を持つ募集では、その一覧を、削除済みの印を付けたまま返す", async () => {
@@ -1599,6 +1595,39 @@ describe("shiftBoard/queries", () => {
           isDeleted: true,
         },
       ]);
+    });
+
+    it("確定した時点の一覧に「シフト」があれば、その行を除いて返す。「シフト」だけなら空の一覧を返し、勤務のポジションはそのまま返す", async () => {
+      const t = convexTest(schema, modules);
+      const ids = await seedStaffingBoard(t, { status: "confirmed" });
+      await seedAssignments(t, ids.recruitmentId, [
+        {
+          staffId: ids.submittedStaffId,
+          date: "2026-08-17",
+          startTime: "10:00",
+          endTime: "15:00",
+          positionId: ids.defaultPositionId,
+        },
+      ]);
+      const setConfirmedPositions = (confirmedPositions: Doc<"recruitments">["confirmedPositions"]) =>
+        t.run(async (ctx) => ctx.db.patch(ids.recruitmentId, { confirmedPositions }));
+
+      await setConfirmedPositions([
+        { positionId: ids.defaultPositionId, name: "シフト", color: "#3b82f6", isDefault: true },
+        { positionId: ids.hallPositionId, name: "ホール", color: "#7c3aed", isDefault: false },
+      ]);
+      const withDetail = await readBoard(t, ids);
+      expect(withDetail?.positions).toEqual([
+        { _id: ids.hallPositionId, name: "ホール", color: "#7c3aed", isDefault: false },
+      ]);
+      expect(withDetail?.shiftAssignments.map((assignment) => assignment.positionId)).toEqual([ids.defaultPositionId]);
+
+      await setConfirmedPositions([
+        { positionId: ids.defaultPositionId, name: "シフト", color: "#3b82f6", isDefault: true },
+      ]);
+      const simpleOnly = await readBoard(t, ids);
+      expect(simpleOnly?.positions).toEqual([]);
+      expect(simpleOnly?.shiftAssignments.map((assignment) => assignment.positionId)).toEqual([ids.defaultPositionId]);
     });
   });
 
@@ -1735,11 +1764,15 @@ describe("shiftBoard/queries", () => {
           kind: "custom",
           requirements: {
             kind: "time",
-            bars: [bar(ids.deletedPositionId, "12:00", "13:00"), bar(ids.defaultPositionId, "12:00", "13:00")],
+            bars: [
+              bar(ids.deletedPositionId, "12:00", "13:00"),
+              bar(ids.defaultPositionId, "12:00", "13:00"),
+              bar(ids.kitchenPositionId, "12:00", "13:00"),
+            ],
           },
         });
 
-        // 保存の順はポジションの並び順とずらし、削除済みと別組織のポジションを指す項目も混ぜる。
+        // 保存の順はポジションの並び順とずらし、削除済み、別組織、「シフト」のポジションを指す項目も混ぜる。
         await ctx.db.patch(ids.unsubmittedStaffId, {
           positionSkills: [
             { positionId: ids.defaultPositionId, level: "newcomer" },
@@ -1848,11 +1881,10 @@ describe("shiftBoard/queries", () => {
         staffProfiles: [
           {
             staffId: ids.unsubmittedStaffId,
-            // 削除済みと別組織のポジションを指す項目を除き、ポジションの並び順（ホール、キッチン、既定）で返す。
+            // 削除済み、別組織、「シフト」のポジションを指す項目を除き、ポジションの並び順（ホール、キッチン）で返す。
             positionSkills: [
               { positionId: ids.hallPositionId, level: "lead" },
               { positionId: ids.kitchenPositionId, level: "unavailable" },
-              { positionId: ids.defaultPositionId, level: "newcomer" },
             ],
           },
           { staffId: ids.submittedStaffId, positionSkills: [{ positionId: ids.hallPositionId, level: "newcomer" }] },
@@ -1916,7 +1948,8 @@ describe("shiftBoard/queries", () => {
             source: "dateCustom",
             templateId: null,
             templateName: null,
-            requirements: { kind: "time", bars: [bar(ids.defaultPositionId, "12:00", "13:00")] },
+            // 削除済みと「シフト」のポジションのバーは返さない。
+            requirements: { kind: "time", bars: [bar(ids.kitchenPositionId, "12:00", "13:00")] },
           },
           {
             date: "2026-08-23",
@@ -1932,17 +1965,16 @@ describe("shiftBoard/queries", () => {
     it("ポジションの削除で、残ったポジションのすべてが担当外になったスタッフも、担当外の属性をそのまま返す", async () => {
       const t = convexTest(schema, modules);
       const ids = await seedStaffingBoard(t);
-      // 未提出スタッフは、ホールとキッチンが担当外で、既定ではリーダー。提出済みスタッフは、既定だけが担当外。
+      // 未提出スタッフは、ホールが担当外で、キッチンではリーダー。提出済みスタッフは、キッチンだけが担当外。
       await t.run(async (ctx) => {
         await ctx.db.patch(ids.unsubmittedStaffId, {
           positionSkills: [
             { positionId: ids.hallPositionId, level: "unavailable" },
-            { positionId: ids.kitchenPositionId, level: "unavailable" },
-            { positionId: ids.defaultPositionId, level: "lead" },
+            { positionId: ids.kitchenPositionId, level: "lead" },
           ],
         });
         await ctx.db.patch(ids.submittedStaffId, {
-          positionSkills: [{ positionId: ids.defaultPositionId, level: "unavailable" }],
+          positionSkills: [{ positionId: ids.kitchenPositionId, level: "unavailable" }],
         });
       });
 
@@ -1954,20 +1986,19 @@ describe("shiftBoard/queries", () => {
             staffId: ids.unsubmittedStaffId,
             positionSkills: [
               { positionId: ids.hallPositionId, level: "unavailable" },
-              { positionId: ids.kitchenPositionId, level: "unavailable" },
-              { positionId: ids.defaultPositionId, level: "lead" },
+              { positionId: ids.kitchenPositionId, level: "lead" },
             ],
           },
           {
             staffId: ids.submittedStaffId,
-            positionSkills: [{ positionId: ids.defaultPositionId, level: "unavailable" }],
+            positionSkills: [{ positionId: ids.kitchenPositionId, level: "unavailable" }],
           },
         ].sort((a, b) => a.staffId.localeCompare(b.staffId)),
       );
 
-      // 未提出スタッフが担当できる唯一のポジションだった既定を削除する。
+      // 未提出スタッフが担当できる唯一のポジションだったキッチンを削除する。
       await t.run(async (ctx) => {
-        await ctx.db.patch(ids.defaultPositionId, { isDeleted: true });
+        await ctx.db.patch(ids.kitchenPositionId, { isDeleted: true });
       });
 
       // 未提出スタッフは担当外の項目だけが残り、提出済みスタッフは項目が削除済みだけになるため返さない。
@@ -1976,10 +2007,7 @@ describe("shiftBoard/queries", () => {
       expect(after?.staffProfiles).toEqual([
         {
           staffId: ids.unsubmittedStaffId,
-          positionSkills: [
-            { positionId: ids.hallPositionId, level: "unavailable" },
-            { positionId: ids.kitchenPositionId, level: "unavailable" },
-          ],
+          positionSkills: [{ positionId: ids.hallPositionId, level: "unavailable" }],
         },
       ]);
     });
@@ -2513,6 +2541,57 @@ describe("shiftBoard/queries", () => {
       });
     });
 
+    it("「くわしく」で使う有効なポジションが1つの店舗では、「シフト」に入っている過去の勤務を、そのポジションの勤務として数える", async () => {
+      const t = convexTest(schema, modules);
+      const ids = await seedStaffingBoard(t);
+      await t.run(async (ctx) => ctx.db.patch(ids.kitchenPositionId, { isDeleted: true }));
+      const previousRecruitmentId = await seedPrevious(t, ids);
+      await seedSubmittedSlots(t, previousRecruitmentId, ids.submittedStaffId, ["2026-08-10", "2026-08-11"]);
+      await seedAssignments(t, previousRecruitmentId, [
+        work(ids.submittedStaffId, "2026-08-10", ids.defaultPositionId),
+        work(ids.submittedStaffId, "2026-08-11", ids.hallPositionId),
+      ]);
+
+      await expect(getHistory(t, ids)).resolves.toStrictEqual({
+        recruitmentCount: 1,
+        staffs: [
+          {
+            staffId: ids.submittedStaffId,
+            requestedDays: 2,
+            assignedDays: 2,
+            lastRequestedDays: 2,
+            lastAssignedDays: 2,
+            positions: [{ positionId: ids.hallPositionId, days: 2 }],
+          },
+        ],
+      });
+    });
+
+    it("「くわしく」で使う有効なポジションが2つ以上の店舗では、「シフト」に入っている過去の勤務を数えない", async () => {
+      const t = convexTest(schema, modules);
+      const ids = await seedStaffingBoard(t);
+      const previousRecruitmentId = await seedPrevious(t, ids);
+      await seedSubmittedSlots(t, previousRecruitmentId, ids.submittedStaffId, ["2026-08-10", "2026-08-11"]);
+      await seedAssignments(t, previousRecruitmentId, [
+        work(ids.submittedStaffId, "2026-08-10", ids.defaultPositionId),
+        work(ids.submittedStaffId, "2026-08-11", ids.hallPositionId),
+      ]);
+
+      await expect(getHistory(t, ids)).resolves.toStrictEqual({
+        recruitmentCount: 1,
+        staffs: [
+          {
+            staffId: ids.submittedStaffId,
+            requestedDays: 2,
+            assignedDays: 1,
+            lastRequestedDays: 2,
+            lastAssignedDays: 1,
+            positions: [{ positionId: ids.hallPositionId, days: 1 }],
+          },
+        ],
+      });
+    });
+
     it("削除済み、未確定、今回より後の募集と、集め方の違う募集は数えない", async () => {
       const t = convexTest(schema, modules);
       const ids = await seedStaffingBoard(t);
@@ -2689,10 +2768,10 @@ describe("shiftBoard/queries", () => {
       expect(source?.notes).toEqual([
         { staffId: ids.submittedStaffId, date: "2026-08-17", note: "17時までだと助かります" },
       ]);
+      // 「シンプル」表示だけが使う「シフト」は、AIへ渡すポジションに入れない。
       expect(source?.positions).toEqual([
         { id: ids.hallPositionId, name: "ホール" },
         { id: ids.kitchenPositionId, name: "キッチン" },
-        { id: ids.defaultPositionId, name: "シフト" },
       ]);
       expect(source?.input.dates).toEqual([
         "2026-08-17",

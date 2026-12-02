@@ -13,15 +13,8 @@ import {
 } from "../_lib/shiftSetupValidators";
 import { submissionPatternValidator } from "../_lib/submissionPattern";
 import { isValidIsoDateString } from "../_lib/validation";
-import {
-  DEFAULT_POSITION_COLOR,
-  POSITION_ACTIVE_LIMIT,
-  POSITION_COLOR_PALETTE,
-  POSITION_RESTORE_SCAN_LIMIT,
-  RECRUITMENT_PERIOD_DAYS_MAX,
-  SHIFT_BOARD_STAFF_LIMIT,
-} from "../constants";
-import { ensureDefaultPosition, getDefaultPosition } from "../position/service";
+import { POSITION_RESTORE_SCAN_LIMIT, RECRUITMENT_PERIOD_DAYS_MAX, SHIFT_BOARD_STAFF_LIMIT } from "../constants";
+import { ensureDefaultPosition, filterDetailPositions, isSimpleOnlyPosition } from "../position/service";
 import { getActiveRecruitmentInShop } from "../recruitment/service";
 import { getActiveStaffInShop } from "../staff/service";
 import {
@@ -33,7 +26,7 @@ import {
   normalizeDayRequirements,
 } from "./dayTemplates";
 import { breakRuleSchema, savePositionsSchema } from "./schemas";
-import { ACTIVE_POSITION_LIMIT_MESSAGE, listActivePositionIds, listActivePositions, listDayTemplates } from "./service";
+import { listActivePositions, listDayTemplates, listDetailPositionIds, listDetailPositions } from "./service";
 
 /**
  * 受け取ったIDが重複せず、すべて同じ店舗の有効なものかを確かめる。
@@ -44,11 +37,13 @@ function requireUniqueKnownIds<T>(ids: readonly T[], knownIds: ReadonlySet<T>): 
 }
 
 /**
- * 店舗のポジションを、渡された一覧で置き換える。
+ * 店舗の「くわしく」表示で使うポジションを、渡された一覧で置き換える。
  * 並び順は配列の順。一覧にない既存のポジションは論理削除する。削除したポジションの勤務は消さずに、そのポジションのまま残す。
  * IDのない行と同じ名前の削除済みのポジションがあれば、新しく作らずに戻す。名前を変えただけの行は戻さない。
- * 既定のポジションを一覧から外した場合は、一覧の先頭を新しい既定にする。
- * 既定は、ポジションを持たない勤務の表示先である。
+ * 「シンプル」表示だけが使う既定の「シフト」は、画面へ返していないので入力に入らない。入力になくても、既定のまま残す。
+ * 入力は「シフト」を数えずに上限の件数まで受け付ける。
+ * 「シフト」を持たず、名前を付けたポジションが既定の店舗では、既定を一覧から外すと、一覧の先頭を新しい既定にする。
+ * 既定は、ポジションを持たない勤務の入れ先である。
  * 保存したポジションのIDを、入力と同じ順で返す。画面は、新しく足したポジションのIDをここで受け取り、
  * そのポジションを指す必要人数と熟練度を続けて保存する。
  */
@@ -63,33 +58,19 @@ export const savePositions = managerMutation({
       throw new ConvexError(parsed.error.issues[0]?.message ?? "入力内容を確認してください。");
     }
 
-    // 既定のポジションをまだ持たない店舗では、ここで作る。画面は作る前の一覧しか知らないため、
-    // その場合に限って、入力に既定のポジションがなくても受け付けて一覧の先頭へ残す。
-    const defaultPositionBefore = await getDefaultPosition(ctx, ctx.shop._id);
-    const hadDefaultPosition = defaultPositionBefore !== null;
-    const defaultPositionId = defaultPositionBefore?._id ?? (await ensureDefaultPosition(ctx, ctx.shop._id));
+    // 既定のポジションをまだ持たない店舗では、ここで「シフト」を作る。
+    const defaultPositionId = await ensureDefaultPosition(ctx, ctx.shop._id);
     const existing = await listActivePositions(ctx, ctx.shop._id);
+    const simpleOnlyPosition = existing.find(isSimpleOnlyPosition) ?? null;
 
+    // 「シフト」のIDは入力に受け付けない。別店舗・削除済みのIDと同じく、存在を区別せずに拒否する。
     const inputIds = args.positions.flatMap((position) => (position.id ? [position.id] : []));
-    requireUniqueKnownIds(inputIds, new Set(existing.map((position) => position._id)));
-    const replacesDefault = hadDefaultPosition && !inputIds.includes(defaultPositionId);
-    const keepsCreatedDefault = !hadDefaultPosition;
-    if (keepsCreatedDefault && args.positions.length >= POSITION_ACTIVE_LIMIT) {
-      throw expectedConvexError("business_rule", ACTIVE_POSITION_LIMIT_MESSAGE);
-    }
+    requireUniqueKnownIds(inputIds, new Set(filterDetailPositions(existing).map((position) => position._id)));
+    const replacesDefault = simpleOnlyPosition === null && !inputIds.includes(defaultPositionId);
 
-    const keptIds = new Set<Id<"positions">>(replacesDefault ? inputIds : [...inputIds, defaultPositionId]);
-    const sortOffset = keepsCreatedDefault ? 1 : 0;
-    // ここで作った既定のポジションを画面は知らないため、入力の色が既定と重なることがある。
-    // その場合は、まだ使っていない色へ置き換えて見分けられるようにする。選べる色をすべて使っていれば、入力の色のままにする。
-    const usedColors = new Set<string>([DEFAULT_POSITION_COLOR, ...parsed.data.positions.map((item) => item.color)]);
-    const resolveColor = (color: string): string => {
-      if (!keepsCreatedDefault || color !== DEFAULT_POSITION_COLOR) return color;
-      const unused = POSITION_COLOR_PALETTE.find((candidate) => !usedColors.has(candidate));
-      if (!unused) return color;
-      usedColors.add(unused);
-      return unused;
-    };
+    const keptIds = new Set<Id<"positions">>(simpleOnlyPosition ? [...inputIds, simpleOnlyPosition._id] : inputIds);
+    // 「シフト」は並びの先頭（sortOrder: 0）に残すので、入力はそのあとに並べる。
+    const sortOffset = simpleOnlyPosition ? 1 : 0;
     const removed = existing.filter((position) => !keptIds.has(position._id));
     // 削除したポジションを読むのは、論理削除を書き込む前にする。この保存で削除するポジションは、別に候補へ足す。
     const restorableByName = args.positions.some((position) => !position.id)
@@ -109,10 +90,9 @@ export const savePositions = managerMutation({
           });
           return id;
         }
-        // 足した行は、色と既定を決めてから書き込む。色を決める順は、入力の順のままにする。
         const fields = {
           name: position.name,
-          color: resolveColor(position.color),
+          color: position.color,
           sortOrder: index + sortOffset,
           isDefault: becomesDefault,
           isDeleted: false,
@@ -160,7 +140,7 @@ function listRequirementPositionIds(requirements: DayRequirements<Id<"positions"
   return requirements.options.flatMap((option) => option.counts.map((entry) => entry.positionId));
 }
 
-/** 必要人数が、店舗の有効なポジション以外を指しているかを返す。 */
+/** 必要人数が、店舗の「くわしく」表示で使うポジション以外を指しているかを返す。 */
 function referencesUnknownPosition(
   requirements: DayRequirements<Id<"positions">>,
   activePositionIds: ReadonlySet<Id<"positions">>,
@@ -193,7 +173,7 @@ export const saveDayTemplates = managerMutation({
 
     const [existing, activePositionIds] = await Promise.all([
       listDayTemplates(ctx, ctx.shop._id),
-      listActivePositionIds(ctx, ctx.shop._id),
+      listDetailPositionIds(ctx, ctx.shop._id),
     ]);
 
     const inputIds = args.templates.flatMap((template) => (template.id ? [template.id] : []));
@@ -260,7 +240,7 @@ export const saveStaffShiftProfiles = managerMutation({
     const staffIds = args.profiles.map((profile) => profile.staffId);
     if (new Set(staffIds).size !== staffIds.length) throw new ConvexError("Not found");
 
-    const activePositionIds = await listActivePositionIds(ctx, ctx.shop._id);
+    const activePositionIds = await listDetailPositionIds(ctx, ctx.shop._id);
     for (const profile of args.profiles) {
       requireUniqueKnownIds(
         profile.positionSkills.map((skill) => skill.positionId),
@@ -384,7 +364,7 @@ export const saveDayCustomRequirements = managerMutation({
     if (issue) throw new ConvexError(DAY_TEMPLATE_ISSUE_MESSAGES[issue]);
 
     // 別店舗・削除済みのポジションは、存在を区別せずに拒否する。
-    const activePositionIds = await listActivePositionIds(ctx, ctx.shop._id);
+    const activePositionIds = await listDetailPositionIds(ctx, ctx.shop._id);
     if (referencesUnknownPosition(args.requirements, activePositionIds)) throw new ConvexError("Not found");
 
     await deleteDayOverrides(ctx, ctx.shop._id, args.date);
@@ -434,7 +414,8 @@ export const prepareAssistRequest = internalMutation({
     });
     if (!consumed.ok) return { status: "rateLimited" as const };
 
-    const positions = await listActivePositions(ctx, access.shop._id);
+    // AIサポートが下書きを作るのは、「くわしく」表示で使うポジションの分だけである。
+    const positions = await listDetailPositions(ctx, access.shop._id);
     return {
       status: "ready" as const,
       submissionPattern: access.shop.submissionPattern,

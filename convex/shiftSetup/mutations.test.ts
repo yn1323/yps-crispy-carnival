@@ -55,6 +55,7 @@ const timeRequirements = (bars: Array<ReturnType<typeof bar>>): Requirements => 
 
 /**
  * 対象店舗（時間指定 09:00-22:00）と、同じ組織の別店舗、別組織の店舗を用意する。
+ * 対象店舗のポジションは、既定の「シフト」と、「くわしく」表示で使う「ホール」「キッチン」と、削除済みの1件である。
  * 別店舗と別組織には、IDを取り違えたときに拒否されることを確かめるためのデータを置く。
  * 各店舗に、未確定の募集（2026-01-19〜2026-01-25）を1件ずつ置く。
  */
@@ -200,6 +201,18 @@ async function seedShops(
   });
 }
 
+/**
+ * seedShopsの対象店舗を、「シフト」を持たず、名前を付けたポジション「フロア」が既定の店舗へ変える。
+ * defaultPositionIdが「フロア」を指す。この形の店舗では、既定も設定ページのポジションの一覧に入る。
+ */
+async function seedNamedDefaultShops(t: Test) {
+  const ids = await seedShops(t);
+  await t.run(async (ctx) => {
+    await ctx.db.patch(ids.defaultPositionId, { name: "フロア" });
+  });
+  return ids;
+}
+
 /** 設定の保存が書き込みうるtableを、全店舗分まとめて読む。 */
 async function readSetupState(t: Test) {
   return await t.run(async (ctx) => ({
@@ -271,7 +284,7 @@ describe("shiftSetup/mutations", () => {
         run: (client, ids, scope) =>
           client.mutation(api.shiftSetup.mutations.savePositions, {
             ...scope,
-            positions: [{ id: ids.defaultPositionId, name: "書き換えたポジション", color: "#3b82f6" }],
+            positions: [{ id: ids.hallPositionId, name: "書き換えたポジション", color: "#3b82f6" }],
           }),
       },
       {
@@ -366,7 +379,15 @@ describe("shiftSetup/mutations", () => {
   });
 
   describe("savePositions", () => {
-    it("既定のポジションをまだ持たない店舗では、既定を作って先頭に残し、入力のポジションを後ろへ足す", async () => {
+    const positionLabels = (ids: SeededIds) =>
+      new Map([
+        [ids.defaultPositionId, "default"],
+        [ids.hallPositionId, "hall"],
+        [ids.kitchenPositionId, "kitchen"],
+        [ids.deletedPositionId, "deleted"],
+      ]);
+
+    it("既定のポジションをまだ持たない店舗では、「シフト」を作って既定として残し、入力のポジションを色を変えずにそのあとへ足す", async () => {
       const t = convexTest(schema, modules);
       const actor = await t.run(async (ctx) =>
         seedOrganizationManagerShop(ctx, { subject: "shift_setup_no_default_manager", shopName: "既定なし店舗" }),
@@ -377,7 +398,7 @@ describe("shiftSetup/mutations", () => {
         .mutation(api.shiftSetup.mutations.savePositions, {
           shopId: actor.shopId,
           expectedOrganizationId: actor.organizationId,
-          // 画面は既定のポジションを知らないため、既定と同じ色で送ることがある。
+          // 画面は「シフト」を知らないため、「シフト」と同じ色で送ることがある。
           positions: [
             { name: "ホール", color: "#fb923c" },
             { name: "キッチン", color: "#60a5fa" },
@@ -390,7 +411,7 @@ describe("shiftSetup/mutations", () => {
           .withIndex("by_shopId", (q) => q.eq("shopId", actor.shopId))
           .collect(),
       );
-      // 返すIDは入力の順で、ここで作った既定のポジションは含めない。
+      // 返すIDは入力の順で、ここで作った「シフト」は含めない。
       expect(savedIds.map((id) => positions.find((position) => position._id === id)?.name)).toEqual([
         "ホール",
         "キッチン",
@@ -402,14 +423,66 @@ describe("shiftSetup/mutations", () => {
       ).toEqual([
         { name: "シフト", color: "#60a5fa", sortOrder: 0, isDefault: true, isDeleted: false },
         { name: "ホール", color: "#fb923c", sortOrder: 1, isDefault: false, isDeleted: false },
-        // 既定と重なった色は、まだ使っていない色へ置き換える。
-        { name: "キッチン", color: "#a78bfa", sortOrder: 2, isDefault: false, isDeleted: false },
+        // 「シフト」と同じ色も、入力の色のまま保存する。
+        { name: "キッチン", color: "#60a5fa", sortOrder: 2, isDefault: false, isDeleted: false },
       ]);
+    });
+
+    it("「シフト」がある店舗では、入力に「シフト」がなくても「シフト」を既定のまま残し、入力をsortOrder 1から並べて、どの行も既定にしない", async () => {
+      const t = convexTest(schema, modules);
+      const ids = await seedShops(t);
+      const before = await readSetupState(t);
+
+      const savedIds = await t
+        .withIdentity({ subject: MANAGER_SUBJECT })
+        .mutation(api.shiftSetup.mutations.savePositions, {
+          ...ids.scope,
+          // 先頭が新しい行でも、既存の行でも、既定にはしない。
+          positions: [
+            { name: "レジ", color: "#f472b6" },
+            { id: ids.hallPositionId, name: "ホール", color: "#7c3aed" },
+          ],
+        });
+
+      const after = await readSetupState(t);
+      const created = after.positions.filter((position) => position.shopId === ids.shopId && position.name === "レジ");
+      expect(created).toHaveLength(1);
+      // 返すIDは入力の順で、「シフト」は含めない。
+      expect(savedIds).toEqual([created[0]._id, ids.hallPositionId]);
+      expect(projectPositions(after.positions, ids.shopId, positionLabels(ids))).toEqual([
+        // 「シフト」は、名前、色、並び順、既定のどれも変わらない。
+        { key: "default", name: "シフト", color: "#3b82f6", sortOrder: 0, isDefault: true, isDeleted: false },
+        { key: "new", name: "レジ", color: "#f472b6", sortOrder: 1, isDefault: false, isDeleted: false },
+        { key: "hall", name: "ホール", color: "#7c3aed", sortOrder: 2, isDefault: false, isDeleted: false },
+        { key: "kitchen", name: "キッチン", color: "#c2410c", sortOrder: 2, isDefault: false, isDeleted: true },
+        {
+          key: "deleted",
+          name: "削除済みポジション",
+          color: "#dc2626",
+          sortOrder: 3,
+          isDefault: false,
+          isDeleted: true,
+        },
+      ]);
+      expect(after.positions.filter((position) => position.shopId !== ids.shopId)).toEqual(
+        before.positions.filter((position) => position.shopId !== ids.shopId),
+      );
     });
 
     it("追加、名前と色の変更、並び替え、削除を、渡した一覧のとおりに保存する", async () => {
       const t = convexTest(schema, modules);
       const ids = await seedShops(t);
+      // 並び替えと削除を同じ保存で確かめるため、「くわしく」表示で使うポジションをもう1件置く。
+      const drinkPositionId = await t.run(async (ctx) =>
+        ctx.db.insert("positions", {
+          shopId: ids.shopId,
+          name: "ドリンク",
+          color: "#db2777",
+          sortOrder: 4,
+          isDefault: false,
+          isDeleted: false,
+        }),
+      );
       const before = await readSetupState(t);
 
       const savedIds = await t
@@ -419,7 +492,7 @@ describe("shiftSetup/mutations", () => {
           positions: [
             // 以前の色（選択肢には出さない色）も受け付けて、今の色へ読み替えずにそのまま保存する。
             { id: ids.kitchenPositionId, name: "キッチン", color: "#c2410c" },
-            { id: ids.defaultPositionId, name: " フロア ", color: "#0f766e" },
+            { id: ids.hallPositionId, name: " フロア ", color: "#0f766e" },
             { name: "レジ", color: "#f472b6" },
           ],
         });
@@ -428,19 +501,13 @@ describe("shiftSetup/mutations", () => {
       // 保存したポジションのIDを入力の順で返す。既存のポジションは同じID、足したポジションは作ったIDである。
       const created = after.positions.filter((position) => position.shopId === ids.shopId && position.name === "レジ");
       expect(created).toHaveLength(1);
-      expect(savedIds).toEqual([ids.kitchenPositionId, ids.defaultPositionId, created[0]._id]);
-      const labels = new Map([
-        [ids.defaultPositionId, "default"],
-        [ids.hallPositionId, "hall"],
-        [ids.kitchenPositionId, "kitchen"],
-        [ids.deletedPositionId, "deleted"],
-      ]);
+      expect(savedIds).toEqual([ids.kitchenPositionId, ids.hallPositionId, created[0]._id]);
+      const labels = positionLabels(ids).set(drinkPositionId, "drink");
       expect(projectPositions(after.positions, ids.shopId, labels)).toEqual([
-        { key: "kitchen", name: "キッチン", color: "#c2410c", sortOrder: 0, isDefault: false, isDeleted: false },
-        { key: "default", name: "フロア", color: "#0f766e", sortOrder: 1, isDefault: true, isDeleted: false },
-        { key: "new", name: "レジ", color: "#f472b6", sortOrder: 2, isDefault: false, isDeleted: false },
-        // 一覧から外したポジションは、行を消さずに論理削除する。
-        { key: "hall", name: "ホール", color: "#7c3aed", sortOrder: 1, isDefault: false, isDeleted: true },
+        { key: "default", name: "シフト", color: "#3b82f6", sortOrder: 0, isDefault: true, isDeleted: false },
+        { key: "kitchen", name: "キッチン", color: "#c2410c", sortOrder: 1, isDefault: false, isDeleted: false },
+        { key: "hall", name: "フロア", color: "#0f766e", sortOrder: 2, isDefault: false, isDeleted: false },
+        { key: "new", name: "レジ", color: "#f472b6", sortOrder: 3, isDefault: false, isDeleted: false },
         {
           key: "deleted",
           name: "削除済みポジション",
@@ -449,6 +516,8 @@ describe("shiftSetup/mutations", () => {
           isDefault: false,
           isDeleted: true,
         },
+        // 一覧から外したポジションは、行を消さずに論理削除する。
+        { key: "drink", name: "ドリンク", color: "#db2777", sortOrder: 4, isDefault: false, isDeleted: true },
       ]);
       // ほかの店舗のポジションと、ポジション以外の設定は変えない。
       expect(after.positions.filter((position) => position.shopId !== ids.shopId)).toEqual(
@@ -496,15 +565,12 @@ describe("shiftSetup/mutations", () => {
 
       await t.withIdentity({ subject: MANAGER_SUBJECT }).mutation(api.shiftSetup.mutations.savePositions, {
         ...ids.scope,
-        positions: [
-          { id: ids.defaultPositionId, name: "フロア", color: "#3b82f6" },
-          { id: ids.hallPositionId, name: "ホール", color: "#7c3aed" },
-        ],
+        positions: [{ id: ids.hallPositionId, name: "ホール", color: "#7c3aed" }],
       });
 
       expect(before).toHaveLength(4);
       expect(await readAssignments()).toEqual(before);
-      // 削除は論理削除のままで、既定のポジションは変わらない。
+      // 削除は論理削除のままである。
       const kitchen = await t.run(async (ctx) => ctx.db.get(ids.kitchenPositionId));
       expect(kitchen).toMatchObject({ isDeleted: true, isDefault: false });
     });
@@ -513,10 +579,7 @@ describe("shiftSetup/mutations", () => {
       const t = convexTest(schema, modules);
       const ids = await seedShops(t);
       const asManager = t.withIdentity({ subject: MANAGER_SUBJECT });
-      const positions = [
-        { id: ids.defaultPositionId, name: "シフト", color: "#3b82f6" },
-        { id: ids.kitchenPositionId, name: "キッチン", color: "#c2410c" },
-      ];
+      const positions = [{ id: ids.kitchenPositionId, name: "キッチン", color: "#c2410c" }];
 
       await asManager.mutation(api.shiftSetup.mutations.savePositions, { ...ids.scope, positions });
       const afterFirst = await readSetupState(t);
@@ -525,9 +588,9 @@ describe("shiftSetup/mutations", () => {
       expect(await readSetupState(t)).toEqual(afterFirst);
     });
 
-    it("既定のポジションを一覧から外すと、一覧の先頭が新しい既定になる", async () => {
+    it("名前を付けたポジションが既定の店舗では、既定を一覧から外すと、一覧の先頭が新しい既定になり、sortOrderは0から並ぶ", async () => {
       const t = convexTest(schema, modules);
-      const ids = await seedShops(t);
+      const ids = await seedNamedDefaultShops(t);
       const before = await readSetupState(t);
 
       await t.withIdentity({ subject: MANAGER_SUBJECT }).mutation(api.shiftSetup.mutations.savePositions, {
@@ -539,23 +602,29 @@ describe("shiftSetup/mutations", () => {
       });
 
       const after = await readSetupState(t);
-      const own = after.positions.filter((position) => position.shopId === ids.shopId);
       // 既定は有効なポジションの中に1件だけあり、削除した行には残らない。
-      expect(own.filter((position) => position.isDefault).map((position) => position._id)).toEqual([
-        ids.hallPositionId,
+      expect(projectPositions(after.positions, ids.shopId, positionLabels(ids))).toEqual([
+        { key: "hall", name: "ホール", color: "#7c3aed", sortOrder: 0, isDefault: true, isDeleted: false },
+        { key: "new", name: "レジ", color: "#db2777", sortOrder: 1, isDefault: false, isDeleted: false },
+        { key: "default", name: "フロア", color: "#3b82f6", sortOrder: 0, isDefault: false, isDeleted: true },
+        { key: "kitchen", name: "キッチン", color: "#c2410c", sortOrder: 2, isDefault: false, isDeleted: true },
+        {
+          key: "deleted",
+          name: "削除済みポジション",
+          color: "#dc2626",
+          sortOrder: 3,
+          isDefault: false,
+          isDeleted: true,
+        },
       ]);
-      expect(own.find((position) => position._id === ids.defaultPositionId)).toMatchObject({
-        isDeleted: true,
-        isDefault: false,
-      });
       expect(after.positions.filter((position) => position.shopId !== ids.shopId)).toEqual(
         before.positions.filter((position) => position.shopId !== ids.shopId),
       );
     });
 
-    it("既定のポジションを外した一覧の先頭が新しいポジションなら、そのポジションを既定として作る", async () => {
+    it("名前を付けたポジションが既定の店舗では、既定を外した一覧の先頭が新しいポジションなら、そのポジションを既定として作る", async () => {
       const t = convexTest(schema, modules);
-      const ids = await seedShops(t);
+      const ids = await seedNamedDefaultShops(t);
 
       await t.withIdentity({ subject: MANAGER_SUBJECT }).mutation(api.shiftSetup.mutations.savePositions, {
         ...ids.scope,
@@ -570,40 +639,42 @@ describe("shiftSetup/mutations", () => {
       expect(
         active
           .sort((a, b) => a.sortOrder - b.sortOrder)
-          .map((position) => ({ name: position.name, isDefault: position.isDefault })),
+          .map(({ name, sortOrder, isDefault }) => ({ name, sortOrder, isDefault })),
       ).toEqual([
-        { name: "レジ", isDefault: true },
-        { name: "ホール", isDefault: false },
+        { name: "レジ", sortOrder: 0, isDefault: true },
+        { name: "ホール", sortOrder: 1, isDefault: false },
       ]);
     });
 
-    it("有効なポジションは上限の件数まで保存でき、1件でも超えると拒否する", async () => {
+    it("入力は「シフト」を数えずに上限の件数まで保存でき、1件でも超えると拒否する", async () => {
       const t = convexTest(schema, modules);
       const ids = await seedShops(t);
       const asManager = t.withIdentity({ subject: MANAGER_SUBJECT });
-      const newPositions = Array.from({ length: POSITION_ACTIVE_LIMIT }, (_, index) => ({
+      const newPositions = Array.from({ length: POSITION_ACTIVE_LIMIT + 1 }, (_, index) => ({
         name: `ポジション${index + 1}`,
         color: POSITION_COLOR_PALETTE[index % POSITION_COLOR_PALETTE.length],
       }));
-      const defaultPosition = { id: ids.defaultPositionId, name: "シフト", color: "#3b82f6" };
 
       await asManager.mutation(api.shiftSetup.mutations.savePositions, {
         ...ids.scope,
-        positions: [defaultPosition, ...newPositions.slice(0, POSITION_ACTIVE_LIMIT - 1)],
+        positions: newPositions.slice(0, POSITION_ACTIVE_LIMIT),
       });
 
+      // 有効な行は、「シフト」と合わせて上限より1件多い。
       const saved = await readSetupState(t);
-      expect(saved.positions.filter((position) => position.shopId === ids.shopId && !position.isDeleted)).toHaveLength(
-        POSITION_ACTIVE_LIMIT,
-      );
+      expect(
+        saved.positions
+          .filter((position) => position.shopId === ids.shopId && !position.isDeleted)
+          .sort((a, b) => a.sortOrder - b.sortOrder)
+          .map(({ name, isDefault }) => ({ name, isDefault })),
+      ).toEqual([
+        { name: "シフト", isDefault: true },
+        ...newPositions.slice(0, POSITION_ACTIVE_LIMIT).map(({ name }) => ({ name, isDefault: false })),
+      ]);
       expect(POSITION_ACTIVE_LIMIT).toBe(10);
       await expectRejectedWithoutChange(
         t,
-        () =>
-          asManager.mutation(api.shiftSetup.mutations.savePositions, {
-            ...ids.scope,
-            positions: [defaultPosition, ...newPositions],
-          }),
+        () => asManager.mutation(api.shiftSetup.mutations.savePositions, { ...ids.scope, positions: newPositions }),
         "ポジションは10件まで登録できます",
       );
     });
@@ -612,6 +683,7 @@ describe("shiftSetup/mutations", () => {
       { name: "同じ組織の別店舗のポジション", pick: (ids: SeededIds) => ids.siblingPositionId },
       { name: "別組織のポジション", pick: (ids: SeededIds) => ids.otherPositionId },
       { name: "削除済みのポジション", pick: (ids: SeededIds) => ids.deletedPositionId },
+      { name: "既定の「シフト」", pick: (ids: SeededIds) => ids.defaultPositionId },
       { name: "一覧の中で重複したポジション", pick: (ids: SeededIds) => ids.hallPositionId },
     ])("$name のidを渡すと Not found で拒否する", async ({ pick }) => {
       const t = convexTest(schema, modules);
@@ -623,7 +695,6 @@ describe("shiftSetup/mutations", () => {
           t.withIdentity({ subject: MANAGER_SUBJECT }).mutation(api.shiftSetup.mutations.savePositions, {
             ...ids.scope,
             positions: [
-              { id: ids.defaultPositionId, name: "シフト", color: "#3b82f6" },
               { id: ids.hallPositionId, name: "ホール", color: "#7c3aed" },
               { id: pick(ids), name: "書き換えたポジション", color: "#dc2626" },
             ],
@@ -666,6 +737,11 @@ describe("shiftSetup/mutations", () => {
         extra: [{ name: " 休憩 ", color: "#db2777" }],
         message: "「休憩」以外の名前を入力してください",
       },
+      {
+        name: "前後の空白を除くと「シフト」になる名前",
+        extra: [{ name: " シフト ", color: "#db2777" }],
+        message: "「シフト」以外の名前を入力してください",
+      },
     ])("$name は拒否する", async ({ extra, message }) => {
       const t = convexTest(schema, modules);
       const ids = await seedShops(t);
@@ -675,24 +751,24 @@ describe("shiftSetup/mutations", () => {
         () =>
           t.withIdentity({ subject: MANAGER_SUBJECT }).mutation(api.shiftSetup.mutations.savePositions, {
             ...ids.scope,
-            positions: [{ id: ids.defaultPositionId, name: "シフト", color: "#3b82f6" }, ...extra],
+            positions: [{ id: ids.hallPositionId, name: "ホール", color: "#7c3aed" }, ...extra],
           }),
         message,
       );
     });
 
-    it("既定のポジションをまだ持たない店舗では、ここで作る既定と合わせて上限に収まる件数まで保存でき、上限と同じ件数は拒否する", async () => {
+    it("既定のポジションをまだ持たない店舗でも、入力は上限の件数まで保存でき、1件でも超えると拒否して「シフト」も作らない", async () => {
       const subject = "shift_setup_no_default_limit_manager";
       const t = convexTest(schema, modules);
       const actor = await t.run(async (ctx) => seedOrganizationManagerShop(ctx, { subject, shopName: "既定なし店舗" }));
       const asManager = t.withIdentity({ subject });
       const scope = { shopId: actor.shopId, expectedOrganizationId: actor.organizationId };
-      const newPositions = Array.from({ length: POSITION_ACTIVE_LIMIT }, (_, index) => ({
+      const newPositions = Array.from({ length: POSITION_ACTIVE_LIMIT + 1 }, (_, index) => ({
         name: `ポジション${index + 1}`,
         color: POSITION_COLOR_PALETTE[index % POSITION_COLOR_PALETTE.length],
       }));
 
-      // 既定のポジションを作る前に拒否した場合と同じく、既定のポジションも残さない。
+      // 拒否した保存では、「シフト」も残さない。
       await expectRejectedWithoutChange(
         t,
         () => asManager.mutation(api.shiftSetup.mutations.savePositions, { ...scope, positions: newPositions }),
@@ -701,20 +777,24 @@ describe("shiftSetup/mutations", () => {
 
       await asManager.mutation(api.shiftSetup.mutations.savePositions, {
         ...scope,
-        positions: newPositions.slice(0, POSITION_ACTIVE_LIMIT - 1),
+        positions: newPositions.slice(0, POSITION_ACTIVE_LIMIT),
       });
 
+      // 有効な行は、ここで作った「シフト」と合わせて上限より1件多い。入力の色は、「シフト」と同じ色も含めてそのまま保存する。
       const active = (await readSetupState(t)).positions.filter(
         (position) => position.shopId === actor.shopId && !position.isDeleted,
       );
-      expect(active).toHaveLength(POSITION_ACTIVE_LIMIT);
-      expect(active.filter((position) => position.isDefault).map((position) => position.sortOrder)).toEqual([0]);
-      // 選べる色は9色のため、入力の9件で使い切る。既定と重なった色（1件目）を置き換える色が残らず、入力の色のまま保存する。
-      expect(active.sort((a, b) => a.sortOrder - b.sortOrder).map((position) => position.color)).toEqual([
-        "#60a5fa",
-        ...POSITION_COLOR_PALETTE,
+      expect(
+        active
+          .sort((a, b) => a.sortOrder - b.sortOrder)
+          .map(({ name, color, sortOrder, isDefault }) => ({ name, color, sortOrder, isDefault })),
+      ).toEqual([
+        { name: "シフト", color: "#60a5fa", sortOrder: 0, isDefault: true },
+        ...newPositions
+          .slice(0, POSITION_ACTIVE_LIMIT)
+          .map(({ name, color }, index) => ({ name, color, sortOrder: index + 1, isDefault: false })),
       ]);
-      expect(POSITION_COLOR_PALETTE).toHaveLength(9);
+      expect(newPositions[0].color).toBe("#60a5fa");
     });
 
     it("確定していない募集がいくつあっても、ポジションを削除でき、勤務を消さない", async () => {
@@ -750,10 +830,7 @@ describe("shiftSetup/mutations", () => {
 
       await t.withIdentity({ subject: MANAGER_SUBJECT }).mutation(api.shiftSetup.mutations.savePositions, {
         ...ids.scope,
-        positions: [
-          { id: ids.defaultPositionId, name: "シフト", color: "#3b82f6" },
-          { id: ids.kitchenPositionId, name: "キッチン", color: "#c2410c" },
-        ],
+        positions: [{ id: ids.kitchenPositionId, name: "キッチン", color: "#c2410c" }],
       });
 
       expect(openRecruitmentIds).toHaveLength(50);
@@ -783,10 +860,7 @@ describe("shiftSetup/mutations", () => {
         });
         await asManager.mutation(api.shiftSetup.mutations.savePositions, {
           ...ids.scope,
-          positions: [
-            { id: ids.defaultPositionId, name: "シフト", color: "#3b82f6" },
-            { id: ids.kitchenPositionId, name: "キッチン", color: "#c2410c" },
-          ],
+          positions: [{ id: ids.kitchenPositionId, name: "キッチン", color: "#c2410c" }],
         });
         return ids;
       }
@@ -803,7 +877,6 @@ describe("shiftSetup/mutations", () => {
         const savedIds = await asManager.mutation(api.shiftSetup.mutations.savePositions, {
           ...ids.scope,
           positions: [
-            { id: ids.defaultPositionId, name: "シフト", color: "#3b82f6" },
             { name: "ホール", color: "#f472b6" },
             { id: ids.kitchenPositionId, name: "キッチン", color: "#c2410c" },
             // 名前が違う行は、新しく作る。
@@ -814,9 +887,9 @@ describe("shiftSetup/mutations", () => {
         const positions = (await readSetupState(t)).positions.filter((position) => position.shopId === ids.shopId);
         const register = positions.filter((position) => position.name === "レジ");
         expect(register).toHaveLength(1);
-        expect(savedIds).toEqual([ids.defaultPositionId, ids.hallPositionId, ids.kitchenPositionId, register[0]._id]);
+        expect(savedIds).toEqual([ids.hallPositionId, ids.kitchenPositionId, register[0]._id]);
         expect(positions.filter((position) => position.name === "ホール")).toHaveLength(1);
-        // 戻したポジションには、新しく足す行と同じく、入力の色と並び順を入れる。
+        // 戻したポジションには、新しく足す行と同じく、入力の色と並び順を入れる。並び順は「シフト」のあとの1からである。
         expect(positions.find((position) => position._id === ids.hallPositionId)).toMatchObject({
           name: "ホール",
           color: "#f472b6",
@@ -833,9 +906,39 @@ describe("shiftSetup/mutations", () => {
         ]);
       });
 
-      it("この保存で削除したポジションも、同じ名前で足し直すと同じIDで戻し、既定を外した一覧の先頭なら既定にする", async () => {
+      it("この保存で削除したポジションも、同じ名前で足し直すと同じIDで戻す。「シフト」がある店舗では、一覧の先頭でも既定にしない", async () => {
         const t = convexTest(schema, modules);
         const ids = await seedShops(t);
+
+        // Dialogでホールの行を消し、同じ名前のホールを先頭へ足し直した保存に当たる。
+        const savedIds = await t
+          .withIdentity({ subject: MANAGER_SUBJECT })
+          .mutation(api.shiftSetup.mutations.savePositions, {
+            ...ids.scope,
+            positions: [
+              { name: "ホール", color: "#7c3aed" },
+              { id: ids.kitchenPositionId, name: "キッチン", color: "#c2410c" },
+            ],
+          });
+
+        expect(savedIds).toEqual([ids.hallPositionId, ids.kitchenPositionId]);
+        const positions = (await readSetupState(t)).positions.filter((position) => position.shopId === ids.shopId);
+        expect(positions.filter((position) => position.name === "ホール")).toHaveLength(1);
+        expect(
+          positions
+            .filter((position) => !position.isDeleted)
+            .sort((a, b) => a.sortOrder - b.sortOrder)
+            .map(({ _id, sortOrder, isDefault }) => ({ _id, sortOrder, isDefault })),
+        ).toEqual([
+          { _id: ids.defaultPositionId, sortOrder: 0, isDefault: true },
+          { _id: ids.hallPositionId, sortOrder: 1, isDefault: false },
+          { _id: ids.kitchenPositionId, sortOrder: 2, isDefault: false },
+        ]);
+      });
+
+      it("名前を付けたポジションが既定の店舗では、この保存で削除したポジションを同じ名前で足し直した行が、既定を外した一覧の先頭なら既定になる", async () => {
+        const t = convexTest(schema, modules);
+        const ids = await seedNamedDefaultShops(t);
 
         // Dialogで既定とホールの行を消し、同じ名前のホールを先頭へ足し直した保存に当たる。
         const savedIds = await t
@@ -885,12 +988,12 @@ describe("shiftSetup/mutations", () => {
           .mutation(api.shiftSetup.mutations.savePositions, {
             ...ids.scope,
             positions: [
-              { id: ids.defaultPositionId, name: "シフト", color: "#3b82f6" },
+              { id: ids.hallPositionId, name: "ホール", color: "#7c3aed" },
               { name: "削除済みポジション", color: "#dc2626" },
             ],
           });
 
-        expect(savedIds).toEqual([ids.defaultPositionId, newerId]);
+        expect(savedIds).toEqual([ids.hallPositionId, newerId]);
         const state = await t.run(async (ctx) => ({
           newer: await ctx.db.get(newerId),
           older: await ctx.db.get(ids.deletedPositionId),
@@ -908,12 +1011,12 @@ describe("shiftSetup/mutations", () => {
           .mutation(api.shiftSetup.mutations.savePositions, {
             ...ids.scope,
             positions: [
-              { id: ids.defaultPositionId, name: "シフト", color: "#3b82f6" },
+              { id: ids.hallPositionId, name: "ホール", color: "#7c3aed" },
               { id: ids.kitchenPositionId, name: "削除済みポジション", color: "#c2410c" },
             ],
           });
 
-        expect(savedIds).toEqual([ids.defaultPositionId, ids.kitchenPositionId]);
+        expect(savedIds).toEqual([ids.hallPositionId, ids.kitchenPositionId]);
         const state = await t.run(async (ctx) => ({
           kitchen: await ctx.db.get(ids.kitchenPositionId),
           deleted: await ctx.db.get(ids.deletedPositionId),
@@ -937,7 +1040,7 @@ describe("shiftSetup/mutations", () => {
       );
     });
 
-    it("追加と削除を繰り返しても、既定のポジションは有効な1件だけである", async () => {
+    it("「シフト」がある店舗では、追加と削除を繰り返しても、既定は有効な「シフト」の1件だけである", async () => {
       const t = convexTest(schema, modules);
       const ids = await seedShops(t);
       const asManager = t.withIdentity({ subject: MANAGER_SUBJECT });
@@ -945,6 +1048,48 @@ describe("shiftSetup/mutations", () => {
       await asManager.mutation(api.shiftSetup.mutations.savePositions, {
         ...ids.scope,
         positions: [
+          { name: "レジ", color: "#db2777" },
+          { id: ids.kitchenPositionId, name: "キッチン", color: "#c2410c" },
+          { id: ids.hallPositionId, name: "ホール", color: "#7c3aed" },
+        ],
+      });
+      await asManager.mutation(api.shiftSetup.mutations.savePositions, {
+        ...ids.scope,
+        positions: [{ id: ids.hallPositionId, name: "ホール", color: "#7c3aed" }],
+      });
+
+      const shopPositions = (await readSetupState(t)).positions.filter((position) => position.shopId === ids.shopId);
+      expect(
+        shopPositions
+          .filter((position) => position.isDefault)
+          .map(({ _id, name, isDeleted }) => ({ _id, name, isDeleted })),
+      ).toEqual([{ _id: ids.defaultPositionId, name: "シフト", isDeleted: false }]);
+      expect(
+        shopPositions
+          .filter((position) => !position.isDeleted)
+          .sort((a, b) => a.sortOrder - b.sortOrder)
+          .map(({ _id, sortOrder }) => ({ _id, sortOrder })),
+      ).toEqual([
+        { _id: ids.defaultPositionId, sortOrder: 0 },
+        { _id: ids.hallPositionId, sortOrder: 1 },
+      ]);
+      expect(
+        shopPositions
+          .filter((position) => position.isDeleted)
+          .map((position) => position.name)
+          .sort(),
+      ).toEqual(["キッチン", "レジ", "削除済みポジション"].sort());
+    });
+
+    it("名前を付けたポジションが既定の店舗では、既定を一覧に残して追加と削除を繰り返しても、既定は同じ1件のままである", async () => {
+      const t = convexTest(schema, modules);
+      const ids = await seedNamedDefaultShops(t);
+      const asManager = t.withIdentity({ subject: MANAGER_SUBJECT });
+
+      await asManager.mutation(api.shiftSetup.mutations.savePositions, {
+        ...ids.scope,
+        positions: [
+          // 既定が一覧に残っていれば、先頭の行は既定にならない。
           { name: "レジ", color: "#db2777" },
           { id: ids.defaultPositionId, name: "フロア", color: "#0f766e" },
           { id: ids.hallPositionId, name: "ホール", color: "#7c3aed" },
@@ -1001,7 +1146,7 @@ describe("shiftSetup/mutations", () => {
             bar(ids.hallPositionId, "14:00", "18:00"),
             bar(ids.hallPositionId, "10:00", "14:00"),
             bar(ids.hallPositionId, "10:00", "14:00"),
-            bar(ids.defaultPositionId, "09:00", "22:00"),
+            bar(ids.kitchenPositionId, "09:00", "22:00"),
           ]),
         },
         { name: "祝日", weekdays: [], appliesToHolidays: true, requirements: timeRequirements([]) },
@@ -1016,7 +1161,7 @@ describe("shiftSetup/mutations", () => {
           sortOrder: 0,
           appliesToHolidays: false,
           requirements: timeRequirements([
-            bar(ids.defaultPositionId, "09:00", "22:00"),
+            bar(ids.kitchenPositionId, "09:00", "22:00"),
             bar(ids.hallPositionId, "10:00", "14:00"),
             bar(ids.hallPositionId, "10:00", "14:00"),
             bar(first, "14:00", "18:00"),
@@ -1046,7 +1191,7 @@ describe("shiftSetup/mutations", () => {
                   { positionId: ids.kitchenPositionId, count: 0 },
                 ],
               },
-              { optionId: "early", counts: [{ positionId: ids.defaultPositionId, count: 1 }] },
+              { optionId: "early", counts: [{ positionId: ids.kitchenPositionId, count: 1 }] },
             ],
           },
         }),
@@ -1061,7 +1206,7 @@ describe("shiftSetup/mutations", () => {
           requirements: {
             kind: "shiftType",
             options: [
-              { optionId: "early", counts: [{ positionId: ids.defaultPositionId, count: 1 }] },
+              { optionId: "early", counts: [{ positionId: ids.kitchenPositionId, count: 1 }] },
               {
                 optionId: "late",
                 counts: [{ positionId: ids.hallPositionId, count: SHIFT_DAY_TEMPLATE_REQUIRED_COUNT_MAX }],
@@ -1355,6 +1500,7 @@ describe("shiftSetup/mutations", () => {
       { name: "同じ組織の別店舗のポジション", pick: (ids: SeededIds) => ids.siblingPositionId },
       { name: "別組織のポジション", pick: (ids: SeededIds) => ids.otherPositionId },
       { name: "削除済みのポジション", pick: (ids: SeededIds) => ids.deletedPositionId },
+      { name: "「シンプル」表示だけが使う「シフト」", pick: (ids: SeededIds) => ids.defaultPositionId },
     ];
 
     it.each(foreignPositions)("バーに $name を含む保存は Not found で拒否する", async ({ pick }) => {
@@ -1476,16 +1622,14 @@ describe("shiftSetup/mutations", () => {
     it("バーは、1つのテンプレートの上限の本数と、1つのポジションで同時に重なる上限の本数まで保存できる", async () => {
       const t = convexTest(schema, modules);
       const ids = await seedShops(t);
-      // 13の時間帯に、3つのポジションで合わせて200本を置く。ホールは11:00からの1時間に上限まで重ねる。
+      // 13の時間帯に、2つのポジションで合わせて200本を置く。ホールは11:00からの1時間に上限まで重ねる。
       const hours = Array.from({ length: 13 }, (_, index) => 9 + index);
       const bars = [
         ...Array.from({ length: SHIFT_DAY_TEMPLATE_CONCURRENT_BAR_LIMIT }, () =>
           bar(ids.hallPositionId, "11:00", "12:00"),
         ),
         ...hours.flatMap((hour) =>
-          [ids.defaultPositionId, ids.kitchenPositionId].flatMap((positionId) =>
-            Array.from({ length: 8 }, () => bar(positionId, `${hour}:00`, `${hour + 1}:00`)),
-          ),
+          Array.from({ length: 16 }, () => bar(ids.kitchenPositionId, `${hour}:00`, `${hour + 1}:00`)),
         ),
       ].slice(0, SHIFT_DAY_TEMPLATE_BAR_LIMIT);
 
@@ -1610,31 +1754,23 @@ describe("shiftSetup/mutations", () => {
         profiles: [
           {
             staffId: ids.staffId,
-            positionSkills: [skill(ids.kitchenPositionId, "unavailable"), skill(ids.defaultPositionId, "lead")],
+            positionSkills: [skill(ids.kitchenPositionId, "lead")],
           },
           {
             // 担当できるポジションが1つ残る保存は受け付ける。
             staffId: ids.secondStaffId,
-            positionSkills: [
-              skill(ids.defaultPositionId, "unavailable"),
-              skill(ids.hallPositionId, "unavailable"),
-              skill(ids.kitchenPositionId, "newcomer"),
-            ],
+            positionSkills: [skill(ids.hallPositionId, "unavailable"), skill(ids.kitchenPositionId, "newcomer")],
           },
         ],
       });
 
       const secondStaffProfile = {
         hasField: true,
-        positionSkills: [
-          skill(ids.defaultPositionId, "unavailable"),
-          skill(ids.hallPositionId, "unavailable"),
-          skill(ids.kitchenPositionId, "newcomer"),
-        ],
+        positionSkills: [skill(ids.hallPositionId, "unavailable"), skill(ids.kitchenPositionId, "newcomer")],
       };
       expect(await readStaffProfile(t, ids.staffId)).toEqual({
         hasField: true,
-        positionSkills: [skill(ids.kitchenPositionId, "unavailable"), skill(ids.defaultPositionId, "lead")],
+        positionSkills: [skill(ids.kitchenPositionId, "lead")],
       });
       expect(await readStaffProfile(t, ids.secondStaffId)).toEqual(secondStaffProfile);
       const saved = await readSetupState(t);
@@ -1719,6 +1855,13 @@ describe("shiftSetup/mutations", () => {
         }),
       },
       {
+        name: "「シンプル」表示だけが使う「シフト」",
+        build: (ids: SeededIds) => ({
+          staffId: ids.secondStaffId,
+          positionSkills: [skill(ids.defaultPositionId, "unavailable")],
+        }),
+      },
+      {
         name: "1人の中で、同じ扱いで重複したポジション",
         build: (ids: SeededIds) => ({
           staffId: ids.secondStaffId,
@@ -1747,14 +1890,10 @@ describe("shiftSetup/mutations", () => {
       );
     });
 
-    it("有効なポジションのすべてを担当外にする保存も受け付ける", async () => {
+    it("「くわしく」で使うポジションのすべてを担当外にする保存も受け付ける", async () => {
       const t = convexTest(schema, modules);
       const ids = await seedShops(t);
-      const allUnavailable = [
-        skill(ids.defaultPositionId, "unavailable"),
-        skill(ids.hallPositionId, "unavailable"),
-        skill(ids.kitchenPositionId, "unavailable"),
-      ];
+      const allUnavailable = [skill(ids.hallPositionId, "unavailable"), skill(ids.kitchenPositionId, "unavailable")];
 
       await t.withIdentity({ subject: MANAGER_SUBJECT }).mutation(api.shiftSetup.mutations.saveStaffShiftProfiles, {
         ...ids.scope,
@@ -2099,11 +2238,11 @@ describe("shiftSetup/mutations", () => {
         requirements: timeRequirements([
           bar(ids.hallPositionId, "14:00", "18:00"),
           bar(ids.hallPositionId, "10:00", "14:00"),
-          bar(ids.defaultPositionId, "10:00", "14:00"),
+          bar(ids.kitchenPositionId, "10:00", "14:00"),
         ]),
       });
 
-      const [first, second] = [ids.defaultPositionId, ids.hallPositionId].sort();
+      const [first, second] = [ids.kitchenPositionId, ids.hallPositionId].sort();
       expect(await readShopOverrides(t, ids.shopId)).toEqual([
         {
           shopId: ids.shopId,
@@ -2278,6 +2417,12 @@ describe("shiftSetup/mutations", () => {
         name: "削除済みのポジション",
         build: (ids) =>
           timeRequirements([bar(ids.hallPositionId, "10:00", "14:00"), bar(ids.deletedPositionId, "10:00", "14:00")]),
+        message: "Not found",
+      },
+      {
+        name: "「シンプル」表示だけが使う「シフト」",
+        build: (ids) =>
+          timeRequirements([bar(ids.hallPositionId, "10:00", "14:00"), bar(ids.defaultPositionId, "10:00", "14:00")]),
         message: "Not found",
       },
     ])("$name を含む必要人数は拒否する", async ({ build, message }) => {

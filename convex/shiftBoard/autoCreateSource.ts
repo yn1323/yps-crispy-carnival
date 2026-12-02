@@ -12,9 +12,11 @@ import {
 } from "../constants";
 import { isPositionsUnsplit } from "../position/service";
 import {
-  listActivePositions,
   listDayTemplates,
-  listRecruitmentPositions,
+  listDetailPositions,
+  listRecruitmentDetailPositions,
+  projectAssignmentsOntoSoleDetailPosition,
+  type RecruitmentPosition,
   resolveRecruitmentStaffingDays,
   toPositionSkillsDto,
 } from "../shiftSetup/service";
@@ -39,8 +41,9 @@ type DbCtx = Pick<QueryCtx | MutationCtx, "db">;
 async function readAutoCreateHistoryRecruitment(
   ctx: DbCtx,
   recruitment: Doc<"recruitments">,
-  activePositionIds: ReadonlySet<Id<"positions">>,
+  detailPositions: ReadonlyArray<Pick<RecruitmentPosition, "_id">>,
 ): Promise<AutoCreateHistoryRecruitment<Id<"staffs">, Id<"positions">> | null> {
+  const activePositionIds = new Set(detailPositions.map((position) => position._id));
   const [submissions, requestedDays, assignments] = await Promise.all([
     ctx.db
       .query("shiftSubmissions")
@@ -71,8 +74,9 @@ async function readAutoCreateHistoryRecruitment(
   return {
     submittedStaffIds: submissions.filter(isCurrentSubmission).map((submission) => submission.staffId),
     requestedDays: requestedDays.map(({ staffId, date }) => ({ staffId, date })),
+    // 「くわしく」表示で使うポジションが1件の店舗では、「シフト」に入っている過去の勤務も、その1件の勤務として数える。
     // いまの設定にないポジションは、自動作成で入れる先にならないため除く。
-    assignments: assignments
+    assignments: projectAssignmentsOntoSoleDetailPosition(assignments, detailPositions)
       .filter((assignment) => activePositionIds.has(assignment.positionId))
       .map(({ staffId, date, positionId }) => ({ staffId, date, positionId })),
   };
@@ -88,7 +92,7 @@ export async function loadAutoCreateHistory(
 ): Promise<AutoCreateHistory<Id<"staffs">, Id<"positions">>> {
   const [staffs, positions, previousRecruitments] = await Promise.all([
     listShiftTargetStaffsInShop(ctx, shop),
-    listActivePositions(ctx, shop._id),
+    listDetailPositions(ctx, shop._id),
     ctx.db
       .query("recruitments")
       .withIndex("by_shopId_and_isDeleted_and_status_and_periodStart", (q) =>
@@ -101,15 +105,13 @@ export async function loadAutoCreateHistory(
       .order("desc")
       .take(AUTO_CREATE_HISTORY_RECRUITMENT_LIMIT),
   ]);
-  const activePositionIds = new Set(positions.map((position) => position._id));
-
   // 希望シフトの集め方が違う募集は、日数の数え方がそろわないため使わない。
   const comparableRecruitments = previousRecruitments.filter(
     (previous) => previous.submissionPattern.kind === recruitment.submissionPattern.kind,
   );
   const histories: AutoCreateHistoryRecruitment<Id<"staffs">, Id<"positions">>[] = [];
   for (const previous of comparableRecruitments) {
-    const history = await readAutoCreateHistoryRecruitment(ctx, previous, activePositionIds);
+    const history = await readAutoCreateHistoryRecruitment(ctx, previous, positions);
     if (history) histories.push(history);
   }
 
@@ -128,7 +130,8 @@ export async function loadAiDraftSource(
   const { shop, recruitment, includesBreaks } = args;
   const [positions, templates, shiftTargetStaffs, submissions, shiftSlots, requestedDates, notes, history] =
     await Promise.all([
-      listRecruitmentPositions(ctx, recruitment),
+      // 作る先にするのは、「くわしく」表示で使うポジションだけである。「シフト」は、名前も含めてAIへ渡さない。
+      listRecruitmentDetailPositions(ctx, recruitment),
       listDayTemplates(ctx, shop._id),
       listShiftTargetStaffsInShop(ctx, shop),
       ctx.db
@@ -154,7 +157,8 @@ export async function loadAiDraftSource(
   const staffs = shiftTargetStaffs.filter((staff) => submittedStaffIds.has(staff._id));
   const targetStaffIds = new Set(staffs.map((staff) => staff._id));
   const activePositionIds = new Set(positions.map((position) => position._id));
-  // ポジションを追加していない店舗は必要人数を扱えないため、どの日も必要人数なしにする。
+  // 「くわしく」表示で使うポジションが1件もない店舗（「勤務」を足す移行の前の店舗）は必要人数を扱えないため、どの日も必要人数なしにする。
+  // TODO[narrow]: m051（shops_add_work_position）が本番で完了したら、この分岐を外す。
   const days = isPositionsUnsplit(positions)
     ? []
     : await resolveRecruitmentStaffingDays(ctx, { shopId: shop._id, recruitment, templates, activePositionIds });

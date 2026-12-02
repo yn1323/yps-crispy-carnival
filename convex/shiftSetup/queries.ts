@@ -11,7 +11,7 @@ import { submissionPatternValidator } from "../_lib/submissionPattern";
 import { listShopStaffIdsInSavedOrder, sortStaffsInSavedOrder } from "../organization/staffOrder";
 import { getOrganizationAccessPolicy } from "../organizationBilling/service";
 import { listShiftTargetStaffsInShop } from "../staff/service";
-import { listActivePositions, listDayTemplates, toDayTemplateDto, toPositionDto, toPositionSkillsDto } from "./service";
+import { listDayTemplates, listDetailPositions, toDayTemplateDto, toPositionDto, toPositionSkillsDto } from "./service";
 
 const shiftSetupWriteBlockReasonValidator = v.union(
   v.literal("paymentResultPending"),
@@ -61,7 +61,8 @@ export const getShiftSetup = managerQuery({
     if (!shop || !organization) return null;
 
     const [positions, templates, staffs, organizationAccess, savedStaffOrder] = await Promise.all([
-      listActivePositions(ctx, shop._id),
+      // 「シンプル」表示だけが使う「シフト」は、設定ページへ返さない。
+      listDetailPositions(ctx, shop._id),
       listDayTemplates(ctx, shop._id),
       listShiftTargetStaffsInShop(ctx, shop),
       getOrganizationAccessPolicy(ctx, organization._id),
