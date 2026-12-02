@@ -315,7 +315,7 @@ function assertPublicHtml(route: string, html: string): void {
   assert(emotionCssBytes >= 5_000, `${route} has suspiciously little Emotion SSR CSS (${emotionCssBytes} bytes)`);
   assert(
     /<script\b(?=[^>]*\btype=["']module["'])(?=[^>]*\bsrc=["']\/[^"']+\.js["'])[^>]*>/i.test(html) &&
-      html.includes('id="$tsr-stream-barrier"'),
+      html.includes("/*$tsr-stream-boundary*/"),
     `${route} has no Start hydration payload`,
   );
   assertNoLoopbackUrls(route, html);

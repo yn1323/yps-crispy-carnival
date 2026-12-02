@@ -1,5 +1,5 @@
 {
-  "$schema": "https://biomejs.dev/schemas/2.5.5/schema.json",
+  "$schema": "https://biomejs.dev/schemas/2.6.9/schema.json",
   "vcs": {
     "enabled": true,
     "clientKind": "git",
@@ -35,7 +35,11 @@
         "noArrayIndexKey": "off"
       },
       "complexity": {
-        "noForEach": "off"
+        "noForEach": "off",
+        "useMathMinMax": "off"
+      },
+      "correctness": {
+        "noComponentHookFactories": "off"
       }
     },
     "domains": {
@@ -92,6 +96,16 @@
       }
     }
   ],
+  "markdown": {
+    "formatter": {
+      "enabled": false
+    }
+  },
+  "yaml": {
+    "formatter": {
+      "enabled": false
+    }
+  },
   "assist": {
     "actions": {
       "source": {
