@@ -1828,6 +1828,13 @@ export const PositionLastOneBehavior: Story = {
     const firstName = await dialog.findByRole("textbox", { name: "ポジション1の名前" });
     await expect(firstName).toHaveValue("");
 
+    // 1件のまま「シフト」と入れても決定できない。
+    await userEvent.type(firstName, "シフト");
+    await userEvent.click(dialog.getByRole("button", { name: "決定する" }));
+    await expect(await dialog.findByRole("alert")).toHaveTextContent("「シフト」以外の名前を入力してください");
+    await userEvent.clear(firstName);
+    await waitFor(() => expect(dialog.queryByRole("alert")).not.toBeInTheDocument());
+
     // 2件にして1件目を空のまま決定すると、その行に誤りが出る。「シフト」と入れても決定できない。
     await userEvent.click(dialog.getByRole("button", { name: "ポジションを追加" }));
     await userEvent.type(dialog.getByRole("textbox", { name: "ポジション2の名前" }), "キッチン");

@@ -44,6 +44,15 @@ describe("名前を付けていない最初のポジション（シフト）", (
     expect(toPositionInputs(drafts)).toEqual([{ id: shift, name: "シフト", color: "#60a5fa" }]);
   });
 
+  it("1件のままでも、「シフト」と入力した行は誤りにする", () => {
+    const typed = toPositionDrafts([unnamed]).map((draft) => ({ ...draft, name: " シフト " }));
+    expect(findPositionDraftErrors(typed)).toEqual({ rows: { [shift]: "「シフト」以外の名前を入力してください" } });
+
+    // 最初のポジションを削除して足し直した行も、同じ誤りにする。
+    const added = [{ rowKey: "new-1", name: "シフト", color: "#fb923c", isDefault: false }];
+    expect(findPositionDraftErrors(added)).toEqual({ rows: { "new-1": "「シフト」以外の名前を入力してください" } });
+  });
+
   it("2件以上では、名前が空の行と「シフト」の行を誤りにする", () => {
     const blank = addPositionDraft(toPositionDrafts([unnamed]), "new-1").map((draft) =>
       draft.rowKey === "new-1" ? { ...draft, name: "キッチン" } : draft,

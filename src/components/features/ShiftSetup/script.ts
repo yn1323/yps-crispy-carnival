@@ -200,11 +200,15 @@ export function findPositionDraftErrors(drafts: readonly PositionDraft[]): Posit
   return errors;
 }
 
-/** 仮の名前のまま2件以上にすると、スタッフへの通知とシフト表に「シフト」というポジションが出る。画面で止める。 */
+/**
+ * 仮の名前「シフト」を入力した行を誤りにする。件数にかかわらず、画面で止める。
+ * 2件以上で決定できると、スタッフへの通知とシフト表に「シフト」というポジションが出る。
+ * 1件で決定できると、分けていない状態のままになり、入力した名前がどこにも出ない。
+ * 名前を入力せずに1件のまま決定する行は、欄が空なので誤りにしない。
+ */
 const DEFAULT_NAME_ERROR = `「${DEFAULT_POSITION.name}」以外の名前を入力してください`;
 
 function findDefaultNameErrors(drafts: readonly PositionDraft[]): PositionDraftErrors | null {
-  if (drafts.length < 2) return null;
   const rows = Object.fromEntries(
     drafts
       .filter((draft) => draft.name.trim() === DEFAULT_POSITION.name)
