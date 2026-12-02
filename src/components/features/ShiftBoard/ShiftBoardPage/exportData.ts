@@ -22,7 +22,8 @@ export type ShiftBoardExportData = {
     positionId: string | null;
     breaks: { startTime: string; endTime: string }[];
   }[];
-  positions: { id: string; name: string; color: string }[];
+  /** isDefaultとisDeletedは、出力がポジションを分けていない店舗かどうかを見分けるために渡す。 */
+  positions: { id: string; name: string; color: string; isDefault: boolean; isDeleted: boolean }[];
   dateNotes: ShiftDateNote[];
   /** 「くわしく」表示で開いているか。「シンプル」の勤務は既定のポジションが入るだけなので、出力でポジションを出さない。 */
   isDetailMode: boolean;
@@ -79,7 +80,13 @@ export const buildShiftBoardExportData = (input: {
       positionId: positionId ?? null,
       breaks: breaks ?? [],
     })),
-    positions: data.positions.map((position) => ({ id: position._id, name: position.name, color: position.color })),
+    positions: data.positions.map((position) => ({
+      id: position._id,
+      name: position.name,
+      color: position.color,
+      isDefault: position.isDefault,
+      isDeleted: position.isDeleted ?? false,
+    })),
     dateNotes: input.dateNotes.map(({ staffId, date, note }) => ({ staffId, date, note })),
     isDetailMode: input.isDetailMode,
     staffSortMode: input.staffSortMode,

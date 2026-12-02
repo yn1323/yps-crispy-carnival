@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { DEFAULT_POSITION } from "@/src/domains/shift/constants";
 import { buildExportDaily, DAILY_POSITION_COUNT_ROW_LIMIT } from "./daily";
 import { createDailyExportFixture } from "./fixtures";
 import { buildExportSchedule } from "./script";
@@ -135,6 +136,35 @@ describe("buildExportDaily", () => {
     expect(sheet.rows[2].segments.map(({ kind }) => kind)).toEqual(["work", "break", "work"]);
     expect(sheet.counts.map(({ label }) => label)).toEqual(["時間帯人数"]);
     expect(Math.max(...sheet.counts[0].segments.map(({ count }) => count))).toBe(3);
+  });
+
+  it("ポジションを分けていない店舗では、くわしく表示でもバーをポジションの色で塗らない", () => {
+    const colorsOf = (data: ShiftExportData) =>
+      new Set(
+        build(data).sheets[0].rows.flatMap(({ segments }) =>
+          segments.flatMap((segment) => (segment.kind === "work" ? [segment.color] : [])),
+        ),
+      );
+    const withPositions = (positions: NonNullable<ShiftExportData["positions"]>) => {
+      const data = createDailyExportFixture({ positions });
+      const ids = new Set(positions.map(({ id }) => id));
+      data.assignments = data.assignments.map((assignment) => ({
+        ...assignment,
+        positionId: assignment.positionId && ids.has(assignment.positionId) ? assignment.positionId : "hall",
+      }));
+      return data;
+    };
+    const unnamed = { id: "hall", name: DEFAULT_POSITION.name, color: "#60a5fa", isDefault: true };
+
+    // 名前を付けていない最初のポジションだけの店舗。シフト表も、この店舗の勤務をポジションの色で塗らない。
+    expect(colorsOf(withPositions([unnamed]))).toEqual(new Set([null]));
+    // 最初のポジションに名前を付けた店舗は、ポジションが1つでも色で塗る。
+    expect(colorsOf(withPositions([{ ...unnamed, name: "ホール" }]))).toEqual(new Set(["#60a5fa"]));
+    // 名前を付けていない最初のポジションのほかにポジションがある店舗は、どちらも色で塗る。
+    const kitchen = { id: "kitchen", name: "キッチン", color: "#fb923c", isDefault: false };
+    expect(colorsOf(withPositions([unnamed, kitchen]))).toEqual(new Set(["#60a5fa", "#fb923c"]));
+    // 削除したあとも勤務が使っているポジションは、分けているかどうかに数えない。
+    expect(colorsOf(withPositions([unnamed, { ...kitchen, isDeleted: true }]))).toEqual(new Set([null]));
   });
 
   it("シンプル表示の勤務は、ポジションの名前と色を出さず、ポジションで分けずに全体の人数を1行で出す", () => {

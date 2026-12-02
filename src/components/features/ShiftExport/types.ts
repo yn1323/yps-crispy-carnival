@@ -20,8 +20,11 @@ export type ShiftExportData = {
     /** 勤務中の休憩。日別のバーにだけ出す。 */
     breaks?: { startTime: string; endTime: string }[];
   }[];
-  /** 店舗のポジション。日別のバーに使う。名前は2つ以上ある場合だけ書き、色はバーの塗りに使う。 */
-  positions?: { id: string; name: string; color?: string }[];
+  /**
+   * 店舗のポジション。日別のバーに使う。名前は2つ以上ある場合だけ書き、色はバーの塗りに使う。
+   * isDefaultとisDeletedは、ポジションを分けていない店舗かどうかを見分けるために使う。分けていない店舗では、バーをポジションの色で塗らない。
+   */
+  positions?: { id: string; name: string; color?: string; isDefault?: boolean; isDeleted?: boolean }[];
   /** 出力ボタンを押した時点の日付メモ。シフト表本体には入れず、別ページ・別シートの一覧にだけ使う。 */
   dateNotes: { staffId: string; date: string; note: string }[];
   /**

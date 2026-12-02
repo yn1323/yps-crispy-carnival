@@ -380,8 +380,8 @@ describe("シフトボードからの出力", () => {
       },
     ]);
     expect(mocks.export.mock.calls[0][0].positions).toEqual([
-      { id: positionId, name: "シフト", color: "#3b82f6" },
-      { id: kitchenId, name: "キッチン", color: "#f97316" },
+      { id: positionId, name: "シフト", color: "#3b82f6", isDefault: true, isDeleted: false },
+      { id: kitchenId, name: "キッチン", color: "#f97316", isDefault: false, isDeleted: false },
     ]);
   });
 
@@ -404,9 +404,10 @@ describe("シフトボードからの出力", () => {
     act(() => result.current.intents.onOpenExport());
 
     expect(mocks.export).toHaveBeenCalledTimes(1);
+    // 削除済みの印も渡す。出力が、ポジションを分けていない店舗かどうかを有効なポジションだけで見分けるためである。
     expect(mocks.export.mock.calls[0][0].positions).toEqual([
-      { id: positionId, name: "シフト", color: "#3b82f6" },
-      { id: washId, name: "洗い場", color: "#a78bfa" },
+      { id: positionId, name: "シフト", color: "#3b82f6", isDefault: true, isDeleted: false },
+      { id: washId, name: "洗い場", color: "#a78bfa", isDefault: false, isDeleted: true },
     ]);
     expect(
       mocks.export.mock.calls[0][0].assignments.map((assignment: { positionId: string }) => assignment.positionId),

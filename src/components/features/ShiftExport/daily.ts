@@ -1,6 +1,7 @@
 import { getEffectiveBreaks } from "@/src/domains/shift/breaks";
 import { DEFAULT_STAFF_SORT_MODE } from "@/src/domains/shift/constants";
 import { getWeekdayLabel } from "@/src/domains/shift/date";
+import { filterActivePositions, isPositionsUnsplit } from "@/src/domains/shift/operations";
 import { buildPositionStaffingBands } from "@/src/domains/shift/staffing";
 import { isSupportedShiftTime, minutesToTime, timeToMinutes } from "@/src/domains/shift/time";
 import type { ShiftData } from "@/src/domains/shift/types";
@@ -106,6 +107,13 @@ export function buildExportDaily(data: ShiftExportData, dates: readonly ExportDa
   const positionById = new Map(positions.map((position) => [position.id, position]));
   // 「シンプル」の勤務には既定のポジションが入るだけなので、ポジションの名前、色、人数の行を出さない。
   const usesPositions = data.isDetailMode === true;
+  // バーをポジションの色で塗るのは、シフト表と同じく、名前を付けたポジションがある店舗だけにする。
+  // ポジションを分けていない店舗の勤務には、名前を付けていない最初のポジションが入るだけなので、その色を出さない。
+  const paintsPositionColor =
+    usesPositions &&
+    !isPositionsUnsplit(
+      filterActivePositions(positions).map(({ name, isDefault }) => ({ name, isDefault: isDefault === true })),
+    );
   // ポジション名は、ポジションが2つ以上ある店舗でだけ出す。
   const showPositions = usesPositions && positions.length >= 2;
   const optionNameById = new Map(
@@ -158,7 +166,7 @@ export function buildExportDaily(data: ShiftExportData, dates: readonly ExportDa
             start: timeToMinutes(startTime),
             end: timeToMinutes(endTime),
             label,
-            color: position?.color && COLOR_PATTERN.test(position.color) ? position.color : null,
+            color: paintsPositionColor && position?.color && COLOR_PATTERN.test(position.color) ? position.color : null,
             // シンプルでは、ポジションの違いで勤務を分けず、人数も全体で数える。
             positionId: usesPositions ? (positionId ?? "") : "",
           };

@@ -171,9 +171,9 @@ describe("出力データの受け渡し", () => {
       ),
     ).toThrow();
   });
-  it("ポジションの色を受け渡し、色のない旧形式の一時データも読む", () => {
+  it("ポジションの色、最初のポジションの印、削除済みの印を受け渡し、これらのない旧形式の一時データも読む", () => {
     const positions = [
-      { id: "hall", name: "ホール", color: "#60a5fa" },
+      { id: "hall", name: "ホール", color: "#60a5fa", isDefault: true, isDeleted: false },
       { id: "kitchen", name: "キッチン" },
     ];
     const snapshot = createSnapshot(createExportFixture({ positions }), scope);

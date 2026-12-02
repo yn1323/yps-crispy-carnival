@@ -55,6 +55,9 @@ const dataSchema = z.object({
         name: z.string().min(1).max(POSITION_NAME_MAX_LENGTH),
         // デプロイ前に保存した一時データにはないため、省略を許す。値は描く側で確かめ、色でなければ灰色にする。
         color: z.string().max(20).optional(),
+        // デプロイ前に保存した一時データにはないため、省略を許す。省いた場合は、最初のポジションでも削除済みでもないものとして読む。
+        isDefault: z.boolean().optional(),
+        isDeleted: z.boolean().optional(),
       }),
     )
     .max(POSITION_READ_WINDOW)
