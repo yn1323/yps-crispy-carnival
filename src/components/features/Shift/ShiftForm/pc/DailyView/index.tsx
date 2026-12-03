@@ -2,6 +2,7 @@ import { Box, Flex, Grid, Text } from "@chakra-ui/react";
 import { useAtomValue, useSetAtom } from "jotai";
 import { useCallback, useState } from "react";
 import type { ShiftData } from "@/src/domains/shift/types";
+import { ShiftFormScrollEnd } from "../../components";
 import { useLockedDailyStaffOrder } from "../../hooks/useLockedDailyStaffOrder";
 import { useRestoreRememberedWorkPosition } from "../../hooks/useRestoreRememberedWorkPosition";
 import {
@@ -65,13 +66,16 @@ export const DailyView = () => {
         {/* その日のテンプレートは、比べる相手の人数の帯の見出しに置く。 */}
         <DayTitle date={selectedDate} holidays={holidays} positionControl="rangeAssign" showsTemplate={false} />
         {isShopClosedDate ? (
-          <Flex flex={1} minH={0} bg="gray.50" align="center" justify="center" direction="column" gap={2} px={6}>
-            <Text fontSize="md" fontWeight="bold" color="gray.700">
-              定休日
-            </Text>
-            <Text fontSize="sm" color="fg.muted" textAlign="center">
-              この日は店舗の定休日のため、シフトを登録できません。
-            </Text>
+          <Flex flex={1} minH={0} bg="gray.50" direction="column">
+            <Flex flex={1} align="center" justify="center" direction="column" gap={2} px={6}>
+              <Text fontSize="md" fontWeight="bold" color="gray.700">
+                定休日
+              </Text>
+              <Text fontSize="sm" color="fg.muted" textAlign="center">
+                この日は店舗の定休日のため、シフトを登録できません。
+              </Text>
+            </Flex>
+            <ShiftFormScrollEnd />
           </Flex>
         ) : (
           <Box flex={1} minH={0} overflow="hidden">

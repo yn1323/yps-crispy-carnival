@@ -3,7 +3,7 @@ import { useAtomValue, useSetAtom } from "jotai";
 import { useCallback, useMemo, useState } from "react";
 import { LuChevronDown, LuChevronRight } from "react-icons/lu";
 import type { WeekStart } from "@/src/domains/shift/date";
-import { IssueCountBadge } from "../../components";
+import { IssueCountBadge, ShiftFormScrollEnd } from "../../components";
 import { BreakMark, PositionMark } from "../../detailParts";
 import {
   detailModeAtom,
@@ -59,8 +59,8 @@ export const ShiftTypeOverviewView = ({ weekStart = "mon" }: ShiftTypeOverviewVi
   );
 
   return (
-    <Box bg="gray.50" h="100%" overflow="auto" px={5} py={5}>
-      <Stack gap={3}>
+    <Flex bg="gray.50" h="100%" overflow="auto" direction="column">
+      <Stack gap={3} px={5} py={5} flexShrink={0}>
         {viewModel.weeks.map((week) => {
           const isOpen = open[week.index] !== false;
           return (
@@ -75,7 +75,8 @@ export const ShiftTypeOverviewView = ({ weekStart = "mon" }: ShiftTypeOverviewVi
           );
         })}
       </Stack>
-    </Box>
+      <ShiftFormScrollEnd />
+    </Flex>
   );
 };
 

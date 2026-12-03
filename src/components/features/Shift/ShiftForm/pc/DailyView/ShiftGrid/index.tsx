@@ -4,6 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { isTimeStaffFolded } from "@/src/domains/shift/foldedStaff";
 import type { StaffType } from "@/src/domains/shift/types";
 import { FoldedStaffGroupToggle } from "../../../assignmentCellParts";
+import { ShiftFormScrollEnd } from "../../../components";
 import { TIME_AXIS_PADDING_PX } from "../../../constants";
 import { useAllShiftDateNotes, useShiftDateNotes } from "../../../dateNotes";
 import { buildStaffNamesLabel } from "../../../staffNamesLabel";
@@ -261,6 +262,9 @@ export const ShiftGrid = ({ onShiftClick, onStaffNameClick }: ShiftGridProps) =>
             </Box>
           )}
           {isFoldedOpen && foldedStaffs.map(renderStaffRow)}
+          {/* 表が低いときは、未提出の帯と人数の帯を下端へ寄せる。帯どうしの間はあけない。 */}
+          <Box flexGrow={1} />
+          <ShiftFormScrollEnd />
           <StaffingBand leftWidth={STAFF_COL_WIDTH + (dateNotes.hasNotes ? NOTE_COL_WIDTH : 0)} />
         </Flex>
       </Box>

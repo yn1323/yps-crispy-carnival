@@ -297,14 +297,26 @@ export const ViewTabs = ({
   );
 };
 
-// スマートフォンで、表のスクロールするいちばん下に置くもの（未提出の帯）。
+// 表のスクロールするいちばん下に置くもの（未提出の帯）。
 // 表のスクロールする入れ物は表示ごとに違うため、置く側（Shell）が渡し、各表示が入れ物の末尾で受け取る。
 const ShiftFormScrollEndContext = createContext<ReactNode>(null);
 
 export const ShiftFormScrollEndProvider = ShiftFormScrollEndContext.Provider;
 
-/** 表のスクロールする入れ物の末尾に置く。スマートフォンでだけ中身を持ち、表の最後までスクロールすると見える。 */
-export const ShiftFormScrollEnd = () => useContext(ShiftFormScrollEndContext);
+/**
+ * 表のスクロールする入れ物の末尾に置く。表が入れ物より高いときは、表の最後までスクロールすると見える。
+ * 低いときは、入れ物の下端に置く。そのため、入れ物（またはその内側の高さいっぱいの入れ物）を縦並びのflexにする。
+ * 表が横にはみ出す表示でも、帯は見えている幅に留める。
+ */
+export const ShiftFormScrollEnd = () => {
+  const content = useContext(ShiftFormScrollEndContext);
+  if (!content) return null;
+  return (
+    <Box mt="auto" flexShrink={0} position="sticky" left={0}>
+      {content}
+    </Box>
+  );
+};
 
 type UnsubmittedStripProps = {
   names: string[];

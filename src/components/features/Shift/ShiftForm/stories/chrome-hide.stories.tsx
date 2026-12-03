@@ -231,26 +231,60 @@ export const HidesDateRailOnMobileShiftType: Story = {
   },
 };
 
-// 未提出の帯。スマートフォンは表を隠さないよう、画面の下に留めず、表のスクロールするいちばん下に置く。
+// 未提出の帯。表を広く見せるため、画面の下に留めず、表のスクロールするいちばん下に置く。PCもスマートフォンも同じ。
 const unsubmittedArgs = {
   reminderStatus: { kind: "none", label: "自動催促の予定はありません" },
   onOpenUnsubmittedDetails: () => {},
 } satisfies Partial<ShiftFormArgs>;
 
+/** 見えている「未提出 N人」を返す。PCは文字、スマートフォンは詳細を開くボタンにある。 */
+const findVisibleStrip = async (canvasElement: HTMLElement, count: number) => {
+  let strip: HTMLElement | undefined;
+  await waitFor(() => {
+    strip = within(canvasElement)
+      .getAllByText(`未提出 ${count}人`)
+      .find((element) => element.getBoundingClientRect().height > 0);
+    expect(strip).toBeDefined();
+  });
+  return strip as HTMLElement;
+};
+
+const bottomOf = (element: HTMLElement) => Math.round(element.getBoundingClientRect().bottom);
+
+/** 帯を含む、いちばん内側の縦にスクロールする入れ物を返す。 */
+const scrollerOf = (element: HTMLElement) => {
+  let current = element.parentElement;
+  while (current && getComputedStyle(current).overflowY !== "auto") current = current.parentElement;
+  if (!current) throw new Error("スクロールする入れ物が見つかりません");
+  return current;
+};
+
+/** 表が画面より高いときは、帯を表の最後までスクロールしたときだけ見せる。 */
 const expectUnsubmittedStripAtScrollEnd = async (canvasElement: HTMLElement) => {
-  const canvas = within(canvasElement);
-  const strip = await canvas.findByRole("button", { name: /未提出 30人/ });
+  const strip = await findVisibleStrip(canvasElement, 30);
   const scroller = await findMainScroller(canvasElement);
   await expect(scroller.contains(strip)).toBe(true);
 
   // 表の上端では、帯は画面の下に留まらず、表の外（下）にある。
-  const bottomOf = (element: HTMLElement) => Math.round(element.getBoundingClientRect().bottom);
   await expect(strip.getBoundingClientRect().top).toBeGreaterThanOrEqual(bottomOf(scroller));
 
-  // 表の最後までスクロールすると、帯がいちばん下に出る。
+  // 表の最後までスクロールすると、帯が入れ物の中に出る。
   scroller.scrollTop = scroller.scrollHeight;
-  await waitFor(() => expect(Math.abs(bottomOf(strip) - bottomOf(scroller))).toBeLessThanOrEqual(1));
+  await waitFor(() => expect(bottomOf(strip)).toBeLessThanOrEqual(bottomOf(scroller)));
+  await expect(strip.getBoundingClientRect().top).toBeGreaterThanOrEqual(scroller.getBoundingClientRect().top);
 };
+
+/** 表が画面より低いときは、帯を表のすぐ下ではなく、入れ物の下端に置く。 */
+const expectUnsubmittedStripAtBottom = async (canvasElement: HTMLElement) => {
+  const strip = await findVisibleStrip(canvasElement, 3);
+  const scroller = scrollerOf(strip);
+  await expect(scroller.scrollHeight).toBeLessThanOrEqual(scroller.clientHeight + 1);
+  // 帯の外枠（帯を包む要素）の下端が、入れ物の下端にそろう。
+  const band = strip.closest("button") ?? (strip.parentElement as HTMLElement);
+  await waitFor(() => expect(Math.abs(bottomOf(band) - bottomOf(scroller))).toBeLessThanOrEqual(1));
+};
+
+const fewStaffs = manyStaffs.slice(0, 3);
 
 export const UnsubmittedStripOnMobileTime: Story = {
   name: "Unsubmitted Strip On Mobile Time",
@@ -279,18 +313,48 @@ export const UnsubmittedStripOnMobileDateOnly: Story = {
   },
 };
 
-/** PCは、これまでどおり未提出の帯を表の下に留める。表と一緒にはスクロールしない。 */
+export const UnsubmittedStripAtBottomOnMobile: Story = {
+  name: "Unsubmitted Strip At Bottom On Mobile",
+  globals: mobileGlobals,
+  args: { ...unsubmittedArgs, staffs: fewStaffs },
+  play: async ({ canvasElement }) => {
+    await expectUnsubmittedStripAtBottom(canvasElement);
+  },
+};
+
 export const UnsubmittedStripOnDesktop: Story = {
   name: "Unsubmitted Strip On Desktop",
   globals: desktopGlobals,
   args: unsubmittedArgs,
   play: async ({ canvasElement }) => {
-    const label = (await within(canvasElement).findAllByText("未提出 30人")).find(
-      (element) => element.getBoundingClientRect().height > 0,
-    ) as HTMLElement;
-    const scroller = await findMainScroller(canvasElement);
-    await expect(scroller.contains(label)).toBe(false);
-    await expect(label.getBoundingClientRect().top).toBeGreaterThanOrEqual(scroller.getBoundingClientRect().bottom - 1);
+    await expectUnsubmittedStripAtScrollEnd(canvasElement);
+  },
+};
+
+export const UnsubmittedStripOnDesktopShiftType: Story = {
+  name: "Unsubmitted Strip On Desktop Shift Type",
+  globals: desktopGlobals,
+  args: { ...shiftTypeArgs, staffs: manyStaffs, initialShifts: [], ...unsubmittedArgs },
+  play: async ({ canvasElement }) => {
+    await expectUnsubmittedStripAtScrollEnd(canvasElement);
+  },
+};
+
+export const UnsubmittedStripOnDesktopDateOnly: Story = {
+  name: "Unsubmitted Strip On Desktop Date Only",
+  globals: desktopGlobals,
+  args: { ...dateOnlyArgs, staffs: manyStaffs, initialShifts: [], ...unsubmittedArgs },
+  play: async ({ canvasElement }) => {
+    await expectUnsubmittedStripAtScrollEnd(canvasElement);
+  },
+};
+
+export const UnsubmittedStripAtBottomOnDesktop: Story = {
+  name: "Unsubmitted Strip At Bottom On Desktop",
+  globals: desktopGlobals,
+  args: { ...unsubmittedArgs, staffs: fewStaffs },
+  play: async ({ canvasElement }) => {
+    await expectUnsubmittedStripAtBottom(canvasElement);
   },
 };
 

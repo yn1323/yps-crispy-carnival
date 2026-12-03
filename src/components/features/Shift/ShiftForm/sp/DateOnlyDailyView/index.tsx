@@ -207,9 +207,9 @@ export const SPDateOnlyDailyView = () => {
         <FulfillmentLine date={activeDate} staffing={staffing} percent={staffing.percent} />
       )}
 
-      <Box flex={1} minH={0} overflow="auto" bg="gray.50" data-tour="shift-grid">
+      <Box flex={1} minH={0} overflow="auto" bg="gray.50" data-tour="shift-grid" display="flex" flexDirection="column">
         {isShopClosedDate ? (
-          <Flex minH="220px" align="center" justify="center" direction="column" gap={2} px={4}>
+          <Flex minH="220px" flexShrink={0} align="center" justify="center" direction="column" gap={2} px={4}>
             <Text textStyle="md" fontWeight={700} color="gray.700">
               定休日
             </Text>
@@ -218,7 +218,7 @@ export const SPDateOnlyDailyView = () => {
             </Text>
           </Flex>
         ) : (
-          <Box bg="white">
+          <Box bg="white" flexShrink={0}>
             <Box as="ul" listStyleType="none">
               {presentation.rows.map(renderRow)}
             </Box>
@@ -238,7 +238,7 @@ export const SPDateOnlyDailyView = () => {
             )}
           </Box>
         )}
-        {/* 未提出の帯は、リストのいちばん下に置く。 */}
+        {/* 未提出の帯は、リストのいちばん下に置く。リストが低いときは、画面の下端に置く。 */}
         <ShiftFormScrollEnd />
       </Box>
 

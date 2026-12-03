@@ -2,6 +2,7 @@ import { Box, Flex } from "@chakra-ui/react";
 import { useAtomValue, useSetAtom } from "jotai";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { compareDefaultStaffOrder } from "@/src/domains/shift/sortStaffs";
+import { ShiftFormScrollEnd } from "../../components";
 import { useAllShiftDateNotes, useShiftDateNotes } from "../../dateNotes";
 import { buildDateOnlyStaffingPresentation, buildDateOnlyWeekPresentation } from "../../dateOnlyPresentation";
 import { useRestoreRememberedWorkPosition } from "../../hooks/useRestoreRememberedWorkPosition";
@@ -113,7 +114,7 @@ export const DateOnlyView = () => {
       />
       <Flex direction="column" flex={1} minW={0} minH={0}>
         <WeekPeriodBar periodLabel={selectedWeek?.label ?? ""} fulfillment={fulfillment} />
-        <Box flex={1} minH={0} overflow="auto" bg="gray.50">
+        <Box flex={1} minH={0} overflow="auto" bg="gray.50" display="flex" flexDirection="column">
           <DateOnlyTable
             // 「希望なし」のまとまりは、週を変えるたびに閉じた状態へ戻す。
             key={selectedWeek?.key}
@@ -130,6 +131,7 @@ export const DateOnlyView = () => {
             onChangePosition={(staff, date, positionId) => changePosition({ staff, date, positionId })}
             onRemove={(staff, date) => removeAssignment({ staffId: staff.id, date })}
           />
+          <ShiftFormScrollEnd />
         </Box>
       </Flex>
     </Flex>

@@ -365,8 +365,10 @@ const ShiftFormInner = ({
               <SPDateOnlyDailyView />
             </Box>
           ) : (
-            <Box flex={1} minH={0} overflow="auto">
-              <SPDateOnlyOverviewView />
+            <Box flex={1} minH={0} overflow="auto" display="flex" flexDirection="column">
+              <Box flexShrink={0}>
+                <SPDateOnlyOverviewView />
+              </Box>
               <ShiftFormScrollEnd />
             </Box>
           )
@@ -376,19 +378,25 @@ const ShiftFormInner = ({
               <SPShiftTypeDailyView />
             </Box>
           ) : (
-            <Box flex={1} minH={0} overflow="auto">
-              <SPShiftTypeOverviewView />
+            <Box flex={1} minH={0} overflow="auto" display="flex" flexDirection="column">
+              <Box flexShrink={0}>
+                <SPShiftTypeOverviewView />
+              </Box>
               <ShiftFormScrollEnd />
             </Box>
           )
         ) : viewMode === "daily" ? (
-          <Box flex={1} overflow="auto">
-            <SPDailyView />
+          <Box flex={1} overflow="auto" display="flex" flexDirection="column">
+            <Box flexShrink={0}>
+              <SPDailyView />
+            </Box>
             <ShiftFormScrollEnd />
           </Box>
         ) : (
-          <Box flex={1} minH={0} overflow="auto">
-            <SPOverviewView />
+          <Box flex={1} minH={0} overflow="auto" display="flex" flexDirection="column">
+            <Box flexShrink={0}>
+              <SPOverviewView />
+            </Box>
             <ShiftFormScrollEnd />
           </Box>
         )}
@@ -563,13 +571,12 @@ const Shell = ({
         />
       )}
 
-      {/* 未提出の帯。PCは表の下に留める。スマートフォンは表を隠さないよう、表のスクロールするいちばん下に置く。 */}
-      <ShiftFormScrollEndProvider value={compact ? unsubmittedStrip : null}>
+      {/* 未提出の帯。表を広く見せるため、画面の下に留めず、各表示が表のスクロールするいちばん下に置く。 */}
+      <ShiftFormScrollEndProvider value={unsubmittedStrip}>
         <Flex flex={1} minH={0} direction="column">
           {children}
         </Flex>
       </ShiftFormScrollEndProvider>
-      {!compact && unsubmittedStrip}
       {canAutoCreate && (
         <AutoCreateDialog
           isOpen={isAutoCreateOpen}

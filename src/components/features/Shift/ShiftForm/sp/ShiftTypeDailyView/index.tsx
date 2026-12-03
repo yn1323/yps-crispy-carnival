@@ -186,9 +186,17 @@ export const SPShiftTypeDailyView = () => {
       )}
 
       {/* 充足を開いて低くなっても、画面のスクロールとして扱う。 */}
-      <Box flex={1} minH={0} overflow="auto" bg="gray.50" data-chrome-scroll-target>
+      <Box
+        flex={1}
+        minH={0}
+        overflow="auto"
+        bg="gray.50"
+        data-chrome-scroll-target
+        display="flex"
+        flexDirection="column"
+      >
         {isShopClosedDate ? (
-          <Flex minH="240px" align="center" justify="center" direction="column" gap={2} px={4}>
+          <Flex minH="240px" flexShrink={0} align="center" justify="center" direction="column" gap={2} px={4}>
             <Text textStyle="md" fontWeight={700} color="gray.700">
               定休日
             </Text>
@@ -198,7 +206,7 @@ export const SPShiftTypeDailyView = () => {
           </Flex>
         ) : (
           // 右端の列の輪が画面の端に付かないよう、右に余白を取る。
-          <Box bg="white" pe={2}>
+          <Box bg="white" pe={2} flexShrink={0}>
             <Box as="table" w="100%" style={{ borderCollapse: "collapse", tableLayout: "fixed" }}>
               <Box as="colgroup">
                 <Box as="col" style={{ width: STAFF_COLUMN_WIDTH }} />
@@ -243,7 +251,7 @@ export const SPShiftTypeDailyView = () => {
             </Box>
           </Box>
         )}
-        {/* 未提出の帯は、表のいちばん下に置く。 */}
+        {/* 未提出の帯は、表のいちばん下に置く。表が低いときは、画面の下端に置く。 */}
         <ShiftFormScrollEnd />
       </Box>
 

@@ -2,7 +2,7 @@ import { Box, chakra, Flex, Text } from "@chakra-ui/react";
 import { useAtomValue, useSetAtom } from "jotai";
 import { useState } from "react";
 import { FoldedStaffGroupToggle, PositionStaffingCount } from "../../assignmentCellParts";
-import { Avatar, StaffWarningIcon } from "../../components";
+import { Avatar, ShiftFormScrollEnd, StaffWarningIcon } from "../../components";
 import { ShiftStaffNoteIcon, useAllShiftDateNotes, useShiftDateNotes } from "../../dateNotes";
 import { useLockedDailyStaffOrder } from "../../hooks/useLockedDailyStaffOrder";
 import { useRestoreRememberedWorkPosition } from "../../hooks/useRestoreRememberedWorkPosition";
@@ -122,18 +122,22 @@ export const ShiftTypeDailyView = () => {
           fulfillment={fulfillment}
         />
         {isShopClosedDate ? (
-          <Flex flex={1} minH={0} bg="gray.50" align="center" justify="center" direction="column" gap={2} px={6}>
-            <Text fontSize="md" fontWeight="bold" color="gray.700">
-              定休日
-            </Text>
-            <Text fontSize="sm" color="fg.muted" textAlign="center">
-              この日は店舗の定休日のため、シフトを登録できません。
-            </Text>
+          <Flex flex={1} minH={0} bg="gray.50" direction="column">
+            <Flex flex={1} align="center" justify="center" direction="column" gap={2} px={6}>
+              <Text fontSize="md" fontWeight="bold" color="gray.700">
+                定休日
+              </Text>
+              <Text fontSize="sm" color="fg.muted" textAlign="center">
+                この日は店舗の定休日のため、シフトを登録できません。
+              </Text>
+            </Flex>
+            <ShiftFormScrollEnd />
           </Flex>
         ) : (
-          <Box flex={1} minH={0} overflow="auto" bg="gray.50">
+          <Box flex={1} minH={0} overflow="auto" bg="gray.50" display="flex" flexDirection="column">
             {/* 見出しの行を上端に留めるため、内側で切り取らない。 */}
             <Box
+              flexShrink={0}
               minW={`${STAFF_COLUMN_WIDTH + presentation.options.length * OPTION_COLUMN_MIN_WIDTH + (showsNoteColumn ? NOTE_COLUMN_WIDTH : 0)}px`}
               bg="white"
             >
@@ -183,6 +187,7 @@ export const ShiftTypeDailyView = () => {
                 </Box>
               </Box>
             </Box>
+            <ShiftFormScrollEnd />
           </Box>
         )}
       </Flex>
