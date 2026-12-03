@@ -47,18 +47,12 @@ type ShiftTimeAssignment = {
   optionId?: string;
   /** ポジションを2つ以上持つ店舗だけが渡す。渡された場合は時刻の後ろへ添える。 */
   positionName?: string;
-  breaks?: ReadonlyArray<{ startTime: string; endTime: string }>;
 };
 
-// 勤務の後ろへ添えるポジション名と休憩。どちらもない勤務では空文字を返し、従来の文面を変えない。
+// 勤務の後ろへ添えるポジション名。ない勤務では空文字を返し、従来の文面を変えない。
+// 休憩は添えない。スタッフへの通知は勤務の開始と終了だけを伝える。
 function buildShiftDetailSuffix(assignment: ShiftTimeAssignment): string {
-  const position = assignment.positionName ? ` ${assignment.positionName}` : "";
-  const breaks = (assignment.breaks ?? [])
-    .slice()
-    .sort((a, b) => timeToMinutes(a.startTime) - timeToMinutes(b.startTime))
-    .map((item) => formatShiftClockTimeRange(item.startTime, item.endTime, "-"))
-    .join("、");
-  return breaks ? `${position}（休憩 ${breaks}）` : position;
+  return assignment.positionName ? ` ${assignment.positionName}` : "";
 }
 
 type ShiftTimeLabelPattern =
@@ -74,7 +68,7 @@ export function buildShiftTimeLabel(assignments: ShiftTimeAssignment[], pattern:
   const sortedAssignments = assignments.slice().sort((a, b) => timeToMinutes(a.startTime) - timeToMinutes(b.startTime));
 
   if (pattern.kind === "dateOnly") {
-    // 日付選択の勤務は1日1件。ポジション名と休憩がなければ従来どおり「出勤」だけを返す。
+    // 日付選択の勤務は1日1件。ポジション名がなければ従来どおり「出勤」だけを返す。
     return `出勤${buildShiftDetailSuffix(sortedAssignments[0])}`;
   }
 

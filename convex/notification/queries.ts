@@ -39,7 +39,6 @@ type AssignmentTime = {
   endTime: string;
   optionId?: string;
   positionName?: string;
-  breaks?: ReadonlyArray<{ startTime: string; endTime: string }>;
 };
 
 type ConfirmationStaffEntry = {
@@ -157,7 +156,6 @@ async function buildConfirmationStaffEntries(
           endTime: assignment.endTime,
           ...(assignment.optionId ? { optionId: assignment.optionId } : {}),
           ...(positionName ? { positionName } : {}),
-          ...(assignment.breaks ? { breaks: assignment.breaks } : {}),
         });
         assignmentsByDate.set(assignment.date, items);
       }

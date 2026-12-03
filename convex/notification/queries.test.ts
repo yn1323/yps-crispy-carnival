@@ -522,7 +522,7 @@ describe("notification/queries", () => {
         });
       }
 
-      it("「くわしく」で作ったシフトで、ポジションが2つ以上の店舗では、時刻の後ろへポジション名と休憩を添え、snapshotにも休憩を持つ。「シフト」の勤務は時刻だけを伝える", async () => {
+      it("「くわしく」で作ったシフトで、ポジションが2つ以上の店舗では、時刻の後ろへポジション名だけを添え、休憩は伝えない。snapshotには休憩を持つ。「シフト」の勤務は時刻だけを伝える", async () => {
         const t = convexTest(schema, modules);
         const ids = await seedConfirmedShifts(t, {
           shiftDetailMode: true,
@@ -559,8 +559,8 @@ describe("notification/queries", () => {
 
         expect(result?.staffEntries).toHaveLength(1);
         expect(result?.staffEntries[0].shifts).toEqual([
-          { date: "1/20(火)", timeLabel: "10:00-19:00 ホール（休憩 14:00-15:00）" },
-          { date: "1/21(水)", timeLabel: "09:00-12:00 キッチン（休憩 10:00-10:15、11:00-11:15） / 13:00-18:00" },
+          { date: "1/20(火)", timeLabel: "10:00-19:00 ホール" },
+          { date: "1/21(水)", timeLabel: "09:00-12:00 キッチン / 13:00-18:00" },
         ]);
         expect(result?.staffEntries[0].snapshotAssignments).toEqual([
           {
@@ -593,7 +593,7 @@ describe("notification/queries", () => {
             endTime: "22:00",
             breaks: [{ startTime: "14:00", endTime: "15:00" }],
           },
-          timeLabel: "出勤 ホール（休憩 14:00-15:00）",
+          timeLabel: "出勤 ホール",
         },
         {
           name: "パターン選択",
@@ -610,10 +610,10 @@ describe("notification/queries", () => {
             optionId: "late",
             breaks: [{ startTime: "18:00", endTime: "18:30" }],
           },
-          timeLabel: "遅番（15:00-22:00） ホール（休憩 18:00-18:30）",
+          timeLabel: "遅番（15:00-22:00） ホール",
         },
       ])(
-        "「くわしく」で作ったシフトで、ポジションが2つ以上の店舗では、$name の確定通知にもポジション名と休憩を添える",
+        "「くわしく」で作ったシフトで、ポジションが2つ以上の店舗では、$name の確定通知にもポジション名だけを添え、休憩は伝えない",
         async ({ submissionPattern, assignment, timeLabel }) => {
           const t = convexTest(schema, modules);
           const ids = await seedConfirmedShifts(t, {
@@ -821,7 +821,7 @@ describe("notification/queries", () => {
         { name: "「シンプル」で作ったシフト", shiftDetailMode: false },
         { name: "表示の記録がないシフト", shiftDetailMode: undefined },
       ])(
-        "$name では、ポジションが2つ以上あってもポジション名を出さず、休憩だけを添える",
+        "$name では、ポジションが2つ以上あってもポジション名と休憩を出さず、時刻だけを伝える",
         async ({ shiftDetailMode }) => {
           const t = convexTest(schema, modules);
           const ids = await seedConfirmedShifts(t, {
@@ -847,14 +847,13 @@ describe("notification/queries", () => {
 
           expect(result?.staffEntries).toHaveLength(1);
           expect(result?.staffEntries[0].shifts).toEqual([
-            { date: "1/20(火)", timeLabel: "10:00-19:00（休憩 14:00-15:00）" },
+            { date: "1/20(火)", timeLabel: "10:00-19:00" },
             { date: "1/21(水)", timeLabel: null },
           ]);
         },
       );
 
-      // 休憩だけを変えた再通知で本文に違いが出るよう、休憩はポジションの数にかかわらず伝える。
-      it("ポジションが1つだけの店舗では、ポジション名を出さず、休憩だけを時刻の後ろへ添える", async () => {
+      it("ポジションが1つだけの店舗では、ポジション名と休憩を出さず、時刻だけを伝える", async () => {
         const t = convexTest(schema, modules);
         const ids = await seedConfirmedShifts(t, {
           positions: [{ key: "default", name: "シフト" }],
@@ -875,7 +874,7 @@ describe("notification/queries", () => {
 
         expect(result?.staffEntries).toHaveLength(1);
         expect(result?.staffEntries[0].shifts).toEqual([
-          { date: "1/20(火)", timeLabel: "10:00-19:00（休憩 14:00-15:00）" },
+          { date: "1/20(火)", timeLabel: "10:00-19:00" },
           { date: "1/21(水)", timeLabel: null },
         ]);
       });

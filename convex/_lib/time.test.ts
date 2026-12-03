@@ -36,28 +36,26 @@ describe("time", () => {
         { id: "late", name: "遅番", startTime: "15:00", endTime: "22:00" },
       ],
     };
-    const lunch = { startTime: "14:00", endTime: "15:00" };
-
     it("勤務がなければnullを返す", () => {
       expect(buildShiftTimeLabel([], { kind: "time" })).toBeNull();
       expect(buildShiftTimeLabel([], { kind: "dateOnly" })).toBeNull();
       expect(buildShiftTimeLabel([], shiftTypePattern)).toBeNull();
     });
 
-    it("ポジション名と休憩がなければ、時間指定は従来の文字列のままである", () => {
+    it("ポジション名がなければ、時間指定は従来の文字列のままである", () => {
       expect(buildShiftTimeLabel([{ startTime: "10:00", endTime: "19:00" }], { kind: "time" })).toBe("10:00-19:00");
       expect(
         buildShiftTimeLabel(
           [
             { startTime: "17:00", endTime: "22:00" },
-            { startTime: "10:00", endTime: "14:00", breaks: [] },
+            { startTime: "10:00", endTime: "14:00" },
           ],
           { kind: "time" },
         ),
       ).toBe("10:00-14:00 / 17:00-22:00");
     });
 
-    it("ポジション名と休憩がなければ、パターン選択は従来の文字列のままである", () => {
+    it("ポジション名がなければ、パターン選択は従来の文字列のままである", () => {
       expect(
         buildShiftTimeLabel(
           [
@@ -72,83 +70,35 @@ describe("time", () => {
       ).toBe("10:00-12:00");
     });
 
-    it("ポジション名と休憩がなければ、日付選択は従来の文字列のままである", () => {
+    it("ポジション名がなければ、日付選択は従来の文字列のままである", () => {
       expect(buildShiftTimeLabel([{ startTime: "09:00", endTime: "22:00" }], { kind: "dateOnly" })).toBe("出勤");
     });
 
-    it("時間指定は、時刻の後ろへポジション名と休憩を添える", () => {
+    it("時間指定は、時刻の後ろへポジション名を添える", () => {
       expect(
-        buildShiftTimeLabel([{ startTime: "10:00", endTime: "19:00", positionName: "ホール", breaks: [lunch] }], {
-          kind: "time",
-        }),
-      ).toBe("10:00-19:00 ホール（休憩 14:00-15:00）");
+        buildShiftTimeLabel([{ startTime: "10:00", endTime: "19:00", positionName: "ホール" }], { kind: "time" }),
+      ).toBe("10:00-19:00 ホール");
       expect(
         buildShiftTimeLabel(
           [
             { startTime: "17:00", endTime: "22:00", positionName: "キッチン" },
-            {
-              startTime: "10:00",
-              endTime: "14:00",
-              positionName: "ホール",
-              breaks: [{ startTime: "12:00", endTime: "12:30" }],
-            },
+            { startTime: "10:00", endTime: "14:00", positionName: "ホール" },
           ],
           { kind: "time" },
         ),
-      ).toBe("10:00-14:00 ホール（休憩 12:00-12:30） / 17:00-22:00 キッチン");
+      ).toBe("10:00-14:00 ホール / 17:00-22:00 キッチン");
     });
 
-    it("ポジション名だけ、休憩だけの勤務は、ある方だけを添える", () => {
-      expect(
-        buildShiftTimeLabel([{ startTime: "10:00", endTime: "19:00", positionName: "ホール" }], { kind: "time" }),
-      ).toBe("10:00-19:00 ホール");
-      expect(buildShiftTimeLabel([{ startTime: "10:00", endTime: "19:00", breaks: [lunch] }], { kind: "time" })).toBe(
-        "10:00-19:00（休憩 14:00-15:00）",
-      );
-    });
-
-    it("休憩が複数あれば、開始順に読点でつなぐ", () => {
+    it("パターン選択は、パターン名と時刻の後ろへポジション名を添える", () => {
       expect(
         buildShiftTimeLabel(
-          [
-            {
-              startTime: "10:00",
-              endTime: "26:00",
-              positionName: "ホール",
-              breaks: [
-                { startTime: "24:30", endTime: "25:00" },
-                { startTime: "12:00", endTime: "12:30" },
-              ],
-            },
-          ],
-          { kind: "time" },
-        ),
-      ).toBe("10:00-翌2:00 ホール（休憩 12:00-12:30、翌0:30-翌1:00）");
-    });
-
-    it("パターン選択は、パターン名と時刻の後ろへポジション名と休憩を添える", () => {
-      expect(
-        buildShiftTimeLabel(
-          [
-            {
-              startTime: "09:00",
-              endTime: "15:00",
-              optionId: "early",
-              positionName: "ホール",
-              breaks: [{ startTime: "12:00", endTime: "13:00" }],
-            },
-          ],
+          [{ startTime: "09:00", endTime: "15:00", optionId: "early", positionName: "ホール" }],
           shiftTypePattern,
         ),
-      ).toBe("早番（09:00-15:00） ホール（休憩 12:00-13:00）");
+      ).toBe("早番（09:00-15:00） ホール");
     });
 
-    it("日付選択は「出勤」の後ろへポジション名と休憩を添える", () => {
-      expect(
-        buildShiftTimeLabel([{ startTime: "09:00", endTime: "22:00", positionName: "ホール", breaks: [lunch] }], {
-          kind: "dateOnly",
-        }),
-      ).toBe("出勤 ホール（休憩 14:00-15:00）");
+    it("日付選択は「出勤」の後ろへポジション名を添える", () => {
       expect(
         buildShiftTimeLabel([{ startTime: "09:00", endTime: "22:00", positionName: "ホール" }], { kind: "dateOnly" }),
       ).toBe("出勤 ホール");
