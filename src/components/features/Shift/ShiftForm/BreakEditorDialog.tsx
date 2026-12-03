@@ -123,10 +123,15 @@ export const BreakEditorDialog = () => {
   const range = useMemo(() => (shift ? getBreakEditorRange(shift, isDateOnly) : null), [shift, isDateOnly]);
 
   // 開くたびに、その日の休憩から入力を作り直す。勤務の長さを変えて勤務の頭かお尻にかかった休憩は、休憩として扱わないため出さない。
+  // 休憩のない日は、すぐ入力できるよう、開始と終了が空欄の行を1つ出す。
   // biome-ignore lint/correctness/useExhaustiveDependencies: 編集中に勤務が再描画されても入力を保つため、対象の日が変わったときだけ初期化する。
   useEffect(() => {
     const breaks = shift ? getEffectiveBreaks(shift, { clipToWork: !isDateOnly }) : [];
-    setRows(breaks.map((item, index) => ({ key: index, start: item.start, end: item.end })));
+    setRows(
+      breaks.length > 0
+        ? breaks.map((item, index) => ({ key: index, start: item.start, end: item.end }))
+        : [{ key: 0, start: "", end: "" }],
+    );
     setError(null);
   }, [target]);
 

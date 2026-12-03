@@ -708,7 +708,7 @@ export const DetailRangeBreakInteractive: Story = {
 /**
  * メニューから休憩の編集を開き、休憩を足し、消せる。
  * 項目の名前は、勤務を選んでいる間は「休憩を追加」、休憩を選んでいる間は「休憩を変更」になる。
- * 足した行は開始と終了が空欄で、両方を選ぶまで次の行を足せない。空欄の行は保存しない。
+ * 休憩のない日と、足した行は、開始と終了が空欄で出る。両方を選ぶまで次の行を足せない。空欄の行は保存しない。
  */
 export const DetailEditBreaksInteractive: Story = {
   name: "Detail Edit Breaks Interactive",
@@ -720,12 +720,11 @@ export const DetailEditBreaksInteractive: Story = {
     const row = await findRow(canvasElement, "staff2");
     await expect(getBreakBars(row)).toHaveLength(0);
 
-    // 足す: 足した行は空欄で、開始と終了の両方を選ぶまで次の行を足せない。
+    // 足す: 休憩のない日は、空欄の行が1つ出ている。開始と終了の両方を選ぶまで、次の行を足せない。
     await clickOnRow(row, "17:00");
     await userEvent.click((await findRangeMenu("12:00〜20:00")).getByRole("menuitem", { name: "休憩を追加" }));
     const addDialog = within(await body.findByRole("dialog"));
     const addButton = await addDialog.findByRole("button", { name: "休憩を追加" });
-    await userEvent.click(addButton);
     await expect(await addDialog.findByRole("group", { name: "休憩1" })).toBeInTheDocument();
     await expect(addButton).toBeDisabled();
     await userEvent.click(addDialog.getByRole("combobox", { name: "休憩1の開始時間" }));
