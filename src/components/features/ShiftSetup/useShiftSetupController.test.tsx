@@ -1236,49 +1236,6 @@ describe("ポジションの反映と保存", () => {
     expect(mocks.savePositions).not.toHaveBeenCalled();
   });
 
-  it("ポジションをすべて削除して反映すると、残した既定のポジションの人数と熟練度も外し、空の人数と熟練度で保存する", async () => {
-    mocks.savePositions.mockResolvedValue([hall]);
-    mocks.saveDayTemplates.mockResolvedValue(null);
-    mocks.saveStaffShiftProfiles.mockResolvedValue(null);
-    const { result } = renderController({
-      ...setup,
-      staffs: [
-        { _id: staffA, name: "佐藤", positionSkills: [{ positionId: kitchen, level: "newcomer" }] },
-        { _id: staffB, name: "鈴木", positionSkills: [{ positionId: hall, level: "unavailable" }] },
-      ],
-    });
-    // すべて削除して決定すると、Dialogは既定のポジションを仮の名前へ戻した1件を渡す。
-    const unsplitInput = { id: hall, name: "シフト", color: "#60a5fa" };
-
-    act(() => result.current.intents.onApplyPositions([unsplitInput]));
-
-    // 残した既定のポジション（ホール）に入っていた人数と、鈴木のホールの担当外も外れる。
-    expect(getSegments(result)).toEqual([]);
-    expect(result.current.staffProfiles).toEqual({ [staffA]: {}, [staffB]: {} });
-    expect(result.current.pendingSections).toEqual(["positions", "dayTemplates", "staffs"]);
-
-    await act(async () => result.current.intents.onSaveChanges());
-
-    expect(mocks.savePositions).toHaveBeenCalledExactlyOnceWith({ ...scope, positions: [unsplitInput] });
-    expect(mocks.saveDayTemplates).toHaveBeenCalledExactlyOnceWith({
-      ...scope,
-      templates: [
-        {
-          id: templateId,
-          name: "平日",
-          weekdays: ["mon", "tue"],
-          appliesToHolidays: false,
-          requirements: { kind: "time", bars: [] },
-        },
-      ],
-    });
-    // 削除したキッチンの値だけを持つ佐藤は、送らなくても保存済みの値から外れる。鈴木は空の値で送る。
-    expect(mocks.saveStaffShiftProfiles).toHaveBeenCalledExactlyOnceWith({
-      ...scope,
-      profiles: [{ staffId: staffB, positionSkills: [] }],
-    });
-  });
-
   it("保存の応答を待っている間は、ポジションの反映を受け付けない", async () => {
     let release: (() => void) | undefined;
     mocks.savePositions.mockImplementation(

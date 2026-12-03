@@ -131,10 +131,10 @@ const notConfiguredSetup: ShiftSetupData = {
   })),
 };
 
-/** ポジションをまだ追加していない店舗。店舗を作ったときにできる、仮の名前「シフト」のポジションだけを持つ。 */
-const unsplitSetup: ShiftSetupData = {
+/** 店舗を作ったばかりの店舗。設定ページには、最初からある「勤務」だけが出る。 */
+const initialSetup: ShiftSetupData = {
   ...notConfiguredSetup,
-  positions: [{ _id: hallId, name: "シフト", color: "#60a5fa", isDefault: true }],
+  positions: [{ _id: hallId, name: "勤務", color: "#60a5fa", isDefault: false }],
 };
 
 const shiftTypeSetup: ShiftSetupData = {
@@ -1619,7 +1619,7 @@ export const NoPositionsBehavior: Story = {
 };
 
 export const PositionRemoveAllBehavior: Story = {
-  name: "Behavior: ポジションをすべて削除すると、追加する前の状態へ戻る",
+  name: "Behavior: ポジションをすべて削除して決定すると、1つ以上残すよう伝え、ページは変わらない",
   parameters: { screenshot: { skip: true } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -1634,22 +1634,15 @@ export const PositionRemoveAllBehavior: Story = {
     await expect(dialog.queryByRole("textbox")).not.toBeInTheDocument();
     await userEvent.click(dialog.getByRole("button", { name: "決定する" }));
 
-    // ポジションのない表示へ戻り、必要人数とスタッフの中身は見せない。保存するまでは元に戻せる。
-    await waitFor(() =>
-      expect(section.getByText("ポジションが未設定です。ポジションを追加してください")).toBeVisible(),
-    );
-    await expect(section.getByRole("button", { name: "ポジションを追加する" })).toBeVisible();
-    await expect(canvas.getByText("ポジションを追加すると、必要人数を設定できます")).toBeVisible();
-    await expect(canvas.getByText("ポジションを追加すると、スキルを設定できます")).toBeVisible();
-
-    // 保存すると、既定のポジションだけが仮の名前で残り、人数と熟練度は空になる。
-    await userEvent.click(canvas.getByRole("button", { name: "保存する" }));
-    await waitFor(() =>
-      expect(readRemoteCalls(canvasElement)).toContainEqual({
-        name: "savePositions",
-        args: [{ id: hallId, name: "シフト", color: "#60a5fa" }],
-      }),
-    );
+    await expect(await dialog.findByRole("alert")).toHaveTextContent("ポジションを1つ以上登録してください");
+    await expect(body.getByRole("dialog", { name: "ポジションを編集" })).toBeVisible();
+    // Dialogの裏のページは、開いている間は読み上げの対象から外れるため、hiddenを含めて数える。
+    await expect(section.getAllByRole("listitem", { hidden: true }).map((item) => item.textContent)).toEqual([
+      "ホール",
+      "キッチン",
+      "レジ",
+    ]);
+    await expect(readRemoteCalls(canvasElement)).toEqual([]);
   },
 };
 
@@ -1809,49 +1802,36 @@ export const PositionRemoveBehavior: Story = {
 };
 
 export const PositionLastOneBehavior: Story = {
-  name: "Behavior: ポジションを追加していない店舗では「シフト」を見せず、名前を付けて追加できる",
-  args: { setup: unsplitSetup },
+  name: "Behavior: 最初からある「勤務」は名前を変えられ、「シフト」と空の名前では決定できない",
+  args: { setup: initialSetup },
   parameters: { screenshot: { skip: true } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const body = within(canvasElement.ownerDocument.body);
     const section = within(canvas.getByRole("region", { name: "ポジション" }));
-    // 仮の名前「シフト」は、設定ページに出さない。必要人数とスタッフの中身も見せない。
-    await expect(section.getByText("ポジションが未設定です。ポジションを追加してください")).toBeVisible();
+    // 「シンプル」表示だけが使う「シフト」は、設定ページに出さない。
     await expect(section.queryByText("シフト")).not.toBeInTheDocument();
-    await expect(canvas.getByText("ポジションを追加すると、必要人数を設定できます")).toBeVisible();
-    await expect(canvas.getByText("ポジションを追加すると、スキルを設定できます")).toBeVisible();
 
-    await userEvent.click(section.getByRole("button", { name: "ポジションを追加する" }));
+    await userEvent.click(section.getByRole("button", { name: "ポジションを編集する" }));
     const dialog = within(await body.findByRole("dialog", { name: "ポジションを編集" }));
-    // 1件目は、仮の名前を出さず、名前の欄を空にして出す。
     const firstName = await dialog.findByRole("textbox", { name: "ポジション1の名前" });
-    await expect(firstName).toHaveValue("");
+    await expect(firstName).toHaveValue("勤務");
 
-    // 1件のまま「シフト」と入れても決定できない。
+    // 「シフト」と入れても決定できない。
+    await userEvent.clear(firstName);
     await userEvent.type(firstName, "シフト");
     await userEvent.click(dialog.getByRole("button", { name: "決定する" }));
     await expect(await dialog.findByRole("alert")).toHaveTextContent("「シフト」以外の名前を入力してください");
-    await userEvent.clear(firstName);
-    await waitFor(() => expect(dialog.queryByRole("alert")).not.toBeInTheDocument());
 
-    // 2件にして1件目を空のまま決定すると、その行に誤りが出る。「シフト」と入れても決定できない。
-    await userEvent.click(dialog.getByRole("button", { name: "ポジションを追加" }));
-    await userEvent.type(dialog.getByRole("textbox", { name: "ポジション2の名前" }), "キッチン");
-    await userEvent.click(dialog.getByRole("button", { name: "決定する" }));
+    // 1件だけでも、名前を空にしたままでは決定できない。
+    await userEvent.clear(firstName);
     await expect(await dialog.findByRole("alert")).toHaveTextContent("ポジション名を入力してください");
-    await userEvent.type(firstName, "シフト");
-    await userEvent.click(dialog.getByRole("button", { name: "決定する" }));
-    await expect(await dialog.findByRole("alert")).toHaveTextContent("「シフト」以外の名前を入力してください");
 
-    // 名前を付けると決定でき、ページに2件が出て、必要人数とスタッフを設定できる。
-    await userEvent.clear(firstName);
+    // 名前を付けると決定でき、ページにその名前が出る。
     await userEvent.type(firstName, "ホール");
     await userEvent.click(dialog.getByRole("button", { name: "決定する" }));
     await waitFor(() => expect(section.getByText("ホール")).toBeVisible());
-    await expect(section.getByText("キッチン")).toBeVisible();
-    await expect(section.getByRole("button", { name: "ポジションを編集する" })).toBeVisible();
-    await expect(canvas.getByRole("button", { name: "テンプレートを作る" })).toBeVisible();
+    await expect(section.queryByText("勤務")).not.toBeInTheDocument();
   },
 };
 

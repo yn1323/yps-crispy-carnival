@@ -79,6 +79,7 @@ export function DayTemplatesSection({ setup, canWrite, isSaving, dayTemplates, i
   );
 
   // 必要人数はポジションごとに決めるため、ポジションを追加するまでは中身を見せない。
+  // TODO[narrow]: m051 本番で m051 の完了を確かめたあと外す。移行の前の「シフト」だけの店舗のために残している。
   const isLocked = isPositionsUnsplit(setup.positions);
 
   return (

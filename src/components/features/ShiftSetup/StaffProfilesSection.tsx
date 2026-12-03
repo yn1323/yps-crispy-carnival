@@ -90,6 +90,7 @@ export function StaffProfilesSection({
   const legendButtonRef = useRef<HTMLButtonElement>(null);
 
   // 熟練度はポジションごとに持つため、ポジションを追加するまでは中身を見せない。
+  // TODO[narrow]: m051 本番で m051 の完了を確かめたあと外す。移行の前の「シフト」だけの店舗のために残している。
   const isLocked = isPositionsUnsplit(positions);
   const hasLevels = !isLocked && staffs.length > 0;
 

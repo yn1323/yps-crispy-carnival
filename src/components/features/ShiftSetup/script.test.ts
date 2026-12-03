@@ -13,7 +13,6 @@ import {
   reorderPositionDrafts,
   toPositionDrafts,
   toPositionInputs,
-  toUnsplitPositionInputs,
 } from "./script";
 import type { ShiftSetupPosition } from "./types";
 
@@ -27,49 +26,27 @@ const positions: ShiftSetupPosition[] = [
   { _id: register, name: "レジ", color: "#a78bfa", isDefault: false },
 ];
 
-describe("名前を付けていない最初のポジション（シフト）", () => {
-  const shift = "position-shift" as Id<"positions">;
-  const unnamed: ShiftSetupPosition = { _id: shift, name: "シフト", color: "#60a5fa", isDefault: true };
-  const kitchenPosition: ShiftSetupPosition = { _id: kitchen, name: "キッチン", color: "#fb923c", isDefault: false };
-
-  it("編集では名前の欄を空にして出し、利用者が付けた名前はそのまま出す", () => {
-    expect(toPositionDrafts([unnamed, kitchenPosition]).map((draft) => draft.name)).toEqual(["", "キッチン"]);
-    expect(toPositionDrafts(positions).map((draft) => draft.name)).toEqual(["ホール", "キッチン", "レジ"]);
-  });
-
-  it("名前を入れずに1件のまま決定すると、分けていない状態のままになる", () => {
-    const drafts = toPositionDrafts([unnamed]);
-
-    expect(findPositionDraftErrors(drafts)).toBeNull();
-    expect(toPositionInputs(drafts)).toEqual([{ id: shift, name: "シフト", color: "#60a5fa" }]);
-  });
-
-  it("1件のままでも、「シフト」と入力した行は誤りにする", () => {
-    const typed = toPositionDrafts([unnamed]).map((draft) => ({ ...draft, name: " シフト " }));
-    expect(findPositionDraftErrors(typed)).toEqual({ rows: { [shift]: "「シフト」以外の名前を入力してください" } });
-
-    // 最初のポジションを削除して足し直した行も、同じ誤りにする。
-    const added = [{ rowKey: "new-1", name: "シフト", color: "#fb923c", isDefault: false }];
+describe("「シフト」の名前と、ポジションの件数", () => {
+  it("「シフト」と入力した行は、件数にかかわらず誤りにする", () => {
+    const added = [{ rowKey: "new-1", name: " シフト ", color: "#fb923c", isDefault: false }];
     expect(findPositionDraftErrors(added)).toEqual({ rows: { "new-1": "「シフト」以外の名前を入力してください" } });
-  });
 
-  it("2件以上では、名前が空の行と「シフト」の行を誤りにする", () => {
-    const blank = addPositionDraft(toPositionDrafts([unnamed]), "new-1").map((draft) =>
-      draft.rowKey === "new-1" ? { ...draft, name: "キッチン" } : draft,
+    const drafts = toPositionDrafts(positions).map((draft) =>
+      draft.rowKey === kitchen ? { ...draft, name: "シフト" } : draft,
     );
-    expect(findPositionDraftErrors(blank)?.rows[shift]).toBe("ポジション名を入力してください");
-
-    const typed = blank.map((draft) => (draft.rowKey === shift ? { ...draft, name: "シフト" } : draft));
-    expect(findPositionDraftErrors(typed)?.rows).toEqual({ [shift]: "「シフト」以外の名前を入力してください" });
-
-    const named = blank.map((draft) => (draft.rowKey === shift ? { ...draft, name: "ホール" } : draft));
-    expect(findPositionDraftErrors(named)).toBeNull();
+    expect(findPositionDraftErrors(drafts)).toEqual({ rows: { [kitchen]: "「シフト」以外の名前を入力してください" } });
   });
 
-  it("名前を変えたかは保存済みの名前と比べ、仮の名前へ初めて名前を付ける場合は数えない", () => {
-    const first = toPositionDrafts([unnamed]).map((draft) => ({ ...draft, name: "ホール" }));
-    expect(hasRenamedPosition([unnamed], first)).toBe(false);
+  it("1件だけの行も、名前が空なら誤りにする", () => {
+    const blank = toPositionDrafts(positions.slice(0, 1)).map((draft) => ({ ...draft, name: "" }));
+    expect(findPositionDraftErrors(blank)).toEqual({ rows: { [hall]: "ポジション名を入力してください" } });
+  });
 
+  it("すべて削除して決定すると、ポジションを1つ以上残すよう伝える", () => {
+    expect(findPositionDraftErrors([])).toEqual({ rows: {}, form: "ポジションを1つ以上登録してください" });
+  });
+
+  it("名前を変えたかは、保存済みの名前と比べる", () => {
     const drafts = toPositionDrafts(positions);
     expect(hasRenamedPosition(positions, drafts)).toBe(false);
     expect(
@@ -188,14 +165,6 @@ describe("ポジションの編集", () => {
     // 同じ行へ重ねた場合と、一覧にない行は、並びを変えない。
     expect(names(reorderPositionDrafts(drafts, hall, hall))).toEqual(["ホール", "キッチン", "レジ"]);
     expect(names(reorderPositionDrafts(drafts, "unknown", hall))).toEqual(["ホール", "キッチン", "レジ"]);
-  });
-
-  it("すべて削除して決定すると、既定のポジションを仮の名前へ戻して1件だけ残す", () => {
-    expect(findPositionDraftErrors([])).toBeNull();
-    expect(toUnsplitPositionInputs(positions)).toEqual([{ id: hall, name: "シフト", color: "#60a5fa" }]);
-    // 既定のポジションが見つからない場合は、先頭を残す。ポジションのない店舗では何も残さない。
-    expect(toUnsplitPositionInputs(positions.slice(1))).toEqual([{ id: kitchen, name: "シフト", color: "#fb923c" }]);
-    expect(toUnsplitPositionInputs([])).toEqual([]);
   });
 
   it("保存する形では、保存済みの行だけがidを持ち、名前の前後の空白を除く", () => {

@@ -5,7 +5,6 @@ import { assistSituationSchema } from "@/convex/shiftSetup/schemas";
 import { showErrorToast, showSuccessToast } from "@/src/components/shared/feedback";
 import { useDialog } from "@/src/components/ui/Dialog";
 import { toaster } from "@/src/components/ui/toaster";
-import { isPositionsUnsplit } from "@/src/domains/shift/operations";
 import type { ShiftSetupSection } from "@/src/domains/webMeasurement";
 import { useSingleFlight } from "@/src/hooks/useSingleFlight";
 import { trackProductEvent } from "@/src/lib/webMeasurement";
@@ -272,22 +271,9 @@ export function useShiftSetupEditor({ setup, remote }: Input) {
     if (!canEdit()) return;
     const next = applyPositionInputs(inputs, positions, createNextDraftPositionId);
     setPositionDrafts(isSamePositions(next, savedPositions) ? null : next);
-    // すべて削除してポジションのない状態へ戻した場合は、残した既定のポジションの人数と熟練度も外す。
-    // 画面では削除したと伝えており、あとでポジションを追加したときに古い値が戻らないようにする。
-    const isReset = !isPositionsUnsplit(positions) && isPositionsUnsplit(next);
     // 外したポジションの人数と熟練度は、編集中の値からも外す。
-    setTemplateDrafts((current) =>
-      isReset
-        ? keepPositionsInDayTemplateDrafts(drafts, [])
-        : current && keepPositionsInDayTemplateDrafts(current, next),
-    );
-    setStaffDrafts((current) =>
-      reconcileStaffDrafts(
-        staffs,
-        isReset ? Object.fromEntries(staffs.map((staff) => [staff._id, {}])) : current,
-        next,
-      ),
-    );
+    setTemplateDrafts((current) => current && keepPositionsInDayTemplateDrafts(current, next));
+    setStaffDrafts((current) => reconcileStaffDrafts(staffs, current, next));
     positionsDialog.close();
   };
 

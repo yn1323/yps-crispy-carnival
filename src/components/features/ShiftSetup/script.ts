@@ -2,8 +2,6 @@ import type { Id } from "@/convex/_generated/dataModel";
 import { type LEGACY_POSITION_COLOR_PALETTE, POSITION_ACTIVE_LIMIT, POSITION_COLOR_PALETTE } from "@/convex/constants";
 import type { ShiftSetupWeekday } from "@/convex/shiftSetup/dayTemplates";
 import { savePositionsSchema } from "@/convex/shiftSetup/schemas";
-import { DEFAULT_POSITION } from "@/src/domains/shift/constants";
-import { isUnnamedDefaultPosition } from "@/src/domains/shift/operations";
 import type { PendingSection, PositionInput, ShiftSetupData, ShiftSetupPosition } from "./types";
 
 // ポジションを編集するための純粋処理と、ページ全体で使う表示の変換。
@@ -70,23 +68,14 @@ export type PositionDraft = {
   isDefault: boolean;
 };
 
-/**
- * 名前を付けていない最初のポジション（「シフト」）は、名前の欄を空にして出す。
- * 「シフト」は仮の名前で、利用者に店の持ち場の名前を入れてもらうためである。
- */
 export function toPositionDrafts(positions: readonly ShiftSetupPosition[]): PositionDraft[] {
   return positions.map((position) => ({
     rowKey: position._id,
     id: position._id,
-    name: isUnnamedDefaultPosition(position) ? "" : position.name,
+    name: position.name,
     color: position.color,
     isDefault: position.isDefault,
   }));
-}
-
-/** 1件だけ残った最初のポジションで、名前を入れていない行か。ポジションを分けないまま決定できる。 */
-function isLoneUnnamedDefault(drafts: readonly PositionDraft[]): boolean {
-  return drafts.length === 1 && drafts[0].isDefault && drafts[0].name.trim() === "";
 }
 
 export function canAddPosition(drafts: readonly PositionDraft[]): boolean {
@@ -127,15 +116,6 @@ export function addPositionDraft(drafts: readonly PositionDraft[], rowKey: strin
 }
 
 /**
- * すべての行を削除して決定したときの一覧。ポジションを追加していない状態へ戻す。
- * 勤務はどれかのポジションに入っている必要があるため、既定のポジションを仮の名前へ戻して1件だけ残す。
- */
-export function toUnsplitPositionInputs(positions: readonly ShiftSetupPosition[]): PositionInput[] {
-  const kept = positions.find((position) => position.isDefault) ?? positions[0];
-  return kept ? [{ id: kept._id, name: DEFAULT_POSITION.name, color: kept.color }] : [];
-}
-
-/**
  * つかんだ行を、重ねた行の位置へ動かす。どちらかが一覧になければ、そのまま返す。
  * ポジションの一覧とテンプレートの一覧の並べ替えで使う。
  */
@@ -167,11 +147,9 @@ export function reorderPositionDrafts(
  * 前に足してまだ保存していないポジションは仮のIDを持つため、保存の引数は`toPositionSaveInputs`で作る。
  */
 export function toPositionInputs(drafts: readonly PositionDraft[]): PositionInput[] {
-  // 名前を入れずに1件のまま決定した場合は、分けていない状態（仮の名前）のままにする。
-  const keepsUnsplit = isLoneUnnamedDefault(drafts);
   return drafts.map((draft) => ({
     ...(draft.id ? { id: draft.id } : {}),
-    name: keepsUnsplit ? DEFAULT_POSITION.name : draft.name.trim(),
+    name: draft.name.trim(),
     color: draft.color,
   }));
 }
@@ -185,10 +163,8 @@ export type PositionDraftErrors = {
 
 /** 共有schemaで検証し、誤りを行ごとに振り分ける。誤りがなければnullを返す。 */
 export function findPositionDraftErrors(drafts: readonly PositionDraft[]): PositionDraftErrors | null {
-  // すべて削除した一覧は、ポジションを追加していない状態へ戻す操作として受け付ける。
-  if (drafts.length === 0) return null;
   const parsed = savePositionsSchema.safeParse({ positions: toPositionInputs(drafts) });
-  if (parsed.success) return findDefaultNameErrors(drafts);
+  if (parsed.success) return null;
 
   const errors: PositionDraftErrors = { rows: {} };
   for (const issue of parsed.error.issues) {
@@ -200,31 +176,13 @@ export function findPositionDraftErrors(drafts: readonly PositionDraft[]): Posit
   return errors;
 }
 
-/**
- * 仮の名前「シフト」を入力した行を誤りにする。件数にかかわらず、画面で止める。
- * 2件以上で決定できると、スタッフへの通知とシフト表に「シフト」というポジションが出る。
- * 1件で決定できると、分けていない状態のままになり、入力した名前がどこにも出ない。
- * 名前を入力せずに1件のまま決定する行は、欄が空なので誤りにしない。
- */
-const DEFAULT_NAME_ERROR = `「${DEFAULT_POSITION.name}」以外の名前を入力してください`;
-
-function findDefaultNameErrors(drafts: readonly PositionDraft[]): PositionDraftErrors | null {
-  const rows = Object.fromEntries(
-    drafts
-      .filter((draft) => draft.name.trim() === DEFAULT_POSITION.name)
-      .map((draft) => [draft.rowKey, DEFAULT_NAME_ERROR]),
-  );
-  return Object.keys(rows).length > 0 ? { rows } : null;
-}
-
-/** 保存済みのポジションのうち、名前を変えたものがあるか。仮の名前へ初めて名前を付ける場合は数えない。 */
+/** 保存済みのポジションのうち、名前を変えたものがあるか。 */
 export function hasRenamedPosition(
   positions: readonly ShiftSetupPosition[],
   drafts: readonly PositionDraft[],
 ): boolean {
   const draftById = new Map(drafts.flatMap((draft) => (draft.id ? [[draft.id, draft] as const] : [])));
   return positions.some((position) => {
-    if (isUnnamedDefaultPosition(position)) return false;
     const name = draftById.get(position._id)?.name.trim();
     return name !== undefined && name !== "" && name !== position.name;
   });

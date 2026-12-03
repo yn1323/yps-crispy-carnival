@@ -23,7 +23,7 @@ import { POSITION_ACTIVE_LIMIT, POSITION_NAME_MAX_LENGTH } from "@/convex/consta
 import { Button, IconButton } from "@/src/components/ui/Button";
 import { Dialog } from "@/src/components/ui/Dialog";
 import { Input } from "@/src/components/ui/FormControls";
-import { isPositionsUnsplit, isUnnamedDefaultPosition } from "@/src/domains/shift/operations";
+import { isPositionsUnsplit } from "@/src/domains/shift/operations";
 import { PositionBadge, PositionDot, SetupCard, SetupLockedNote, SetupSection } from "./parts";
 import { hasRemovedSavedPositions } from "./positionDrafts";
 import {
@@ -36,7 +36,6 @@ import {
   reorderPositionDrafts,
   toPositionDrafts,
   toPositionInputs,
-  toUnsplitPositionInputs,
 } from "./script";
 import type { DialogState, PositionInput, ShiftSetupPosition } from "./types";
 
@@ -57,8 +56,8 @@ type Props = {
 };
 
 export function PositionsSection({ positions, savedPositions, canWrite, isSaving, dialog, onApply }: Props) {
-  // ポジションをまだ追加していない店舗（名前を付けていない最初のポジションだけの店舗を含む）では、
-  // 仮の名前を見せず、最初にポジションを追加するよう促す。
+  // 「くわしく」表示で使うポジションがない店舗では、最初にポジションを追加するよう促す。
+  // TODO[narrow]: m051 本番で m051 の完了を確かめたあと、この表示を外す。移行の前の「シフト」だけの店舗のために残している。
   const isUnsplit = isPositionsUnsplit(positions);
 
   return (
@@ -163,8 +162,6 @@ function PositionsForm({ positions, savedPositions, onSubmit }: FormProps) {
 
   const errors = hasSubmitted ? findPositionDraftErrors(drafts) : null;
   const isRenamed = hasRenamedPosition(savedPositions, drafts);
-  // 名前を付けていない最初のポジションには、これまでの勤務がすべて入っている。
-  const unnamedDefaultId = savedPositions.find(isUnnamedDefaultPosition)?._id;
   const canAdd = canAddPosition(drafts);
 
   const updateDraft = (rowKey: string, patch: Partial<PositionDraft>) =>
@@ -205,8 +202,7 @@ function PositionsForm({ positions, savedPositions, onSubmit }: FormProps) {
     event.preventDefault();
     setHasSubmitted(true);
     if (findPositionDraftErrors(drafts)) return;
-    // すべて削除した場合は、ポジションを追加していない状態へ戻す。
-    onSubmit(drafts.length === 0 ? toUnsplitPositionInputs(savedPositions) : toPositionInputs(drafts));
+    onSubmit(toPositionInputs(drafts));
   };
 
   return (
@@ -225,8 +221,6 @@ function PositionsForm({ positions, savedPositions, onSubmit }: FormProps) {
             <Stack as="ul" listStyleType="none" gap={0} divideY="1px" divideColor="blackAlpha.100">
               {drafts.map((draft, index) => {
                 const label = draft.name.trim() || `ポジション${index + 1}`;
-                // これまでの勤務が入っている、名前を付けていない最初のポジションの行。
-                const isUnnamedDefaultRow = draft.id !== undefined && draft.id === unnamedDefaultId;
                 const error = errors?.rows[draft.rowKey];
                 const isPaletteOpen = paletteRowKey === draft.rowKey;
                 const paletteId = `${FORM_ID}-palette-${draft.rowKey}`;
@@ -276,7 +270,7 @@ function PositionsForm({ positions, savedPositions, onSubmit }: FormProps) {
                               aria-label={`ポジション${index + 1}の名前`}
                               value={draft.name}
                               maxLength={POSITION_NAME_MAX_LENGTH}
-                              placeholder={isUnnamedDefaultRow ? "ホール" : "キッチン"}
+                              placeholder="キッチン"
                               bg="white"
                               onChange={(event) => updateDraft(draft.rowKey, { name: event.target.value })}
                             />

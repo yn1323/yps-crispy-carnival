@@ -69,7 +69,10 @@ export function SetupSection({ headingId, title, step, description, action, isBu
   );
 }
 
-/** ポジションを追加するまで設定できないセクションの中身。詳細は見せず、先にすることだけを伝える。 */
+/**
+ * ポジションを追加するまで設定できないセクションの中身。詳細は見せず、先にすることだけを伝える。
+ * TODO[narrow]: m051 本番で m051 の完了を確かめたあと外す。移行の前の「シフト」だけの店舗のために残している。
+ */
 export function SetupLockedNote({ children }: { children: ReactNode }) {
   return (
     <SetupCard>
