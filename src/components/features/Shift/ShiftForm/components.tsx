@@ -1,4 +1,15 @@
-import { Box, chakra, Flex, Icon, Popover, Portal, Stack, type SystemStyleObject, Text } from "@chakra-ui/react";
+import {
+  Box,
+  chakra,
+  Flex,
+  Icon,
+  Popover,
+  Portal,
+  Spinner,
+  Stack,
+  type SystemStyleObject,
+  Text,
+} from "@chakra-ui/react";
 import { createContext, type KeyboardEvent, type ReactNode, type SyntheticEvent, useContext } from "react";
 import { LuCircleCheck, LuFileDown, LuSave, LuSend, LuTriangleAlert } from "react-icons/lu";
 import { Button } from "@/src/components/ui/Button";
@@ -441,10 +452,19 @@ export const SaveButton = ({ compact = false, isSaving = false, onClick }: SaveB
       display: "inline-flex",
       alignItems: "center",
       gap: compact ? 4 : 6,
+      position: "relative",
     }}
   >
-    <LuSave size={compact ? 14 : 16} aria-hidden="true" focusable="false" />
-    {!compact && (isSaving ? "保存中" : "下書き保存")}
+    {/* 保存中も中身を見えないまま残し、ボタンの幅を変えずにローディングを重ねる。 */}
+    <Box as="span" display="inline-flex" alignItems="center" gap="inherit" visibility={isSaving ? "hidden" : "visible"}>
+      <LuSave size={compact ? 14 : 16} aria-hidden="true" focusable="false" />
+      {!compact && "下書き保存"}
+    </Box>
+    {isSaving && (
+      <Box as="span" position="absolute" inset={0} display="flex" alignItems="center" justifyContent="center">
+        <Spinner size="sm" color="gray.500" />
+      </Box>
+    )}
   </chakra.button>
 );
 

@@ -44,6 +44,12 @@ export const TimeLongShopName: Story = {
   },
 };
 
+/** 下書きを保存している間は、ボタンの幅を変えずに中身をローディングにする。 */
+export const TimeSavingDraft: Story = {
+  name: "Saving Draft",
+  args: { ...allPatternsArgs, isSavingDraft: true },
+};
+
 export const TimeHalfHourBusinessHours: Story = {
   name: "Half Hour Business Hours",
   args: halfHourBusinessHoursArgs,
