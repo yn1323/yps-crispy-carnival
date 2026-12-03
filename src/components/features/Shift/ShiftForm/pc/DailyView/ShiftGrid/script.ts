@@ -1,6 +1,6 @@
 import { minutesToPixel } from "@/src/components/shared/ShiftTimeline/timelineGeometry";
 import { getEffectiveBreaks } from "@/src/domains/shift/breaks";
-import { computeVisualBreaks } from "@/src/domains/shift/operations";
+import { computeVisualBreaks, isUnassignedPositionSegment } from "@/src/domains/shift/operations";
 import { isLegacyCompatibleBreakPosition } from "@/src/domains/shift/positions";
 import { formatShiftClockTime, minutesToTime, timeToMinutes } from "@/src/domains/shift/time";
 import type { LinkedResizeTarget, ShiftData, TimeRange } from "@/src/domains/shift/types";
@@ -10,6 +10,8 @@ export type ShiftBarSegmentViewModel = {
   positionId: string;
   // ポジションの色。くわしく表示でポジションを塗り分けるときに使う。
   color: string;
+  // ポジションを決めていない勤務か。スタッフ向けの確定シフトだけが持ち、ポジションの色で塗らない。
+  isUnassigned: boolean;
   left: number;
   width: number;
   isResizing: boolean;
@@ -122,6 +124,7 @@ export const buildShiftBarViewModel = ({
         key: position.id,
         positionId: position.id,
         color: position.color,
+        isUnassigned: isUnassignedPositionSegment(position),
         left: segmentLeft - left,
         width: segmentRight - segmentLeft,
         isResizing,

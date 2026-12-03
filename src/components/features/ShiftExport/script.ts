@@ -7,6 +7,7 @@ import {
   getWeekdayLabel,
   isValidIsoDateString,
 } from "@/src/domains/shift/date";
+import { resolveUnassignedTargetPosition } from "@/src/domains/shift/operations";
 import { minutesToTime, timeToMinutes } from "@/src/domains/shift/time";
 import { buildExportDaily, getExportStaffName, isExportTimeRange } from "./daily";
 import type { ExportNoteRow, ExportSchedule, ExportView, ShiftExportData } from "./types";
@@ -65,6 +66,7 @@ export function buildExportSchedule(
   const showsPositions = canShowPositions && view === "positions";
   const positionOrder = new Map(positions.map((position, index) => [position.id, index]));
   const positionNameById = new Map(positions.map((position) => [position.id, position.name]));
+  const unassignedTarget = resolveUnassignedTargetPosition(positions);
   let bodyLineCount = pattern.kind === "time" ? 2 : 1;
   const rows = data.staffs.map((staff) => ({
     staffId: staff.id,
@@ -75,10 +77,15 @@ export function buildExportSchedule(
       // 一覧には勤務の開始と終了だけを出す。ポジションと休憩は日別のバーで出す。
       if (pattern.kind === "dateOnly") {
         if (!showsPositions) return { lines: ["○"] };
-        // ポジションの付いていない勤務と、設定にないポジションの勤務は「○」にする。
+        // ポジションの付いていない勤務と、設定にないポジションの勤務（「シフト」に入っている勤務）は、
+        // シフト表と同じく1つ目のポジションの勤務として扱う。
         const positionIds = [
-          ...new Set(assignments.map(({ positionId }) => positionId).filter((id) => id && positionNameById.has(id))),
-        ] as string[];
+          ...new Set(
+            assignments.map(({ positionId }) =>
+              positionId && positionNameById.has(positionId) ? positionId : unassignedTarget?.id,
+            ),
+          ),
+        ].filter((id): id is string => !!id);
         if (positionIds.length === 0) return { lines: ["○"] };
         const lines = positionIds
           .sort((a, b) => (positionOrder.get(a) ?? 0) - (positionOrder.get(b) ?? 0))

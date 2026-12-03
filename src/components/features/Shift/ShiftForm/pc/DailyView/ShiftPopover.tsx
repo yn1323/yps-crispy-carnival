@@ -3,6 +3,7 @@ import { useAtomValue } from "jotai";
 import { useEffect, useRef } from "react";
 import { LuX } from "react-icons/lu";
 import { IconButton } from "@/src/components/ui/Button";
+import { isUnassignedPositionSegment } from "@/src/domains/shift/operations";
 import type { ShiftData } from "@/src/domains/shift/types";
 import { usesPositionColorsAtom } from "../../stores";
 import { buildShiftPopoverViewModel } from "./script";
@@ -91,13 +92,13 @@ export const ShiftPopover = ({ shift, anchorRect, isOpen, onClose }: ShiftPopove
           <Box p={3} pr={10} maxH="200px" overflowY="auto">
             {viewModel.segments.map((segment) => (
               <Flex key={segment.id} align="center" gap={2} minW={0} mb={2} _last={{ mb: 0 }}>
-                {usesPositionColors && (
+                {usesPositionColors && !isUnassignedPositionSegment(segment) && (
                   <Box boxSize="10px" borderRadius="full" flexShrink={0} style={{ background: segment.color }} />
                 )}
                 <Text fontSize="sm" color="gray.700">
                   {segment.timeLabel}
                 </Text>
-                {usesPositionColors && (
+                {usesPositionColors && !isUnassignedPositionSegment(segment) && (
                   <Text fontSize="xs" color="gray.600" truncate>
                     {segment.positionName}
                   </Text>

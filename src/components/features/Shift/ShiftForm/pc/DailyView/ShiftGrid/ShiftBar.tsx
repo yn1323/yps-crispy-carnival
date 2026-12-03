@@ -135,7 +135,8 @@ export const ShiftBar = memo(function ShiftBar({
           width={`${bar.width}px`}
           height="22px"
           boxShadow={BAR_SHADOW}
-          style={{ background: getWorkColor(bar, BAR_BG) }}
+          // ポジションを決めていない勤務は、「シンプル」と同じ色にする。
+          style={{ background: getWorkColor(bar.isUnassigned ? undefined : bar, BAR_BG) }}
           css={POSITION_REVEAL_CSS}
           {...BORDER_RADIUS_PROPS[bar.edgeShape]}
           top="50%"

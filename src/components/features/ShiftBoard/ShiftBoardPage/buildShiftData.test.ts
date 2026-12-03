@@ -331,6 +331,27 @@ describe("buildShiftData", () => {
     });
   });
 
+  it("一覧に既定のない店舗（サーバーが「シフト」を外して返した店舗）では、仮のIDのまま、1つ目のポジションの名前と色で表示する", () => {
+    const shifts = buildShiftData(
+      makeData({
+        positions: [
+          { _id: positionId, name: "勤務", color: "#14b8a6", isDefault: false },
+          { _id: secondPositionId, name: "キッチン", color: "#f97316", isDefault: false },
+        ],
+        shiftAssignments: [{ staffId, date, startTime: "10:00", endTime: "18:00", positionId: missingPositionId }],
+      }),
+      [staff],
+      [date],
+    );
+
+    // 保存ではポジションを付けずに送るため、IDは仮のIDのまま持つ。
+    expect(shifts[0].positions[0]).toMatchObject({
+      positionId: DEFAULT_POSITION.id,
+      positionName: "勤務",
+      color: "#14b8a6",
+    });
+  });
+
   it("一覧にないpositionと実デフォルトの隣接区間は異なる保存IDとして統合しない", () => {
     const shifts = buildShiftData(
       makeData({

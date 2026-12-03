@@ -1,4 +1,5 @@
 import type { AssignmentCellNotice } from "@/src/domains/shift/cellNotices";
+import { isUnassignedPositionSegment } from "@/src/domains/shift/operations";
 import type { PositionSegment, PositionType } from "@/src/domains/shift/types";
 import type { AssignmentPillCell } from "./assignmentCellParts";
 
@@ -55,7 +56,8 @@ export const buildAssignmentPillFields = (
   | "noticeTexts"
 > => {
   const assigned = cell.segment !== null;
-  const showsPositionName = assigned && usesPositionColors;
+  // ポジションを決めていない勤務は、名前と色を出さず、「シンプル」と同じピルにする。
+  const showsPositionName = assigned && usesPositionColors && !isUnassignedPositionSegment(cell.segment ?? {});
   // 削除済みのポジションは、名前の文字列ではなく、一覧の削除済みの印で見分ける。「（削除済み）」で終わる名前の、有効なポジションと取り違えないためである。
   // ピルは幅が狭く「（削除済み）」が途中で切れるため、元の名前に打ち消し線を引き、「洗い場（削除済み）」はマウスを乗せると出す。
   const deletedPosition = showsPositionName

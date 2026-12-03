@@ -13,6 +13,8 @@ import {
   isPositionsUnsplit,
   mergeAdjacentPositions,
   resolveDefaultPosition,
+  resolveUnassignedTargetPosition,
+  toDisplayShifts,
 } from "@/src/domains/shift/operations";
 import { collectNewcomerStaffIdsByPositionId } from "@/src/domains/shift/positionSkills";
 import { isCanonicalWorkPosition } from "@/src/domains/shift/positions";
@@ -470,14 +472,19 @@ export const restoreRememberedWorkPositionAtom = atom(null, (get, set) => {
 
 /**
  * 時間指定のPCの日別表示と、パターン選択と日付選択の表で、次に新しく入れる勤務のポジション。
- * メニューで最後に選んだポジションで、選んでいなければ有効なポジションの一覧の先頭。ポジションを選び分けない表示では既定のポジション。
+ * メニューで最後に選んだポジションで、選んでいなければ有効なポジションの一覧の先頭。
+ * ポジションを選び分けない表示では、くわしく表示なら1つだけのポジション、シンプル表示ならポジションを選ばずに入れる先（保存で「シフト」に入る）。
  * 削除したあとも勤務が使っているポジションにはならない。
  */
 export const nextWorkPositionAtom = atom((get) => {
   const positions = get(activePositionsAtom);
-  if (!get(isPositionSelectableAtom)) return resolveDefaultPosition(positions);
-  return get(selectedPositionAtom) ?? positions[0];
+  if (get(isPositionSelectableAtom)) return get(selectedPositionAtom) ?? positions[0];
+  const solePosition = get(detailModeAtom) ? resolveUnassignedTargetPosition(positions) : null;
+  return solePosition ?? resolveDefaultPosition(positions);
 });
+
+// 表示と集計に使う勤務。「シフト」に入っている勤務を、扱う先のポジションの勤務として数える。編集と保存には使わない。
+export const displayShiftsAtom = atom((get) => toDisplayShifts(get(shiftsAtom), get(shiftConfigAtom).positions));
 
 export const isBreakToolActiveAtom = atom((get) => get(isToolPaletteActiveAtom) && get(breakToolActiveAtom));
 
@@ -494,7 +501,7 @@ export const dayStaffingViewByDateAtom = atom((get) => {
 
   const activeStaffIds = new Set(config.staffs.filter((staff) => !staff.isRemoved).map((staff) => staff.id));
   const shiftsByDate = new Map<string, ShiftData[]>();
-  for (const shift of get(shiftsAtom)) {
+  for (const shift of get(displayShiftsAtom)) {
     if (!activeStaffIds.has(shift.staffId)) continue;
     const dayShifts = shiftsByDate.get(shift.date);
     if (dayShifts) dayShifts.push(shift);
@@ -531,7 +538,7 @@ export const selectedDayFulfillmentViewAtom = atom((get) => {
   if (!get(detailModeAtom) || config.displayMode === "confirmed") return null;
   if (config.submissionPattern.kind !== "time" || config.holidays.includes(date)) return null;
   return buildDayFulfillmentView({
-    shifts: selectStaffingShifts(get(shiftsAtom), config.staffs, date),
+    shifts: selectStaffingShifts(get(displayShiftsAtom), config.staffs, date),
     positions: get(activePositionsAtom),
     timeRange: config.timeRange,
     day: config.staffing?.days.find((day) => day.date === date),

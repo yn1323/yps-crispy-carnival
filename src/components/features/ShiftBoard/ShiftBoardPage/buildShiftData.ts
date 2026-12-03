@@ -1,7 +1,8 @@
 import type { Id } from "@/convex/_generated/dataModel";
 import { mergeBreaks } from "@/src/domains/shift/breaks";
 import { canonicalizeTimeAssignments } from "@/src/domains/shift/buildAssignments";
-import { DEFAULT_POSITION, DELETED_POSITION_COLOR } from "@/src/domains/shift/constants";
+import { DELETED_POSITION_COLOR } from "@/src/domains/shift/constants";
+import { resolveDefaultPosition } from "@/src/domains/shift/operations";
 import { resolveDisplayShiftLine } from "@/src/domains/shift/resolveDisplayShiftLine";
 import { minutesToTime } from "@/src/domains/shift/time";
 import type { PositionType, ShiftData, ShiftTimeRange, StaffType } from "@/src/domains/shift/types";
@@ -80,10 +81,9 @@ export const buildShiftData = (
   const createsRequestCandidates = options.createsRequestCandidates ?? true;
   const shopClosedDateSet = new Set(data.recruitment.shopClosedDates);
   const positions = toShiftFormPositions(data.positions);
+  // 名前を付けたポジションが既定の店舗だけが、一覧に既定を持つ。それ以外では、仮のポジションへ寄せる。
   const defaultPosition = positions.find((position) => position.isDefault);
-  const fallbackPosition = defaultPosition
-    ? { id: defaultPosition.id, name: defaultPosition.name, color: defaultPosition.color }
-    : DEFAULT_POSITION;
+  const fallbackPosition = resolveDefaultPosition(positions);
   const positionById = new Map(
     positions.map((position) => [position.id, { id: position.id, name: position.name, color: position.color }]),
   );

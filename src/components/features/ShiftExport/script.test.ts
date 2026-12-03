@@ -113,7 +113,7 @@ describe("buildExportSchedule", () => {
       data.assignments = [
         { ...data.assignments[0], date: "2026-08-01", positionId: "kitchen" },
         { ...data.assignments[0], date: "2026-08-01", positionId: "hall" },
-        // ポジションの付いていない勤務と、設定にないポジションの勤務は○にする。
+        // ポジションの付いていない勤務と、設定にないポジションの勤務（「シフト」に入っている勤務）は、1つ目のポジションの勤務として書く。
         { ...data.assignments[0], date: "2026-08-03", positionId: null },
         { ...data.assignments[0], date: "2026-08-04", positionId: "removed" },
       ];
@@ -132,8 +132,8 @@ describe("buildExportSchedule", () => {
         { lines: ["ホール", "キッチン"] },
         // 定休日は「-」のまま。
         { lines: ["-"] },
-        { lines: ["○"] },
-        { lines: ["○"] },
+        { lines: ["ホール"] },
+        { lines: ["ホール"] },
       ]);
       expect(result.bodyLineCount).toBe(2);
       expect(getExportFileName(result, "pdf")).toBe("シフトリ駅前店_シフト表_ポジション_2026-08-01_2026-08-31.pdf");

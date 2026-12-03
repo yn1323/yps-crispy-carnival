@@ -1,4 +1,6 @@
 import { applyBreakRange, getEffectiveBreaks, getWorkBlocks, type MinuteRange } from "@/src/domains/shift/breaks";
+import { DEFAULT_POSITION } from "@/src/domains/shift/constants";
+import { resolveUnassignedTargetPosition } from "@/src/domains/shift/operations";
 import { isCanonicalWorkPosition, isLegacyCompatibleWorkPosition } from "@/src/domains/shift/positions";
 import { listWorkSections, type RangeAssignment, resolveRangeAssignment } from "@/src/domains/shift/rangeAssignment";
 import { formatShiftClockTimeRange, minutesToTime, timeToMinutes } from "@/src/domains/shift/time";
@@ -7,6 +9,7 @@ import type { PositionType, ShiftData } from "@/src/domains/shift/types";
 export type ShiftPopoverViewModel = {
   segments: Array<{
     id: string;
+    positionId: string;
     timeLabel: string;
     positionName: string;
     color: string;
@@ -38,6 +41,7 @@ export const buildShiftPopoverViewModel = ({
   }
   const segments = groups.map(({ first, end }) => ({
     id: first.id,
+    positionId: first.positionId,
     timeLabel: formatShiftClockTimeRange(first.start, end),
     positionName: first.positionName,
     color: first.color,
@@ -94,6 +98,10 @@ export const toRangeAssignment = (value: string): RangeAssignment | { kind: "rem
 
 const toPositionValue = (positionId: string): string => `${POSITION_VALUE_PREFIX}${positionId}`;
 
+// 「シフト」に入っている勤務は、1つ目のポジションの勤務として選ばれているように示す。
+const toCheckedPositionId = (positionId: string, positions: readonly PositionType[]): string =>
+  positionId === DEFAULT_POSITION.id ? (resolveUnassignedTargetPosition(positions)?.id ?? positionId) : positionId;
+
 const WORK_LABEL = "勤務";
 const SHORTCUT_LIMIT = 9;
 
@@ -148,7 +156,7 @@ export const buildRangeAssignMenuViewModel = ({
     ? current?.kind === "break"
       ? RANGE_BREAK_VALUE
       : current
-        ? toPositionValue(current.positionId)
+        ? toPositionValue(toCheckedPositionId(current.positionId, positions))
         : null
     : workOrBreak === "break"
       ? RANGE_BREAK_VALUE

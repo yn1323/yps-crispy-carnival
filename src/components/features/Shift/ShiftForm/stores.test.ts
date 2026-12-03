@@ -1,7 +1,7 @@
 import type { ExtractAtomValue } from "jotai";
 import { createStore } from "jotai/vanilla";
 import { describe, expect, it } from "vitest";
-import { DELETED_POSITION_COLOR } from "@/src/domains/shift/constants";
+import { DEFAULT_POSITION, DELETED_POSITION_COLOR } from "@/src/domains/shift/constants";
 import { timeToMinutes } from "@/src/domains/shift/time";
 import type { PositionSegment, PositionType, ShiftData, StaffType } from "@/src/domains/shift/types";
 import { DEFAULT_TIME_PATTERN } from "@/src/domains/shop/submissionPattern";
@@ -284,6 +284,23 @@ describe("入れるポジションの選択", () => {
       store.set(removeShiftTypeAssignmentAtom, { staffId: staff.id, date, optionId: earlyOption.id });
 
       expect(positionIdsOf(store.get(shiftsAtom))).toEqual([[]]);
+    });
+  });
+
+  describe("「シフト」を一覧に持たず、ポジションが1つの店舗", () => {
+    // サーバーは「シンプル」表示だけが使う「シフト」を一覧に入れずに返す。
+    const work: PositionType = { id: "position-work", name: "勤務", color: "#60a5fa", isDefault: false };
+
+    it("くわしく表示では、次に入れる勤務を1つだけのポジションへ入れる", () => {
+      expect(createDetailStore({ positions: [work] }).get(nextWorkPositionAtom)).toEqual(work);
+    });
+
+    it("シンプル表示では、ポジションを選ばずに入れ、名前と色だけ1つだけのポジションのものを見せる", () => {
+      expect(createDetailStore({ positions: [work] }, { detailMode: false }).get(nextWorkPositionAtom)).toEqual({
+        ...DEFAULT_POSITION,
+        name: "勤務",
+        color: "#60a5fa",
+      });
     });
   });
 
@@ -963,6 +980,22 @@ describe("全日の人数と過不足（dayStaffingViewByDateAtom）", () => {
       [nextDate, true, false],
       [thirdDate, false, false],
     ]);
+  });
+
+  it("「シフト」に入っている勤務は、1つ目のポジションの勤務として数える。勤務の持つIDは変えない", () => {
+    const store = createStaffingStore({ positions: [kitchen, position] });
+    const simpleOnly = draft({
+      id: `shift-${staff.id}-${date}`,
+      positions: [workSegment({ ...DEFAULT_POSITION, name: "キッチン" }, "09:00", "18:00")],
+    });
+    store.set(replaceShiftDraftsAtom, [simpleOnly]);
+
+    const view = store.get(dayStaffingViewByDateAtom).get(date);
+    expect(view?.bands.map((band) => [band.name, band.segments.map((segment) => segment.count)])).toEqual([
+      ["キッチン", [1]],
+      ["ホール", [0]],
+    ]);
+    expect(positionIdsOf(store.get(shiftsAtom))).toEqual([[DEFAULT_POSITION.id]]);
   });
 
   it("削除済みのスタッフに残った勤務は数えない", () => {

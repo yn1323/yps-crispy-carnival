@@ -195,7 +195,7 @@ describe("buildExportDaily", () => {
     expect(new Set(colors)).toEqual(new Set([null]));
   });
 
-  it(`ポジションが${DAILY_POSITION_COUNT_ROW_LIMIT + 1}つ以上ある日と、一覧にないポジションの勤務がある日は、全体の人数にまとめる`, () => {
+  it(`ポジションが${DAILY_POSITION_COUNT_ROW_LIMIT + 1}つ以上ある日は、全体の人数にまとめる`, () => {
     const many = createDailyExportFixture({
       positions: Array.from({ length: DAILY_POSITION_COUNT_ROW_LIMIT + 1 }, (_, index) => ({
         id: `position-${index}`,
@@ -211,13 +211,19 @@ describe("buildExportDaily", () => {
       positionId: position.id,
     })) as ShiftExportData["assignments"];
     expect(build(many).sheets[0].counts.map(({ label }) => label)).toEqual(["時間帯人数"]);
+  });
 
+  it("一覧にないポジションの勤務（「シフト」に入っている勤務）は、1つ目のポジションの勤務として塗り、数える", () => {
     const unknown = createDailyExportFixture();
-    unknown.assignments[0] = { ...unknown.assignments[0], positionId: "deleted" };
+    unknown.assignments[0] = { ...unknown.assignments[0], positionId: "simple-only" };
+    unknown.assignments[1] = { ...unknown.assignments[1], positionId: null };
     const sheet = build(unknown).sheets[0];
-    expect(sheet.counts.map(({ label }) => label)).toEqual(["時間帯人数"]);
+    expect(sheet.counts.map(({ label }) => label)).toEqual(["ホール", "キッチン"]);
     expect(sheet.rows.find(({ staffName }) => staffName === "田中 花子")?.segments).toEqual([
-      work("17:00", "22:00", "", null),
+      work("17:00", "22:00", "ホール", "#60a5fa"),
+    ]);
+    expect(sheet.rows.find(({ staffName }) => staffName === "伊藤 健")?.segments).toEqual([
+      work("17:00", "22:00", "ホール", "#60a5fa"),
     ]);
   });
 

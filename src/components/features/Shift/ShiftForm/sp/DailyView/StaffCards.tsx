@@ -1,5 +1,6 @@
 import { Box, Flex, Text } from "@chakra-ui/react";
 import { useAtomValue } from "jotai";
+import { isUnassignedPositionSegment } from "@/src/domains/shift/operations";
 import { IssueDot, issueToneEmphasis, resolveIssueTone, StaffWarningIcon } from "../../components";
 import { ShiftDateNoteBlock, ShiftStaffNoteIcon } from "../../dateNotes";
 import { PositionMark } from "../../detailParts";
@@ -118,8 +119,9 @@ export const SPDailyCard = ({
   const explicitBreakBars = detailMode ? viewModel.explicitBreakBars : [];
   // バーの下に、ポジションと休憩を左から右の順に、時刻つきの文字で出す。色だけに頼らないようにする。
   // ポジションを塗り分けない店舗では、休憩だけを出す。
+  // ポジションを決めていない勤務は、名前を出さない。
   const detailItems = usesPositionColors
-    ? viewModel.detailItems
+    ? viewModel.detailItems.filter((item) => item.kind === "break" || !isUnassignedPositionSegment(item))
     : viewModel.detailItems.filter((item) => item.kind === "break");
   const hasBreakItem = detailItems.some((item) => item.kind === "break");
   const showDetailLine = detailMode && viewModel.hasAssignment && detailItems.length > 0;
@@ -211,7 +213,7 @@ export const SPDailyCard = ({
             w={`${bar.widthPercentage}%`}
             bg="teal.500"
             {...WORK_BAR_RADIUS_PROPS[bar.edgeShape]}
-            style={paintsPositionColor ? { background: bar.color } : undefined}
+            style={paintsPositionColor && !isUnassignedPositionSegment(bar) ? { background: bar.color } : undefined}
           />
         ))}
         {viewModel.breakBars.map((bar) => (

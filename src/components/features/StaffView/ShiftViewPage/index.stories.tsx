@@ -390,3 +390,66 @@ export const BasicStaysSimpleInteractive: Story = {
     await expect(canvas.queryByText("シフト")).not.toBeInTheDocument();
   },
 };
+
+// ポジションを2つ以上に分けた店舗で、「シンプル」で入れた勤務が「シフト」に入っている。サーバーは「シフト」を一覧に入れずに返す。
+const simpleOnlyPositionId = "position-simple-only" as Id<"positions">;
+const withUnassignedWorkArgs = {
+  ...Basic.args,
+  showsShiftDetails: true,
+  positions: [
+    { _id: hallPositionId, name: "ホール", color: "#60a5fa", isDefault: false },
+    { _id: kitchenPositionId, name: "キッチン", color: "#fb923c", isDefault: false },
+  ],
+  assignments: [
+    {
+      staffId: "staff1" as Id<"staffs">,
+      date: "2026-01-20",
+      startTime: "10:00",
+      endTime: "18:00",
+      positionId: simpleOnlyPositionId,
+    },
+    {
+      staffId: "staff2" as Id<"staffs">,
+      date: "2026-01-20",
+      startTime: "14:00",
+      endTime: "22:00",
+      positionId: kitchenPositionId,
+    },
+  ],
+} satisfies Story["args"];
+
+/** ポジションを決めていない勤務は、名前を出さず、「シンプル」と同じ色のバーで出す。 */
+export const WithUnassignedWork: Story = {
+  name: "With Unassigned Work",
+  args: withUnassignedWorkArgs,
+  globals: desktopGlobals,
+};
+
+/** ポジションを決めていない勤務には、「シフト」もほかのポジションの名前も出さない。 */
+export const WithUnassignedWorkInteractive: Story = {
+  name: "With Unassigned Work Interactive",
+  args: withUnassignedWorkArgs,
+  globals: desktopGlobals,
+  parameters: { screenshot: { skip: true } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const body = within(document.body);
+    const row = await findRow(canvasElement, "staff1");
+    await expect(getWorkBars(row).map((bar) => getComputedStyle(bar).backgroundColor)).toEqual([DEFAULT_BAR_RGB]);
+
+    // 勤務のバーを押すと出る欄は、勤務時間だけを出す。ホールは凡例だけに出る。
+    await userEvent.click(getWorkBars(row)[0]);
+    await expect(await body.findByText("10:00〜18:00")).toBeInTheDocument();
+    await expect(body.queryByText("シフト")).not.toBeInTheDocument();
+    await expect(body.getAllByText("ホール")).toHaveLength(1);
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(body.queryByText("10:00〜18:00")).not.toBeInTheDocument());
+
+    // 一覧表示でも、名前を出さない。キッチンは凡例と鈴木の勤務に出る。
+    await userEvent.click(await canvas.findByRole("tab", { name: "一覧" }));
+    await expect(await canvas.findByText("10:00–18:00")).toBeInTheDocument();
+    await expect(canvas.queryByText("シフト")).not.toBeInTheDocument();
+    await expect(canvas.getAllByText("ホール")).toHaveLength(1);
+    await expect(canvas.getAllByText("キッチン")).toHaveLength(2);
+  },
+};

@@ -20,8 +20,8 @@ describe("buildShiftPopoverViewModel", () => {
 
     expect(buildShiftPopoverViewModel({ shift })).toEqual({
       segments: [
-        { id: "work-1", timeLabel: "09:00〜12:00", positionName: "勤務", color: "#000" },
-        { id: "work-2", timeLabel: "13:00〜17:00", positionName: "勤務", color: "#000" },
+        { id: "work-1", positionId: "default", timeLabel: "09:00〜12:00", positionName: "勤務", color: "#000" },
+        { id: "work-2", positionId: "default", timeLabel: "13:00〜17:00", positionName: "勤務", color: "#000" },
       ],
       breakLabels: [],
     });
@@ -47,7 +47,7 @@ describe("buildShiftPopoverViewModel", () => {
     });
 
     expect(viewModel.segments).toEqual([
-      { id: "work-1", timeLabel: "10:00〜19:00", positionName: "ホール", color: "#111" },
+      { id: "work-1", positionId: "hall", timeLabel: "10:00〜19:00", positionName: "ホール", color: "#111" },
     ]);
     expect(viewModel.breakLabels).toEqual(["12:00〜13:00", "16:00〜16:15"]);
   });
@@ -128,6 +128,18 @@ describe("buildRangeAssignMenuViewModel", () => {
       breakEditorLabel: "休憩を追加",
       deleteTarget: { segmentIds: ["seg-10:00"] },
     });
+  });
+
+  it("「シフト」に入っている勤務の範囲は、1つ目のポジションにチェックを出す", () => {
+    const simpleOnly = { id: "default", name: "キッチン", color: "#fb923c", isDefault: true };
+    const viewModel = buildRangeAssignMenuViewModel({
+      shift: { ...shift, positions: [segment(simpleOnly, "10:00", "18:00")], breaks: [] },
+      range: { start: timeToMinutes("10:00"), end: timeToMinutes("11:00") },
+      positions: [kitchen, { ...hall, isDefault: false }],
+      showsPositions: true,
+    });
+
+    expect(viewModel.checkedValue).toBe("position:kitchen");
   });
 
   it("休憩だけを選んだ範囲は、休憩にチェックを出し、休憩を選べるままにする", () => {

@@ -1,4 +1,5 @@
 import { buildWeeklyGrid, formatDateShort, getWeekdayLabel } from "@/src/domains/shift/date";
+import { isUnassignedPositionSegment } from "@/src/domains/shift/operations";
 import { isLegacyCompatibleWorkPosition } from "@/src/domains/shift/positions";
 import { sortDailyStaffsByDate } from "@/src/domains/shift/sortStaffs";
 import { formatShiftClockTime, timeToMinutes } from "@/src/domains/shift/time";
@@ -63,6 +64,8 @@ const getPositionMarks = (shift: ShiftData): OverviewPositionMarkViewModel[] => 
   for (const position of shift.positions
     .filter(isLegacyCompatibleWorkPosition)
     .sort((a, b) => timeToMinutes(a.start) - timeToMinutes(b.start))) {
+    // ポジションを決めていない勤務は、名前と色の印を出さない。
+    if (isUnassignedPositionSegment(position)) continue;
     if (!marks.has(position.positionId)) {
       marks.set(position.positionId, {
         key: position.positionId,

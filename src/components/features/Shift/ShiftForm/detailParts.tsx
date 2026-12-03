@@ -4,7 +4,7 @@ import { createContext, type ReactNode, useContext, useMemo } from "react";
 import { LuCoffee, LuSettings2 } from "react-icons/lu";
 import { Button } from "@/src/components/ui/Button";
 import { getEffectiveBreaks } from "@/src/domains/shift/breaks";
-import { isPositionsUnsplit } from "@/src/domains/shift/operations";
+import { isPositionsUnsplit, isUnassignedPositionSegment } from "@/src/domains/shift/operations";
 import { formatShiftClockTimeRange } from "@/src/domains/shift/time";
 import type { ShiftData, StaffSortMode, StaffType } from "@/src/domains/shift/types";
 import { formatStaffWorkTotal } from "@/src/domains/shift/workTotals";
@@ -329,8 +329,8 @@ export const PositionMark = ({
   onColor?: boolean;
 }) => {
   const usesPositionColors = useAtomValue(usesPositionColorsAtom);
-  // ポジションが1つの店舗では、色と名前を出さない。
-  if (!segment || !usesPositionColors) return null;
+  // ポジションが1つの店舗と、ポジションを決めていない勤務では、色と名前を出さない。
+  if (!segment || !usesPositionColors || isUnassignedPositionSegment(segment)) return null;
   return (
     <Flex as="span" align="center" gap="4px" minW={0} textStyle="2xs" fontWeight={600} lineHeight={1.2}>
       <Box

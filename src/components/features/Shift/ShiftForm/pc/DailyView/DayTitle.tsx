@@ -2,7 +2,6 @@ import { Box, Flex } from "@chakra-ui/react";
 import dayjs from "dayjs";
 import { useAtomValue } from "jotai";
 import { getWeekdayLabel } from "@/src/domains/shift/date";
-import { isPositionsUnsplit } from "@/src/domains/shift/operations";
 import { FulfillmentLabel } from "../../assignmentCellParts";
 import { DisplaySettingsMenu } from "../../DisplaySettingsMenu";
 import { OpenSetupButton, RangeAssignPalette, WorkPositionPicker } from "../../detailParts";
@@ -30,9 +29,9 @@ export const DayTitle = ({ date, holidays = [], positionControl, showsTemplate =
   const isEditable = useAtomValue(isToolPaletteActiveAtom);
   // くわしく表示のときだけ、その日のテンプレートを日付の横に出す。人数を見る前に、何と比べるかを選べるようにする。
   const staffingView = useDayStaffingView(date);
-  // ポジションを分けていない店舗では、「休憩」の右に「必要人数設定」への入口を出す。
-  // くわしく表示で使うポジションと必要人数を、まだ設定していない店舗が設定へ進めるようにする。
-  const showsSetupEntry = isPositionsUnsplit(useAtomValue(activePositionsAtom)) && isEditable;
+  // くわしく表示で使うポジションが1つ以下の店舗では、「休憩」の右に「必要人数設定」への入口を出す。
+  // ポジションを分けておらず、必要人数もまだ設定していない店舗が、設定へ進めるようにする。
+  const showsSetupEntry = useAtomValue(activePositionsAtom).length <= 1 && isEditable;
   if (!date) return null;
   const d = dayjs(date);
   const isClosed = holidays.includes(date);

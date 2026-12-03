@@ -1,7 +1,11 @@
 import { getEffectiveBreaks } from "@/src/domains/shift/breaks";
 import { DEFAULT_STAFF_SORT_MODE } from "@/src/domains/shift/constants";
 import { getWeekdayLabel } from "@/src/domains/shift/date";
-import { filterActivePositions, isPositionsUnsplit } from "@/src/domains/shift/operations";
+import {
+  filterActivePositions,
+  isPositionsUnsplit,
+  resolveUnassignedTargetPosition,
+} from "@/src/domains/shift/operations";
 import { buildPositionStaffingBands } from "@/src/domains/shift/staffing";
 import { isSupportedShiftTime, minutesToTime, timeToMinutes } from "@/src/domains/shift/time";
 import type { ShiftData } from "@/src/domains/shift/types";
@@ -105,6 +109,8 @@ export function buildExportDaily(data: ShiftExportData, dates: readonly ExportDa
 
   const positions = data.positions ?? [];
   const positionById = new Map(positions.map((position) => [position.id, position]));
+  // 一覧にないポジションの勤務（「シフト」に入っている勤務）は、シフト表と同じく1つ目のポジションの勤務として扱う。
+  const unassignedTarget = resolveUnassignedTargetPosition(positions) ?? undefined;
   // 「シンプル」の勤務には既定のポジションが入るだけなので、ポジションの名前、色、人数の行を出さない。
   const usesPositions = data.isDetailMode === true;
   // バーをポジションの色で塗るのは、シフト表と同じく、名前を付けたポジションがある店舗だけにする。
@@ -155,7 +161,9 @@ export function buildExportDaily(data: ShiftExportData, dates: readonly ExportDa
       if (!assignments) continue;
       const pieces = toWorkPieces(
         assignments.map(({ startTime, endTime, positionId, optionId }) => {
-          const position = usesPositions && positionId ? positionById.get(positionId) : undefined;
+          const position = usesPositions
+            ? ((positionId ? positionById.get(positionId) : undefined) ?? unassignedTarget)
+            : undefined;
           const label = [
             optionId ? optionNameById.get(optionId) : undefined,
             showPositions ? position?.name : undefined,
@@ -168,7 +176,7 @@ export function buildExportDaily(data: ShiftExportData, dates: readonly ExportDa
             label,
             color: paintsPositionColor && position?.color && COLOR_PATTERN.test(position.color) ? position.color : null,
             // シンプルでは、ポジションの違いで勤務を分けず、人数も全体で数える。
-            positionId: usesPositions ? (positionId ?? "") : "",
+            positionId: usesPositions ? (position?.id ?? positionId ?? "") : "",
           };
         }),
       );

@@ -5,6 +5,7 @@ import {
   type DateOnlyDayStatus,
   isDateOnlyStaffWithoutRequests,
 } from "@/src/domains/shift/dateOnlyCells";
+import { isUnassignedPositionSegment, toDisplayShifts } from "@/src/domains/shift/operations";
 import { calculateDateOnlyFulfillmentPercent } from "@/src/domains/shift/staffingFulfillment";
 import type { ShiftData, StaffType } from "@/src/domains/shift/types";
 import type { AssignmentPillCell } from "./assignmentCellParts";
@@ -87,7 +88,8 @@ type CellInput = {
 
 const buildCellPresentation = (input: CellInput) => {
   const { staff, shift, date, status, hasNote, isConfirmedDisplay, usesPositionColors, positions } = input;
-  const cell = buildDateOnlyCell({ shift, staff, status });
+  // 担当外の判定では、「シフト」に入っている勤務を1つ目のポジションの勤務として扱う。
+  const cell = buildDateOnlyCell({ shift: shift && toDisplayShifts([shift], positions)[0], staff, status });
   const pill = buildAssignmentPillFields(cell, { isConfirmedDisplay, usesPositionColors, positions });
   const descriptions = [
     ...(pill.showsRequestRing ? ["希望あり"] : []),
@@ -101,7 +103,9 @@ const buildCellPresentation = (input: CellInput) => {
     ...pill,
     // 既存のE2Eがこの形で探すため、名前の形を変えない。ポジションを塗り分ける表示では、末尾にポジション名を添える。
     ariaLabel: `${staff.name} ${formatDateWithWeekday(date)} ${pill.assigned ? "勤務あり" : "勤務なし"}${
-      usesPositionColors && cell.segment ? `、${cell.segment.positionName}` : ""
+      usesPositionColors && cell.segment && !isUnassignedPositionSegment(cell.segment)
+        ? `、${cell.segment.positionName}`
+        : ""
     }`,
     ariaDescription: descriptions.length > 0 ? descriptions.join("、") : null,
   };

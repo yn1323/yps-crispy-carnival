@@ -8,8 +8,13 @@ import { Dialog } from "@/src/components/ui/Dialog";
 import type { SelectItemType } from "@/src/components/ui/Select";
 import { Select } from "@/src/components/ui/Select";
 import { BREAK_TIME_UNIT_MINUTES } from "@/src/domains/shift/breaks";
+import { DEFAULT_POSITION } from "@/src/domains/shift/constants";
 import { formatDateWithWeekday } from "@/src/domains/shift/date";
-import { isPositionsUnsplit, resolveDefaultPosition } from "@/src/domains/shift/operations";
+import {
+  isPositionsUnsplit,
+  resolveDefaultPosition,
+  resolveUnassignedTargetPosition,
+} from "@/src/domains/shift/operations";
 import { formatShiftClockTimeRange, generateShiftTimeOptions, timeToMinutes } from "@/src/domains/shift/time";
 import type { PositionType, ShiftData, StaffType, TimeRange } from "@/src/domains/shift/types";
 import { buildNewBreak, findBreakEditorError, getBreakEditorRange } from "../../BreakEditorDialog";
@@ -74,8 +79,13 @@ export const ShiftEditSheet = ({
   // ポジションは、ポジションが1つでも行ごとに出す。ポジションを分けていない店舗では出さない。
   const showsPositions = editsDetail && !isPositionsUnsplit(positions);
   const selectedPosition = useAtomValue(selectedPositionAtom);
-  // 新しい行には、「ドラッグで設定する内容」で選んでいるポジションを使う。選んでいなければ既定のポジション。
-  const newRowPositionId = (selectedPosition ?? resolveDefaultPosition(positions)).id;
+  // 新しい行には、「ドラッグで設定する内容」で選んでいるポジションを使う。
+  // 選んでいなければ、くわしく表示では1つ目のポジション、シンプル表示ではポジションを選ばずに入れる先（保存で「シフト」に入る）。
+  const newRowPositionId = (
+    selectedPosition ??
+    (editsDetail ? resolveUnassignedTargetPosition(positions) : null) ??
+    resolveDefaultPosition(positions)
+  ).id;
   const newRowCountRef = useRef(0);
   const createRowKey = () => {
     newRowCountRef.current += 1;
@@ -350,6 +360,11 @@ const MultipleRangeFields = ({
       )}
       {rows.map((row, index) => {
         const rowLabel = `勤務時間${index + 1}`;
+        // 「シフト」に入っている勤務は、1つ目のポジションの勤務として示す。選び直すまでは「シフト」のまま保存する。
+        const checkedPositionId =
+          row.positionId === DEFAULT_POSITION.id && positions
+            ? (resolveUnassignedTargetPosition(positions)?.id ?? row.positionId)
+            : row.positionId;
         const rowLabelId = `${labelIdPrefix}-${row.key}`;
         const rowErrors = errors?.rows[row.key];
         return (
@@ -417,7 +432,7 @@ const MultipleRangeFields = ({
                 mt={1}
               >
                 {positions.map((position) => {
-                  const checked = position.id === row.positionId;
+                  const checked = position.id === checkedPositionId;
                   return (
                     <chakra.button
                       key={position.id}

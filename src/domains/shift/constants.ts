@@ -7,6 +7,12 @@ export const DEFAULT_POSITION = {
   isDefault: true,
 } as const;
 
+/**
+ * スタッフ向けの確定シフトで、ポジションを決めていない勤務（「シンプル」で入れた「シフト」の勤務）の区間に使うID。
+ * 「くわしく」で使うポジションが2つ以上の店舗で出る。名前を出さず、「シンプル」と同じ色で示す。
+ */
+export const UNASSIGNED_POSITION_ID = "unassigned";
+
 export const BREAK_POSITION = {
   id: "break",
   name: "休憩",

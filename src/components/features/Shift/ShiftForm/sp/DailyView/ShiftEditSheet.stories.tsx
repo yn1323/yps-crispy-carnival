@@ -171,6 +171,43 @@ export const DetailSinglePosition: Story = {
   ],
 };
 
+/** 「シフト」に入っている勤務は、1つ目のポジションを選んでいるように示す。ほかのポジションを押すと選び直せる。 */
+export const DetailSimpleOnlyWork: Story = {
+  name: "Detail Simple Only Work",
+  args: {
+    ...detailArgs,
+    staff: detailStaffOf("staff3"),
+    shift: {
+      ...shiftWithSingleRange,
+      id: "simple-only-shift",
+      positions: [
+        {
+          id: "simple-only-1",
+          positionId: "default",
+          positionName: "ホール",
+          color: "#60a5fa",
+          start: "10:00",
+          end: "18:00",
+        },
+      ],
+    },
+  },
+  decorators: detailDecorators,
+  parameters: { screenshot: { skip: true } },
+  play: async ({ canvasElement }) => {
+    const body = within(canvasElement.ownerDocument.body);
+    const sheet = within(await body.findByRole("dialog"));
+    const chips = within(await sheet.findByRole("radiogroup", { name: "勤務時間1のポジション" }));
+
+    await expect(chips.getByRole("radio", { name: "ホール" })).toHaveAttribute("aria-checked", "true");
+    await expect(chips.getByRole("radio", { name: "キッチン" })).toHaveAttribute("aria-checked", "false");
+
+    await userEvent.click(chips.getByRole("radio", { name: "キッチン" }));
+    await expect(chips.getByRole("radio", { name: "キッチン" })).toHaveAttribute("aria-checked", "true");
+    await expect(chips.getByRole("radio", { name: "ホール" })).toHaveAttribute("aria-checked", "false");
+  },
+};
+
 /** 勤務がない日。時刻を入れるまで、休憩の欄は出さない。 */
 export const DetailNewShift: Story = {
   name: "Detail New Shift",

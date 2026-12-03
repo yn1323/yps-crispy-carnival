@@ -3,7 +3,7 @@ import { useMemo } from "react";
 import type { Id } from "@/convex/_generated/dataModel";
 import type { ShiftSubmissionPattern } from "@/convex/shop/schemas";
 import { ShiftForm } from "@/src/components/features/Shift/ShiftForm";
-import { DEFAULT_POSITION, DEFAULT_STAFF_SORT_MODE } from "@/src/domains/shift/constants";
+import { DEFAULT_POSITION, DEFAULT_STAFF_SORT_MODE, UNASSIGNED_POSITION_ID } from "@/src/domains/shift/constants";
 import { getDateRange } from "@/src/domains/shift/date";
 import type { ShiftData, StaffSortMode, StaffType, TimeRange } from "@/src/domains/shift/types";
 
@@ -55,6 +55,9 @@ function buildShiftData(
   submissionPattern: ShiftSubmissionPattern,
 ): ShiftData[] {
   const fallbackPosition = positions.find((position) => position.isDefault);
+  // 一覧にないポジションの勤務は、「シンプル」で入れた「シフト」の勤務である。名前を付けたポジションが既定の店舗では、その既定として示す。
+  // それ以外で、ポジションを分けた店舗では、ポジションを決めていない勤務として、名前を出さずに示す。
+  const marksUnassigned = !fallbackPosition && positions.length > 0;
   const positionById = new Map(
     positions.map((position) => [position._id, { name: position.name, color: position.color }]),
   );
@@ -74,11 +77,23 @@ function buildShiftData(
       );
       const positionSegments = assignment.map((item, index) => {
         const shiftTypeOptionId = getShiftTypeOptionIdForAssignment(item, submissionPattern);
+        const knownPosition = positionById.get(item.positionId);
+        if (!knownPosition && marksUnassigned) {
+          return {
+            id: `seg-${staff.id}-${date}-${index}`,
+            positionId: UNASSIGNED_POSITION_ID,
+            positionName: "",
+            color: DEFAULT_POSITION.color,
+            start: item.startTime,
+            end: item.endTime,
+            ...(shiftTypeOptionId ? { shiftTypeOptionId } : {}),
+          };
+        }
         return {
           id: `seg-${staff.id}-${date}-${index}`,
           positionId: item.positionId,
-          positionName: positionById.get(item.positionId)?.name ?? fallbackPosition?.name ?? DEFAULT_POSITION.name,
-          color: positionById.get(item.positionId)?.color ?? fallbackPosition?.color ?? DEFAULT_POSITION.color,
+          positionName: knownPosition?.name ?? fallbackPosition?.name ?? DEFAULT_POSITION.name,
+          color: knownPosition?.color ?? fallbackPosition?.color ?? DEFAULT_POSITION.color,
           start: item.startTime,
           end: item.endTime,
           ...(shiftTypeOptionId ? { shiftTypeOptionId } : {}),

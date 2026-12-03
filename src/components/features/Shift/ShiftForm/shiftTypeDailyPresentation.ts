@@ -1,4 +1,5 @@
 import type { ShiftSubmissionPattern } from "@/convex/shop/schemas";
+import { toDisplayShifts } from "@/src/domains/shift/operations";
 import { countShiftTypeAssignments, type ShiftTypeOptionLike } from "@/src/domains/shift/shiftTypeAssignments";
 import {
   buildShiftTypeCells,
@@ -126,13 +127,15 @@ export function buildShiftTypeDailyPresentation({
 
   const toRow = (staff: StaffType): ShiftTypeDailyRowPresentation => {
     const shift = shiftByStaffId.get(staff.id);
+    // 担当外の判定では、「シフト」に入っている勤務を1つ目のポジションの勤務として扱う。
+    const displayShift = shift && toDisplayShifts([shift], positions)[0];
     return {
       key: staff.id,
       staff,
       staffName: staff.name,
       isNameMuted: !staff.isSubmitted,
       isUnsubmitted: !isConfirmedDisplay && !staff.isSubmitted,
-      cells: buildShiftTypeCells({ shift, staff, options }).map((cell) => {
+      cells: buildShiftTypeCells({ shift: displayShift, staff, options }).map((cell) => {
         const pill = buildAssignmentPillFields(cell, { isConfirmedDisplay, usesPositionColors, positions });
         const descriptions = [...(pill.showsRequestRing ? ["希望あり"] : []), ...pill.noticeTexts];
         return {

@@ -1,6 +1,7 @@
 import type { ShiftSubmissionPattern } from "@/convex/shop/schemas";
 import { getEffectiveBreaks, getWorkedMinutes } from "@/src/domains/shift/breaks";
 import { buildWeeklyGrid, formatDateShort, getWeekdayLabel, type WeekStart } from "@/src/domains/shift/date";
+import { isUnassignedPositionSegment } from "@/src/domains/shift/operations";
 import { getAssignedShiftTypeOptionIdsInOptionOrder } from "@/src/domains/shift/shiftTypeAssignments";
 import type { ShiftData, StaffType } from "@/src/domains/shift/types";
 import { formatStaffWorkTotal } from "@/src/domains/shift/workTotals";
@@ -171,9 +172,10 @@ export const buildShiftTypeOverviewViewModel = ({
                       label: optionDisplay?.name ?? "勤務",
                       bg: optionDisplay?.color.requestedBg ?? "teal.50",
                       color: optionDisplay?.color.accent ?? "teal.700",
-                      position: segment
-                        ? { positionId: segment.positionId, positionName: segment.positionName, color: segment.color }
-                        : null,
+                      position:
+                        segment && !isUnassignedPositionSegment(segment)
+                          ? { positionId: segment.positionId, positionName: segment.positionName, color: segment.color }
+                          : null,
                     };
                   }),
                 },

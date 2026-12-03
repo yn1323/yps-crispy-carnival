@@ -29,7 +29,7 @@ import {
   isPastShiftPeriod,
 } from "@/src/domains/shift/date";
 import { isAssignmentsEqual } from "@/src/domains/shift/isAssignmentsEqual";
-import { filterActivePositions } from "@/src/domains/shift/operations";
+import { filterActivePositions, toDisplayShifts } from "@/src/domains/shift/operations";
 import { collectNewcomerStaffIdsByPositionId } from "@/src/domains/shift/positionSkills";
 import { listNewcomerOnlyPeriods, type NewcomerOnlyPeriod } from "@/src/domains/shift/staffing";
 import type { ShiftData, StaffType } from "@/src/domains/shift/types";
@@ -269,7 +269,14 @@ export const useShiftBoardPageController = (
   );
 
   const computeCurrentWarnings = useCallback(
-    (shifts: ShiftData[]) => computeAssignmentWarnings({ shifts, staffs, pattern: data.submissionPattern, positions }),
+    // 担当外の判定では、「シフト」に入っている勤務を1つ目のポジションの勤務として扱う。
+    (shifts: ShiftData[]) =>
+      computeAssignmentWarnings({
+        shifts: toDisplayShifts(shifts, positions),
+        staffs,
+        pattern: data.submissionPattern,
+        positions,
+      }),
     [staffs, data.submissionPattern, positions],
   );
 
@@ -292,7 +299,8 @@ export const useShiftBoardPageController = (
       const activeStaffIds = new Set(staffs.filter((staff) => !staff.isRemoved).map((staff) => staff.id));
       const pattern = data.submissionPattern;
       const periods = listNewcomerOnlyPeriods({
-        shifts: shifts.filter((shift) => activeStaffIds.has(shift.staffId)),
+        // 「シフト」に入っている勤務は、1つ目のポジションの勤務として数える。
+        shifts: toDisplayShifts(shifts, positions).filter((shift) => activeStaffIds.has(shift.staffId)),
         dates: dates.filter((date) => !shopClosedDateSet.has(date)),
         // 削除したあとも勤務が使っているポジションは、人数に数えない。
         positionIds: filterActivePositions(positions).map((position) => position.id),
