@@ -1618,8 +1618,8 @@ export const NoPositionsBehavior: Story = {
   },
 };
 
-export const PositionRemoveAllBehavior: Story = {
-  name: "Behavior: ポジションをすべて削除して決定すると、1つ以上残すよう伝え、ページは変わらない",
+export const PositionRemoveLastOneBehavior: Story = {
+  name: "Behavior: ポジションを削除して1件になると、最後の1件は削除できず、理由を伝える",
   parameters: { screenshot: { skip: true } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -1628,20 +1628,38 @@ export const PositionRemoveAllBehavior: Story = {
     await userEvent.click(section.getByRole("button", { name: "ポジションを編集する" }));
     const dialog = within(await body.findByRole("dialog", { name: "ポジションを編集" }));
 
-    for (const name of ["ホール", "キッチン", "レジ"]) {
+    for (const name of ["ホール", "キッチン"]) {
       await userEvent.click(dialog.getByRole("button", { name: `${name}を削除` }));
     }
+    // 最後の1件の削除ボタンは、押しても行が消えない。押せない理由は、読み上げ名とマウスを乗せたときの文で伝える。
+    const removeLast = dialog.getByRole("button", { name: "レジを削除 ポジションは1つ以上必要です" });
+    await expect(removeLast).toHaveAttribute("aria-disabled", "true");
+    await expect(removeLast).toHaveAttribute("title", "ポジションは1つ以上必要です");
+    await userEvent.click(removeLast);
+    await expect(dialog.getByRole("textbox", { name: "ポジション1の名前" })).toHaveValue("レジ");
+
+    // ポジションを足すと、同じボタンでまた削除できる。
+    await userEvent.click(dialog.getByRole("button", { name: "ポジションを追加" }));
+    await userEvent.click(dialog.getByRole("button", { name: "レジを削除" }));
+    await expect(dialog.queryByRole("textbox", { name: "ポジション2の名前" })).not.toBeInTheDocument();
+  },
+};
+
+export const PositionNoneSubmitBehavior: Story = {
+  name: "Behavior: ポジションが1件もないまま決定すると、1つ以上登録するよう伝え、ページは変わらない",
+  args: { setup: { ...notConfiguredSetup, positions: [] } },
+  parameters: { screenshot: { skip: true } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const body = within(canvasElement.ownerDocument.body);
+    const section = within(canvas.getByRole("region", { name: "ポジション" }));
+    await userEvent.click(section.getByRole("button", { name: "ポジションを追加する" }));
+    const dialog = within(await body.findByRole("dialog", { name: "ポジションを編集" }));
     await expect(dialog.queryByRole("textbox")).not.toBeInTheDocument();
     await userEvent.click(dialog.getByRole("button", { name: "決定する" }));
 
     await expect(await dialog.findByRole("alert")).toHaveTextContent("ポジションを1つ以上登録してください");
     await expect(body.getByRole("dialog", { name: "ポジションを編集" })).toBeVisible();
-    // Dialogの裏のページは、開いている間は読み上げの対象から外れるため、hiddenを含めて数える。
-    await expect(section.getAllByRole("listitem", { hidden: true }).map((item) => item.textContent)).toEqual([
-      "ホール",
-      "キッチン",
-      "レジ",
-    ]);
     await expect(readRemoteCalls(canvasElement)).toEqual([]);
   },
 };

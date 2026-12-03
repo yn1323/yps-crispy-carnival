@@ -163,6 +163,7 @@ function PositionsForm({ positions, savedPositions, onSubmit }: FormProps) {
   const errors = hasSubmitted ? findPositionDraftErrors(drafts) : null;
   const isRenamed = hasRenamedPosition(savedPositions, drafts);
   const canAdd = canAddPosition(drafts);
+  const isLastOne = drafts.length === 1;
 
   const updateDraft = (rowKey: string, patch: Partial<PositionDraft>) =>
     setDrafts((current) => current.map((draft) => (draft.rowKey === rowKey ? { ...draft, ...patch } : draft)));
@@ -276,16 +277,22 @@ function PositionsForm({ positions, savedPositions, onSubmit }: FormProps) {
                             />
                           </Field.Root>
 
+                          {/* 最後の1件は削除できない。並べ替えのつかむ場所と同じく、消さずに押せない見た目にする。 */}
                           <IconButton
                             type="button"
-                            aria-label={`${label}を削除`}
+                            aria-label={isLastOne ? `${label}を削除 ${REMOVE_DISABLED_REASON}` : `${label}を削除`}
+                            aria-disabled={isLastOne || undefined}
+                            title={isLastOne ? REMOVE_DISABLED_REASON : undefined}
                             variant="ghost"
                             colorPalette="red"
                             color="red.600"
                             boxSize={ICON_BUTTON_SIZE}
-                            onClick={() =>
-                              setDrafts((current) => current.filter((item) => item.rowKey !== draft.rowKey))
-                            }
+                            cursor={isLastOne ? "not-allowed" : undefined}
+                            opacity={isLastOne ? 0.4 : 1}
+                            onClick={() => {
+                              if (isLastOne) return;
+                              setDrafts((current) => current.filter((item) => item.rowKey !== draft.rowKey));
+                            }}
                           >
                             <LuTrash2 aria-hidden />
                           </IconButton>
@@ -384,6 +391,7 @@ const SORT_INSTRUCTIONS = {
 };
 
 const SORT_DISABLED_REASON = "2件以上あると並べ替えできます";
+const REMOVE_DISABLED_REASON = "ポジションは1つ以上必要です";
 
 type SortablePositionItemProps = {
   rowKey: string;
