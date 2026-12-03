@@ -274,6 +274,8 @@ const expectNoManagerOnlyParts = async (canvasElement: HTMLElement) => {
   await expect(canvas.queryByRole("region", { name: "人数" })).not.toBeInTheDocument();
   await expect(canvas.queryByRole("region", { name: "充足" })).not.toBeInTheDocument();
   await expect(canvas.queryByText("リーダー")).not.toBeInTheDocument();
+  // シフト表の見え方は、管理者が作ったときのまま見せる。切り替えのメニューは出さない。
+  await expect(canvas.queryByRole("button", { name: "表示設定" })).not.toBeInTheDocument();
   await expect(canvas.queryByText("見習い")).not.toBeInTheDocument();
 };
 
@@ -452,4 +454,33 @@ export const WithUnassignedWorkInteractive: Story = {
     await expect(canvas.getAllByText("ホール")).toHaveLength(1);
     await expect(canvas.getAllByText("キッチン")).toHaveLength(2);
   },
+};
+
+// ==========================================
+// スマートフォン
+// ==========================================
+const mobileGlobals = { viewport: { value: "mobile2", isRotated: false } };
+
+/** スマートフォンの時間指定。日付の見出しに「表示設定」を出さない。 */
+export const BasicMobile: Story = {
+  name: "Basic Mobile",
+  args: Basic.args,
+  globals: mobileGlobals,
+  tags: ["vrt-mobile2"],
+};
+
+/** スマートフォンの日付選択。日付の見出しに「表示設定」を出さない。 */
+export const DateOnlyMobile: Story = {
+  name: "Date Only Mobile",
+  args: DateOnly.args,
+  globals: mobileGlobals,
+  tags: ["vrt-mobile2"],
+};
+
+/** スマートフォンのパターン選択。日付の見出しに「表示設定」を出さない。 */
+export const ShiftTypeMobile: Story = {
+  name: "Shift Type Mobile",
+  args: ShiftType.args,
+  globals: mobileGlobals,
+  tags: ["vrt-mobile2"],
 };

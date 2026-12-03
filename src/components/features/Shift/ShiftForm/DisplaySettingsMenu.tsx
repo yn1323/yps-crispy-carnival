@@ -34,7 +34,7 @@ export function DisplaySettingsMenu({
   const showDetailToggle = useAtomValue(detailToggleEnabledAtom);
   const { requestDetailModeChange, requestStaffSortModeChange } = useShiftFormDetailActions();
   const staffSortMode = useAtomValue(staffSortModeAtom);
-  const { submissionPattern } = useAtomValue(shiftConfigAtom);
+  const { submissionPattern, isReadOnly } = useAtomValue(shiftConfigAtom);
   // 日付選択の勤務には時刻がなく、「勤務時間順」を選んでも並びが変わらないため、項目を出さない。
   const showStaffSortMode = Boolean(requestStaffSortModeChange) && submissionPattern.kind !== "dateOnly";
   const handleDetailModeSelect = (isDetailMode: boolean) => {
@@ -44,6 +44,8 @@ export function DisplaySettingsMenu({
     else setDetailMode(isDetailMode);
   };
 
+  // 閲覧だけの画面（スタッフが確定したシフトを見る画面など）では、見え方を切り替えさせない。
+  if (isReadOnly) return null;
   // 出す項目が1つもない場合は、ボタンごと出さない。
   if (!showsDateNotesToggle && !showDetailToggle && !showStaffSortMode) return null;
 
