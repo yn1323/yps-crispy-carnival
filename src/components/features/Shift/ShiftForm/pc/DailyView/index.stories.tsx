@@ -835,21 +835,31 @@ export const DetailGapBreakRemoveInteractive: Story = {
   },
 };
 
-/** メニューの削除は、選んだ範囲にかかる勤務の区間を、区間ごと削除する。項目には削除する時間を書く。 */
+/**
+ * メニューの削除は、選んだ範囲だけを削除する。項目には、範囲のポジションの名前を出す。
+ * 「全削除」は、その人のその日の勤務を、休憩も含めてすべて削除する。
+ */
 export const DetailRangeDeleteInteractive: Story = {
   name: "Detail Range Delete Interactive",
   args: detailArgs,
   globals: desktopGlobals,
   parameters: { screenshot: { skip: true } },
   play: async ({ canvasElement }) => {
-    // Dさんはホールの9:00〜13:00と、キッチンの13:00〜17:00。
+    // Dさんはホールの9:00〜13:00と、キッチンの13:00〜17:00。キッチンを押して削除すると、ホールだけが残る。
     const row = await findRow(canvasElement, "staff4");
-
-    await dragOnRow(row, "14:00", "15:00");
-    await userEvent.click((await findRangeMenu("14:00〜15:00")).getByRole("menuitem", { name: "削除" }));
+    await clickOnRow(row, "15:00");
+    await userEvent.click((await findRangeMenu("13:00〜17:00")).getByRole("menuitem", { name: "キッチンを削除" }));
 
     await waitFor(() => expect(getWorkBarColors(row)).toEqual([HALL_RGB]));
     await expect(row).toHaveTextContent("09:00–13:00");
+
+    // Aさんは10:00〜18:00で、13:00〜14:00が休憩。「全削除」で、休憩も含めてバーがなくなる。
+    const rowA = await findRow(canvasElement, "staff1");
+    await clickOnRow(rowA, "16:00");
+    await userEvent.click((await findRangeMenu("14:00〜18:00")).getByRole("menuitem", { name: "全削除" }));
+
+    await waitFor(() => expect(getWorkBars(rowA)).toHaveLength(0));
+    await expect(getBreakBars(rowA)).toHaveLength(0);
   },
 };
 
@@ -877,7 +887,7 @@ export const Simple: Story = {
 /**
  * シンプル表示でも、勤務のバーの範囲を選ぶと同じメニューが開き、休憩を入れられる。
  * ポジションは出さず、代わりに「勤務」を出す。休憩を選んで「勤務」を選ぶと、休憩が外れる。
- * 削除は、ポジションの違う区間もまとめて、ひと続きの勤務を対象にする。
+ * ポジションの違う区間も、休憩がなければ続いた1つの勤務として選び、「削除」でまとめて削除する。
  */
 export const SimpleRangeBreakInteractive: Story = {
   name: "Simple Range Break Interactive",
@@ -911,10 +921,40 @@ export const SimpleRangeBreakInteractive: Story = {
 
     // Dさんはホールの9:00〜13:00と、キッチンの13:00〜17:00。シンプル表示では、続いた1つの勤務としてまとめて削除する。
     const rowD = await findRow(canvasElement, "staff4");
-    // 押すと、ポジションの境目で区切らず、9:00〜17:00の全体を選ぶ。
+    // 押すと、ポジションの境目で区切らず、9:00〜17:00の全体を選ぶ。バーの全体を選んでいるため、削除は「削除」だけになる。
     await clickOnRow(rowD, "15:00");
     await userEvent.click((await findRangeMenu("09:00〜17:00", "勤務")).getByRole("menuitem", { name: "削除" }));
     await waitFor(() => expect(getWorkBars(rowD)).toHaveLength(0));
+  },
+};
+
+/**
+ * シンプル表示でも、削除は選んだ範囲だけを削除する。休憩の後ろの勤務を削除すると、勤務の端に来た休憩も削除する。
+ * 休憩のないバーの一部をドラッグで選んだときは、削除の項目も「休憩を追加」も出さず、区切りの線も出さない。
+ */
+export const SimpleRangeDeleteInteractive: Story = {
+  name: "Simple Range Delete Interactive",
+  args: simpleArgs,
+  globals: desktopGlobals,
+  parameters: { screenshot: { skip: true } },
+  play: async ({ canvasElement }) => {
+    // Aさんは10:00〜18:00で、13:00〜14:00が休憩。休憩の後ろの勤務を押して削除すると、10:00〜13:00だけが残る。
+    const rowA = await findRow(canvasElement, "staff1");
+    await clickOnRow(rowA, "16:00");
+    const menu = await findRangeMenu("14:00〜18:00", "勤務");
+    await expect(menu.getByRole("menuitem", { name: "全削除" })).toBeInTheDocument();
+    await userEvent.click(menu.getByRole("menuitem", { name: "勤務を削除" }));
+
+    await waitFor(() => expect(getBreakBars(rowA)).toHaveLength(0));
+    await expect(rowA).toHaveTextContent("10:00–13:00");
+
+    // Bさんは12:00〜20:00で、休憩はない。一部をドラッグで選ぶと、削除の項目も「休憩を追加」も出ない。
+    const rowB = await findRow(canvasElement, "staff2");
+    await dragOnRow(rowB, "14:00", "15:00");
+    const partialMenu = await findRangeMenu("14:00〜15:00", "勤務");
+    await expect(partialMenu.queryByRole("menuitem", { name: /削除/ })).not.toBeInTheDocument();
+    await expect(partialMenu.queryByRole("menuitem", { name: "休憩を追加" })).not.toBeInTheDocument();
+    await expect(partialMenu.queryByRole("separator")).not.toBeInTheDocument();
   },
 };
 

@@ -102,29 +102,18 @@ const isSameRanges = (a: readonly ShiftTimeRange[], b: readonly ShiftTimeRange[]
   a.length === b.length && a.every((range, index) => range.start === b[index].start && range.end === b[index].end);
 
 /**
- * 選んだ範囲を、その日の休憩へ足した結果を返す。時刻を持つ勤務で、勤務のバーの範囲を選んで休憩を入れるときに使う。
- * 勤務時間の内側だけを残し、重なる休憩と隣り合う休憩は1件にまとめる。
- * 休憩がひと続きの勤務の開始か終了に接する場合は、その休憩は勤務ではないため、休憩として残さず勤務を短くする。
- * ひと続きの勤務をまるごと覆う範囲は入れない。何も変わらない場合（範囲が勤務の外にある場合など）はnullを返す。
+ * ひと続きの勤務の開始か終了に接する休憩を、その時間の勤務ごと取り除いた結果を返す。
+ * 勤務の頭かお尻にある休憩は勤務ではないため、休憩として残さず、その分だけ勤務を短くする。
+ * `breaks`には、重なる休憩と隣り合う休憩を1件にまとめた休憩を渡す。休憩だけが残るひと続きの勤務ができる場合はnullを返す。
  */
-export const applyBreakRange = (
-  shift: Pick<ShiftData, "positions" | "breaks">,
-  range: ShiftTimeRange,
+export const trimEdgeBreaks = (
+  positions: PositionSegment[],
+  breaks: readonly MinuteRange[],
 ): { positions: PositionSegment[]; breaks: ShiftTimeRange[] } | null => {
-  const target = toMinuteRange(range);
-  const blocks = getWorkBlocks(shift);
-  const current = getEffectiveBreaks(shift, { clipToWork: true });
-  const added = blocks.flatMap((block) => {
-    const clipped = { start: Math.max(target.start, block.start), end: Math.min(target.end, block.end) };
-    const coversWholeBlock = clipped.start === block.start && clipped.end === block.end;
-    return clipped.start < clipped.end && !coversWholeBlock ? [clipped] : [];
-  });
-  const candidates = mergeRanges([...current.map(toMinuteRange), ...added]);
-
   // 頭とお尻の休憩を除いた、ひと続きの勤務。まとめた休憩は互いに離れているため、端に接するのは先頭と末尾の1件ずつである。
   const trimmedBlocks: MinuteRange[] = [];
-  for (const block of blocks) {
-    const inside = candidates.filter((item) => item.start >= block.start && item.end <= block.end);
+  for (const block of getWorkBlocks({ positions })) {
+    const inside = breaks.filter((item) => item.start >= block.start && item.end <= block.end);
     const head = inside.find((item) => item.start === block.start);
     const tail = inside.find((item) => item.end === block.end);
     const trimmed = { start: head ? head.end : block.start, end: tail ? tail.start : block.end };
@@ -133,7 +122,7 @@ export const applyBreakRange = (
     trimmedBlocks.push(trimmed);
   }
 
-  const positions = shift.positions.flatMap((position) => {
+  const trimmedPositions = positions.flatMap((position) => {
     if (!isCanonicalWorkPosition(position)) return [position];
     const segment = toMinuteRange(position);
     const block = trimmedBlocks.find((item) => segment.start < item.end && segment.end > item.start);
@@ -144,7 +133,32 @@ export const applyBreakRange = (
       ? [position]
       : [{ ...position, start: minutesToTime(start), end: minutesToTime(end) }];
   });
-  const breaks = getEffectiveBreaks({ positions, breaks: candidates.map(toTimeRange) }, { clipToWork: true });
+  return {
+    positions: trimmedPositions,
+    breaks: getEffectiveBreaks({ positions: trimmedPositions, breaks: breaks.map(toTimeRange) }, { clipToWork: true }),
+  };
+};
+
+/**
+ * 選んだ範囲を、その日の休憩へ足した結果を返す。時刻を持つ勤務で、勤務のバーの範囲を選んで休憩を入れるときに使う。
+ * 勤務時間の内側だけを残し、重なる休憩と隣り合う休憩は1件にまとめる。
+ * 休憩がひと続きの勤務の開始か終了に接する場合は、その休憩は勤務ではないため、休憩として残さず勤務を短くする。
+ * ひと続きの勤務をまるごと覆う範囲は入れない。何も変わらない場合（範囲が勤務の外にある場合など）はnullを返す。
+ */
+export const applyBreakRange = (
+  shift: Pick<ShiftData, "positions" | "breaks">,
+  range: ShiftTimeRange,
+): { positions: PositionSegment[]; breaks: ShiftTimeRange[] } | null => {
+  const target = toMinuteRange(range);
+  const current = getEffectiveBreaks(shift, { clipToWork: true });
+  const added = getWorkBlocks(shift).flatMap((block) => {
+    const clipped = { start: Math.max(target.start, block.start), end: Math.min(target.end, block.end) };
+    const coversWholeBlock = clipped.start === block.start && clipped.end === block.end;
+    return clipped.start < clipped.end && !coversWholeBlock ? [clipped] : [];
+  });
+  const trimmed = trimEdgeBreaks(shift.positions, mergeRanges([...current.map(toMinuteRange), ...added]));
+  if (!trimmed) return null;
+  const { positions, breaks } = trimmed;
 
   const isSamePositions =
     positions.length === shift.positions.length &&

@@ -1,7 +1,7 @@
 import { applyBreakRange, getEffectiveBreaks, getWorkBlocks, type MinuteRange } from "@/src/domains/shift/breaks";
 import { DEFAULT_POSITION } from "@/src/domains/shift/constants";
 import { resolveUnassignedTargetPosition } from "@/src/domains/shift/operations";
-import { isCanonicalWorkPosition, isLegacyCompatibleWorkPosition } from "@/src/domains/shift/positions";
+import { isLegacyCompatibleWorkPosition } from "@/src/domains/shift/positions";
 import { listWorkSections, type RangeAssignment, resolveRangeAssignment } from "@/src/domains/shift/rangeAssignment";
 import { formatShiftClockTimeRange, minutesToTime, timeToMinutes } from "@/src/domains/shift/time";
 import type { PositionType, ShiftData } from "@/src/domains/shift/types";
@@ -78,10 +78,19 @@ export type RangeAssignMenuViewModel = {
   /**
    * 休憩の編集を開く項目の名前。勤務を選んでいる間は「休憩を追加」、休憩だけを選んでいる間は「休憩を変更」。
    * どちらも同じ編集を開き、その日の休憩をすべて足し引きできる。
+   * 押して選べる区間の全体、休憩の全体、バーの全体のどれとも違う範囲（ドラッグで一部だけを選んだ範囲）ではnullにし、項目を出さない。
    */
-  breakEditorLabel: string;
-  /** 削除する勤務の区間。 */
-  deleteTarget: { segmentIds: string[] } | null;
+  breakEditorLabel: string | null;
+  /**
+   * 選んだ範囲だけを削除する項目の、「を削除」の前に出す名前。範囲のポジション、「勤務」、「休憩」のどれか。
+   * 範囲がバーの端から端までのときと、ポジションの境目も休憩もないバーの一部を選んだときはnullにし、この項目を出さない。
+   */
+  rangeDeleteName: string | null;
+  /**
+   * その日の勤務をすべて削除する項目の名前。選んだ範囲だけを削除する項目と並べるときは「全削除」、範囲がバーの端から端までのときは「削除」。
+   * ポジションの境目も休憩もないバーの一部を選んだときはnullにし、削除の項目を1つも出さない。
+   */
+  allDeleteLabel: "削除" | "全削除" | null;
 };
 
 export const RANGE_BREAK_VALUE = "break";
@@ -103,10 +112,8 @@ const toCheckedPositionId = (positionId: string, positions: readonly PositionTyp
   positionId === DEFAULT_POSITION.id ? (resolveUnassignedTargetPosition(positions)?.id ?? positionId) : positionId;
 
 const WORK_LABEL = "勤務";
+const BREAK_LABEL = "休憩";
 const SHORTCUT_LIMIT = 9;
-
-const overlaps = (item: { start: string; end: string }, range: MinuteRange): boolean =>
-  timeToMinutes(item.start) < range.end && timeToMinutes(item.end) > range.start;
 
 /** 範囲がすべて勤務か、すべて休憩かを返す。混ざる範囲と、勤務の外を含む範囲はnull。ポジションの違いは見ない。 */
 const resolveWorkOrBreak = (shift: ShiftData, range: MinuteRange): "work" | "break" | null => {
@@ -122,16 +129,51 @@ const resolveWorkOrBreak = (shift: ShiftData, range: MinuteRange): "work" | "bre
   return kinds.size === 1 ? (sections[0]?.kind ?? null) : null;
 };
 
+/** 選んだ範囲が、バーのどこにあたるか。休憩の編集と削除の項目を、この値で出し分ける。 */
+const resolveRangeCoverage = (shift: ShiftData, range: MinuteRange, showsPositions: boolean) => {
+  const blocks = getWorkBlocks(shift);
+  const first = blocks[0];
+  const last = blocks.at(-1);
+  // 押して選べる区間。ポジションを塗り分けない表示では、ポジションの境目で区切らない。
+  const sections = listWorkSections(shift, { mergesAcrossPositions: !showsPositions });
+  const coversWholeBar =
+    first !== undefined && last !== undefined && range.start <= first.start && range.end >= last.end;
+  return {
+    hasWork: first !== undefined,
+    coversWholeBar,
+    /** 押して選べる区間（勤務か休憩）の全体か、バーの全体を選んでいるか。ドラッグで一部だけを選んだときはfalse。 */
+    selectsWhole:
+      coversWholeBar || sections.some((section) => section.start === range.start && section.end === range.end),
+    /** 区間が1つだけのバー（休憩がなく、ポジションの境目でも区切らないバー）か。 */
+    isSingleSection: sections.length === 1 && sections[0]?.kind === "work",
+  };
+};
+
+/** 削除の項目。範囲がバーの端から端までなら「削除」だけ、区間が1つだけのバーの一部なら出さない。 */
+const resolveDeleteItems = (
+  coverage: ReturnType<typeof resolveRangeCoverage>,
+  rangeName: string,
+): Pick<RangeAssignMenuViewModel, "rangeDeleteName" | "allDeleteLabel"> => {
+  if (!coverage.hasWork) return { rangeDeleteName: null, allDeleteLabel: null };
+  // 範囲だけを削除しても、すべてを削除しても同じになるため、「削除」だけを出す。
+  if (coverage.coversWholeBar) return { rangeDeleteName: null, allDeleteLabel: "削除" };
+  if (coverage.isSingleSection) return { rangeDeleteName: null, allDeleteLabel: null };
+  return { rangeDeleteName: rangeName, allDeleteLabel: "全削除" };
+};
+
 export const buildRangeAssignMenuViewModel = ({
   shift,
   range,
   positions,
+  allPositions = positions,
   showsPositions,
   solePosition = null,
 }: {
   shift: ShiftData;
   range: MinuteRange;
   positions: readonly PositionType[];
+  /** 削除済みのポジションを含む、店舗のポジション。選んだ範囲を削除する項目に、ポジションの名前を出すために使う。 */
+  allPositions?: readonly Pick<PositionType, "id" | "name">[];
   /** ポジションを塗り分ける表示（くわしく表示で、ポジションが2つ以上）ではtrue。 */
   showsPositions: boolean;
   /**
@@ -142,15 +184,14 @@ export const buildRangeAssignMenuViewModel = ({
 }): RangeAssignMenuViewModel => {
   const timeRange = { start: minutesToTime(range.start), end: minutesToTime(range.end) };
   const current = resolveRangeAssignment(shift, range);
-  const workSegments = shift.positions
-    .filter(isCanonicalWorkPosition)
-    .sort((a, b) => timeToMinutes(a.start) - timeToMinutes(b.start));
-  // ポジションを塗り分けない表示では、選んだ範囲を含むひと続きの勤務を、まとめて削除の対象にする。
-  const deleteRanges = showsPositions
-    ? [range]
-    : getWorkBlocks(shift).filter((block) => block.start < range.end && block.end > range.start);
-  const deleted = workSegments.filter((segment) => deleteRanges.some((item) => overlaps(segment, item)));
   const workOrBreak = resolveWorkOrBreak(shift, range);
+  // 選んだ範囲だけを削除する項目の名前。メニューの選択肢と同じ名前を使い、ポジションが混ざる範囲は「勤務」にする。
+  const positionName =
+    showsPositions && current?.kind === "position"
+      ? allPositions.find((position) => position.id === toCheckedPositionId(current.positionId, positions))?.name
+      : solePosition?.name;
+  const rangeName = workOrBreak === "break" ? BREAK_LABEL : (positionName ?? WORK_LABEL);
+  const coverage = resolveRangeCoverage(shift, range, showsPositions);
 
   const checkedValue = showsPositions
     ? current?.kind === "break"
@@ -175,7 +216,7 @@ export const buildRangeAssignMenuViewModel = ({
       shortcut: index < SHORTCUT_LIMIT ? String(index + 1) : null,
     })),
     isBreakDisabled: workOrBreak !== "break" && applyBreakRange(shift, timeRange) === null,
-    breakEditorLabel: workOrBreak === "break" ? "休憩を変更" : "休憩を追加",
-    deleteTarget: deleted.length > 0 ? { segmentIds: deleted.map((segment) => segment.id) } : null,
+    breakEditorLabel: coverage.selectsWhole ? (workOrBreak === "break" ? "休憩を変更" : "休憩を追加") : null,
+    ...resolveDeleteItems(coverage, rangeName),
   };
 };

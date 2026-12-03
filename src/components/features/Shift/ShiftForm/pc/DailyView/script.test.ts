@@ -125,8 +125,9 @@ describe("buildRangeAssignMenuViewModel", () => {
         { value: "position:kitchen", name: "キッチン", color: "#fb923c", shortcut: "2" },
       ],
       isBreakDisabled: false,
-      breakEditorLabel: "休憩を追加",
-      deleteTarget: { segmentIds: ["seg-10:00"] },
+      breakEditorLabel: null,
+      rangeDeleteName: "ホール",
+      allDeleteLabel: "全削除",
     });
   });
 
@@ -146,17 +147,29 @@ describe("buildRangeAssignMenuViewModel", () => {
     expect(build("12:00", "13:00")).toMatchObject({ checkedValue: "break", isBreakDisabled: false });
   });
 
-  it("休憩の編集を開く項目は、休憩だけを選んだ範囲では「変更」、勤務を含む範囲では「追加」と出す", () => {
+  it("休憩の編集を開く項目は、休憩の全体を選んだ範囲では「変更」、勤務の区間の全体を選んだ範囲では「追加」と出す", () => {
     expect(build("12:00", "13:00").breakEditorLabel).toBe("休憩を変更");
-    expect(build("12:30", "13:00").breakEditorLabel).toBe("休憩を変更");
-    expect(build("11:00", "13:00").breakEditorLabel).toBe("休憩を追加");
+    expect(build("10:00", "12:00").breakEditorLabel).toBe("休憩を追加");
     expect(buildWithoutPositions("12:00", "13:00").breakEditorLabel).toBe("休憩を変更");
   });
 
-  it("ポジションが混ざる範囲は、どれにもチェックを出さず、かかる区間をすべて削除の対象にする", () => {
+  it("休憩の編集を開く項目は、押して選べる区間の全体、休憩の全体、バーの全体のどれとも違う範囲では出さない", () => {
+    // 区間の一部、休憩の一部、勤務と休憩にまたがる一部。
+    expect(build("10:00", "11:30").breakEditorLabel).toBeNull();
+    expect(build("12:30", "13:00").breakEditorLabel).toBeNull();
+    expect(build("11:00", "13:00").breakEditorLabel).toBeNull();
+    // バーの全体は、ドラッグで選んでも出す。
+    expect(build("10:00", "18:00").breakEditorLabel).toBe("休憩を追加");
+    // 押して選べる区間は表示で変わる。ポジションを塗り分けない表示では、ホールとキッチンにまたがる13:00〜18:00が1つの区間になる。
+    expect(build("13:00", "18:00").breakEditorLabel).toBeNull();
+    expect(buildWithoutPositions("13:00", "18:00").breakEditorLabel).toBe("休憩を追加");
+  });
+
+  it("ポジションが混ざる範囲は、どれにもチェックを出さず、選んだ範囲を削除する項目を「勤務」の名前で出す", () => {
     expect(build("13:00", "15:00")).toMatchObject({
       checkedValue: null,
-      deleteTarget: { segmentIds: ["seg-10:00", "seg-14:00"] },
+      rangeDeleteName: "勤務",
+      allDeleteLabel: "全削除",
     });
   });
 
@@ -209,10 +222,74 @@ describe("buildRangeAssignMenuViewModel", () => {
       expect(buildWithoutPositions("12:00", "13:00").checkedValue).toBe("break");
       expect(buildWithoutPositions("11:00", "13:00").checkedValue).toBeNull();
     });
+  });
 
-    it("選んだ範囲を含むひと続きの勤務を、ポジションの違う区間もまとめて、削除の対象にする", () => {
-      expect(buildWithoutPositions("10:00", "11:30").deleteTarget).toEqual({
-        segmentIds: ["seg-10:00", "seg-14:00"],
+  describe("削除の項目", () => {
+    const deleteItems = (viewModel: ReturnType<typeof build>) => ({
+      rangeDeleteName: viewModel.rangeDeleteName,
+      allDeleteLabel: viewModel.allDeleteLabel,
+    });
+
+    it("休憩だけを選んだ範囲は、「休憩を削除」と「全削除」を出す", () => {
+      expect(deleteItems(build("12:00", "13:00"))).toEqual({ rangeDeleteName: "休憩", allDeleteLabel: "全削除" });
+      expect(deleteItems(buildWithoutPositions("12:00", "13:00"))).toEqual({
+        rangeDeleteName: "休憩",
+        allDeleteLabel: "全削除",
+      });
+    });
+
+    it("ポジションを塗り分けない表示は「勤務を削除」、くわしく表示のポジションが1つの店舗はそのポジションの名前で出す", () => {
+      expect(buildWithoutPositions("14:00", "18:00").rangeDeleteName).toBe("勤務");
+
+      const viewModel = buildRangeAssignMenuViewModel({
+        shift,
+        range: { start: timeToMinutes("14:00"), end: timeToMinutes("18:00") },
+        positions: [hall],
+        showsPositions: false,
+        solePosition: hall,
+      });
+
+      expect(viewModel.rangeDeleteName).toBe("ホール");
+    });
+
+    it("削除済みのポジションの範囲は、「（削除済み）」の付いた名前で出す", () => {
+      const viewModel = buildRangeAssignMenuViewModel({
+        shift,
+        range: { start: timeToMinutes("14:00"), end: timeToMinutes("18:00") },
+        positions: [hall],
+        allPositions: [hall, { id: kitchen.id, name: "キッチン（削除済み）" }],
+        showsPositions: true,
+      });
+
+      expect(viewModel.rangeDeleteName).toBe("キッチン（削除済み）");
+    });
+
+    it("範囲がバーの端から端までなら、「削除」だけを出す", () => {
+      expect(deleteItems(build("10:00", "18:00"))).toEqual({ rangeDeleteName: null, allDeleteLabel: "削除" });
+      expect(deleteItems(buildWithoutPositions("10:00", "18:00"))).toEqual({
+        rangeDeleteName: null,
+        allDeleteLabel: "削除",
+      });
+    });
+
+    it("ポジションの境目も休憩もないバーは、一部を選ぶと削除の項目を出さない", () => {
+      const workOnly = { ...shift, breaks: [] };
+      const buildWorkOnly = (start: string, end: string, showsPositions: boolean) =>
+        buildRangeAssignMenuViewModel({
+          shift: workOnly,
+          range: { start: timeToMinutes(start), end: timeToMinutes(end) },
+          positions: [hall, kitchen],
+          showsPositions,
+        });
+
+      // ポジションを塗り分けない表示では、ホールとキッチンの境目でバーを区切らない。
+      expect(deleteItems(buildWorkOnly("11:00", "12:00", false))).toEqual({
+        rangeDeleteName: null,
+        allDeleteLabel: null,
+      });
+      expect(deleteItems(buildWorkOnly("11:00", "12:00", true))).toEqual({
+        rangeDeleteName: "ホール",
+        allDeleteLabel: "全削除",
       });
     });
   });

@@ -11,7 +11,6 @@ import { removeDateOnlyAssignment, setDateOnlyAssignment } from "@/src/domains/s
 import {
   filterActivePositions,
   isPositionsUnsplit,
-  mergeAdjacentPositions,
   resolveDefaultPosition,
   resolveUnassignedTargetPosition,
   toDisplayShifts,
@@ -21,6 +20,7 @@ import { isCanonicalWorkPosition } from "@/src/domains/shift/positions";
 import {
   assignPositionToRange,
   closeGapsWithBreaks,
+  deleteRange,
   hasBreakInRange,
   type RangeAssignment,
   restoreWorkInRange,
@@ -260,30 +260,35 @@ export const clearShiftDraftPositionsAtom = atom(
   },
 );
 
-export const deleteShiftPositionAtom = atom(
+/**
+ * 勤務の選んだ範囲（分）を削除する。範囲を選んで開くメニューの、選んだ範囲だけを削除する項目で使う。
+ * 削除して勤務の頭かお尻に来た休憩は、その時間ごと削除する。休憩だけを選んだ範囲は、休憩の前の勤務と同じポジションで埋める。
+ * 勤務の間を削除してできた空きは、バーの見た目に合わせて休憩として持つ。何も変わらない場合は`unchanged`を返す。
+ */
+export const deleteShiftRangeAtom = atom(
   null,
-  (get, set, { shiftId, positionIds }: { shiftId: string; positionIds: string[] }): ShiftData | null => {
-    if (get(shiftConfigAtom).isReadOnly) return null;
+  (
+    get,
+    set,
+    { shiftId, range, segmentId }: { shiftId: string; range: MinuteRange; segmentId: string },
+  ): "changed" | "unchanged" => {
+    if (get(shiftConfigAtom).isReadOnly) return "unchanged";
+    const drafts = get(shiftDraftsAtom);
+    const shift = drafts.find((item) => item.id === shiftId);
+    const next = shift ? deleteRange({ shift, range, segmentId }) : null;
+    if (!shift || !next) return "unchanged";
 
-    const current = get(shiftDraftsAtom);
-    const target = current.find((shift) => shift.id === shiftId);
-    if (!target) return null;
-
-    const remaining = {
-      ...target,
-      positions: mergeAdjacentPositions(target.positions.filter((position) => !positionIds.includes(position.id))),
-    };
-    // 時刻を持つ勤務では、間の区間を消してできた空きを、バーの見た目に合わせて休憩として持つ。
-    const updatedShift =
-      get(shiftConfigAtom).submissionPattern.kind === "time"
-        ? closeGapsWithBreaks(remaining, `${shiftId}-gap-${Date.now()}`)
-        : remaining;
+    const { breaks: _breaks, ...rest } = shift;
+    const updated: ShiftData = closeGapsWithBreaks(
+      { ...rest, positions: next.positions, ...(next.breaks.length > 0 ? { breaks: next.breaks } : {}) },
+      `${segmentId}-gap`,
+    );
     commitShiftDrafts(
       get,
       set,
-      current.map((shift) => (shift.id === shiftId ? updatedShift : shift)),
+      drafts.map((item) => (item.id === shiftId ? updated : item)),
     );
-    return get(shiftDraftsAtom).find((shift) => shift.id === shiftId) ?? updatedShift;
+    return "changed";
   },
 );
 

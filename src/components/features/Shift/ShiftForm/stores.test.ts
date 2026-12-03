@@ -19,7 +19,7 @@ import {
   clearShiftDraftPositionsAtom,
   dailySortedStaffsAtom,
   dayStaffingViewByDateAtom,
-  deleteShiftPositionAtom,
+  deleteShiftRangeAtom,
   detailModeAtom,
   isBreakToolActiveAtom,
   isPositionSelectableAtom,
@@ -140,7 +140,7 @@ describe("ShiftForm draft intents", () => {
     expect(store.get(shiftsAtom)).toEqual([]);
   });
 
-  it("更新・ポジション削除・クリアをintent経由で反映する", () => {
+  it("更新・範囲の削除・クリアをintent経由で反映する", () => {
     const store = createShiftStore();
     const shift: ShiftData = {
       id: "shift-1",
@@ -169,8 +169,12 @@ describe("ShiftForm draft intents", () => {
     };
 
     store.set(upsertShiftDraftAtom, shift);
-    const afterDelete = store.set(deleteShiftPositionAtom, { shiftId: shift.id, positionIds: ["segment-1"] });
-    expect(afterDelete?.positions).toHaveLength(1);
+    const afterDelete = store.set(deleteShiftRangeAtom, {
+      shiftId: shift.id,
+      range: { start: timeToMinutes("09:00"), end: timeToMinutes("12:00") },
+      segmentId: "new",
+    });
+    expect(afterDelete).toBe("changed");
     expect(store.get(shiftsAtom)[0]?.positions).toHaveLength(1);
 
     store.set(clearShiftDraftPositionsAtom, { staffId: staff.id, date });
@@ -527,16 +531,21 @@ describe("勤務がなくなった日の休憩", () => {
     expect(store.get(shiftsAtom)).toStrictEqual([clearedDraft]);
   });
 
-  it("最後の勤務区間を削除すると、休憩も消え、戻り値にも残らない", () => {
+  it("範囲を削除して勤務がなくなると、休憩も消える", () => {
     const store = createDetailStore();
     const shift = draftWithBreak();
     store.set(replaceShiftDraftsAtom, [shift]);
+    const deleteRange = (start: string, end: string) =>
+      store.set(deleteShiftRangeAtom, {
+        shiftId: shift.id,
+        range: { start: timeToMinutes(start), end: timeToMinutes(end) },
+        segmentId: "new",
+      });
 
-    const afterFirst = store.set(deleteShiftPositionAtom, { shiftId: shift.id, positionIds: ["segment-1"] });
-    expect(afterFirst).toMatchObject({ breaks: [{ start: "13:00", end: "14:00" }] });
+    deleteRange("09:00", "12:00");
+    expect(store.get(shiftsAtom).map((item) => item.breaks)).toEqual([[{ start: "13:00", end: "14:00" }]]);
 
-    const afterLast = store.set(deleteShiftPositionAtom, { shiftId: shift.id, positionIds: ["segment-2"] });
-    expect(afterLast).toStrictEqual(clearedDraft);
+    deleteRange("12:00", "18:00");
     expect(store.get(shiftsAtom)).toStrictEqual([clearedDraft]);
   });
 
@@ -897,9 +906,13 @@ describe("閲覧専用のくわしく表示", () => {
     store.set(applyShiftDraftsAtom, () => []);
     store.set(upsertShiftDraftAtom, { ...shift, positions: [] });
     store.set(clearShiftDraftPositionsAtom, { staffId: staff.id, date });
-    const deleted = store.set(deleteShiftPositionAtom, { shiftId: shift.id, positionIds: ["segment-1"] });
+    const deleted = store.set(deleteShiftRangeAtom, {
+      shiftId: shift.id,
+      range: { start: timeToMinutes("09:00"), end: timeToMinutes("12:00") },
+      segmentId: "new",
+    });
 
-    expect(deleted).toBeNull();
+    expect(deleted).toBe("unchanged");
     expect(store.get(shiftsAtom)).toBe(shifts);
   });
 });
@@ -1129,7 +1142,11 @@ describe("勤務の間の空きを、休憩として持つ", () => {
     const shift = threeSegments();
     store.set(replaceShiftDraftsAtom, [shift]);
 
-    store.set(deleteShiftPositionAtom, { shiftId: shift.id, positionIds: ["segment-2"] });
+    store.set(deleteShiftRangeAtom, {
+      shiftId: shift.id,
+      range: { start: timeToMinutes("12:00"), end: timeToMinutes("14:00") },
+      segmentId: "new",
+    });
 
     const [updated] = store.get(shiftsAtom);
     expect(workOf(updated)).toEqual([["ホール", "09:00", "18:00"]]);
@@ -1141,7 +1158,11 @@ describe("勤務の間の空きを、休憩として持つ", () => {
     const shift = threeSegments();
     store.set(replaceShiftDraftsAtom, [shift]);
 
-    store.set(deleteShiftPositionAtom, { shiftId: shift.id, positionIds: ["segment-3"] });
+    store.set(deleteShiftRangeAtom, {
+      shiftId: shift.id,
+      range: { start: timeToMinutes("14:00"), end: timeToMinutes("18:00") },
+      segmentId: "new",
+    });
 
     const [updated] = store.get(shiftsAtom);
     expect(workOf(updated)).toEqual([

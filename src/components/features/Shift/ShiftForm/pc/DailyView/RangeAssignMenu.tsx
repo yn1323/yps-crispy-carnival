@@ -8,8 +8,10 @@ import {
   activePositionsAtom,
   assignShiftRangeAtom,
   breakEditorTargetAtom,
-  deleteShiftPositionAtom,
+  clearShiftDraftPositionsAtom,
+  deleteShiftRangeAtom,
   paintsPositionColorAtom,
+  shiftConfigAtom,
   usesPositionColorsAtom,
 } from "../../stores";
 import { buildRangeAssignMenuViewModel, RANGE_BREAK_VALUE, toRangeAssignment } from "./script";
@@ -30,26 +32,38 @@ type RangeAssignMenuProps = {
 };
 
 const EDIT_BREAKS_VALUE = "edit-breaks";
-const DELETE_VALUE = "delete";
+const DELETE_RANGE_VALUE = "delete-range";
+const DELETE_ALL_VALUE = "delete-all";
 const itemStyle = { cursor: "pointer", ps: 8, pe: 3, py: 2 } as const;
 
 /**
  * 勤務のバーの上で選んだ範囲に、ポジションまたは休憩を入れるメニュー。シンプル表示とくわしく表示で、同じメニューを使う。
  * ポジションを塗り分けない表示では、ポジションの代わりに「勤務」を出す。くわしく表示のポジションが1つの店舗では、「勤務」をそのポジションの名前と色で出す。
- * 勤務の削除と、時刻を指定して休憩を足し引きする編集を開く項目もここに置く。
+ * 時刻を指定して休憩を足し引きする編集を開く項目と、勤務の削除もここに置く。休憩の編集を開く項目は、ドラッグで区間の一部だけを選んだときは出さない。
+ * 削除は、選んだ範囲だけを削除する項目（「ホールを削除」など）と、その日の勤務をすべて削除する「全削除」に分ける。
+ * 選んだ範囲がバーの端から端までなら「削除」だけを出し、ポジションの境目も休憩もないバーの一部を選んだときは削除を出さない。
  */
 export const RangeAssignMenu = ({ shift, range, anchorRef, boundaryRef, onClose }: RangeAssignMenuProps) => {
   // 削除したあとも勤務が使っているポジションは、範囲へ入れる選択肢に出さない。
   const positions = useAtomValue(activePositionsAtom);
+  const allPositions = useAtomValue(shiftConfigAtom).positions;
   const assignShiftRange = useSetAtom(assignShiftRangeAtom);
-  const deleteShiftPosition = useSetAtom(deleteShiftPositionAtom);
+  const deleteShiftRange = useSetAtom(deleteShiftRangeAtom);
+  const clearShiftPositions = useSetAtom(clearShiftDraftPositionsAtom);
   const setBreakEditorTarget = useSetAtom(breakEditorTargetAtom);
   const contentRef = useRef<HTMLDivElement>(null);
   const showsPositions = useAtomValue(usesPositionColorsAtom);
   const paintsPositionColor = useAtomValue(paintsPositionColorAtom);
   // バーをポジションの色で塗っていて、塗り分けてはいない表示は、ポジションが1つの店舗のくわしく表示。
   const solePosition = paintsPositionColor && !showsPositions ? (positions[0] ?? null) : null;
-  const viewModel = buildRangeAssignMenuViewModel({ shift, range, positions, showsPositions, solePosition });
+  const viewModel = buildRangeAssignMenuViewModel({
+    shift,
+    range,
+    positions,
+    allPositions,
+    showsPositions,
+    solePosition,
+  });
 
   const assign = (value: string) => {
     assignShiftRange({
@@ -71,8 +85,12 @@ export const RangeAssignMenu = ({ shift, range, anchorRef, boundaryRef, onClose 
       setBreakEditorTarget({ staffId: shift.staffId, date: shift.date });
       return;
     }
-    if (value === DELETE_VALUE) {
-      deleteShiftPosition({ shiftId: shift.id, positionIds: viewModel.deleteTarget?.segmentIds ?? [] });
+    if (value === DELETE_RANGE_VALUE) {
+      deleteShiftRange({ shiftId: shift.id, range, segmentId: `segment-${Date.now()}` });
+      return;
+    }
+    if (value === DELETE_ALL_VALUE) {
+      clearShiftPositions({ staffId: shift.staffId, date: shift.date });
       return;
     }
     assign(value);
@@ -175,19 +193,45 @@ export const RangeAssignMenu = ({ shift, range, anchorRef, boundaryRef, onClose 
                 </Stack>
               </Menu.RadioItem>
             </Menu.RadioItemGroup>
-            <Menu.Separator />
-            <Menu.Item value={EDIT_BREAKS_VALUE} {...itemStyle} ps={3}>
-              <Icon boxSize={3.5} color="gray.600" aria-hidden>
-                <LuClock />
-              </Icon>
-              <Menu.ItemText fontSize="sm">{viewModel.breakEditorLabel}</Menu.ItemText>
-            </Menu.Item>
-            {viewModel.deleteTarget && (
-              <Menu.Item value={DELETE_VALUE} color="red.600" {...itemStyle} ps={3}>
+            {/* 区切りの下に出す項目がない場合は、区切りも出さない。 */}
+            {(viewModel.breakEditorLabel || viewModel.allDeleteLabel) && <Menu.Separator />}
+            {viewModel.breakEditorLabel && (
+              <Menu.Item value={EDIT_BREAKS_VALUE} {...itemStyle} ps={3}>
+                <Icon boxSize={3.5} color="gray.600" aria-hidden>
+                  <LuClock />
+                </Icon>
+                <Menu.ItemText fontSize="sm">{viewModel.breakEditorLabel}</Menu.ItemText>
+              </Menu.Item>
+            )}
+            {viewModel.rangeDeleteName && (
+              <Menu.Item
+                value={DELETE_RANGE_VALUE}
+                color="red.600"
+                {...itemStyle}
+                ps={3}
+                // 名前と「を削除」を分けて並べると、読み上げの名前の間に空白が入るため、続けた名前を付ける。
+                aria-label={`${viewModel.rangeDeleteName}を削除`}
+              >
                 <Icon boxSize={3.5} aria-hidden>
                   <LuTrash2 />
                 </Icon>
-                <Menu.ItemText fontSize="sm">削除</Menu.ItemText>
+                {/* ポジションの名前が長い場合は、名前だけを省略し、「を削除」は残す。 */}
+                <Menu.ItemText fontSize="sm" display="flex" minW={0}>
+                  <Box as="span" truncate>
+                    {viewModel.rangeDeleteName}
+                  </Box>
+                  <Box as="span" flexShrink={0}>
+                    を削除
+                  </Box>
+                </Menu.ItemText>
+              </Menu.Item>
+            )}
+            {viewModel.allDeleteLabel && (
+              <Menu.Item value={DELETE_ALL_VALUE} color="red.600" {...itemStyle} ps={3}>
+                <Icon boxSize={3.5} aria-hidden>
+                  <LuTrash2 />
+                </Icon>
+                <Menu.ItemText fontSize="sm">{viewModel.allDeleteLabel}</Menu.ItemText>
               </Menu.Item>
             )}
           </Menu.Content>

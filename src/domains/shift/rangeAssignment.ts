@@ -6,8 +6,9 @@ import {
   pruneBreaks,
   toMinuteRange,
   toTimeRange,
+  trimEdgeBreaks,
 } from "./breaks";
-import { mergeAdjacentPositions, paintPosition } from "./operations";
+import { erasePosition, mergeAdjacentPositions, paintPosition } from "./operations";
 import { isCanonicalWorkPosition } from "./positions";
 import { timeToMinutes } from "./time";
 import type { PositionSegment, PositionType, ShiftData, ShiftTimeRange } from "./types";
@@ -218,6 +219,46 @@ export const restoreWorkInRange = (params: {
       });
     }, shift);
   return { positions: mergeAdjacentPositions(filled.positions), breaks: removeBreakRange(shift, range) };
+};
+
+/**
+ * 選んだ範囲を削除した結果を返す。範囲を選んで開くメニューの、選んだ範囲だけを削除する項目で使う。
+ * 範囲に勤務がある場合は、範囲の勤務と休憩を削除する。削除して勤務の頭かお尻に来た休憩は、勤務ではないため、その時間ごと削除する。
+ * 範囲が休憩だけ（勤務の間の空きを含む）の場合は、範囲の休憩を外し、その休憩の前の勤務と同じポジションの勤務で埋める。
+ * 勤務と勤務の間にできた空きは、呼び出し側で`closeGapsWithBreaks`により休憩にする。範囲に勤務も休憩もない場合はnullを返す。
+ */
+export const deleteRange = (params: {
+  shift: ShiftData;
+  range: MinuteRange;
+  /** 休憩を埋めてできる区間のID。 */
+  segmentId: string;
+}): { positions: PositionSegment[]; breaks: ShiftTimeRange[] } | null => {
+  const { shift, range, segmentId } = params;
+  const sections = listWorkSections(shift).filter((section) => isNotEmpty(clip(section, range)));
+  const [first] = sections;
+  if (!first) return null;
+
+  if (sections.every((section) => section.kind === "break")) {
+    // 休憩は勤務の頭とお尻にはないため、休憩の開始の直前には必ず勤務がある。その勤務のポジションで埋める。
+    const previous = shift.positions
+      .filter(isCanonicalWorkPosition)
+      .find((segment) => timeToMinutes(segment.start) < first.start && timeToMinutes(segment.end) >= first.start);
+    if (!previous) return null;
+    const filled = paintPosition({
+      shift,
+      positionId: previous.positionId,
+      positionName: previous.positionName,
+      positionColor: previous.color,
+      startMinutes: range.start,
+      endMinutes: range.end,
+      segmentId,
+    });
+    return { positions: mergeAdjacentPositions(filled.positions), breaks: removeBreakRange(shift, range) };
+  }
+
+  const erased = erasePosition({ shift, startMinutes: range.start, endMinutes: range.end });
+  const trimmed = trimEdgeBreaks(erased.positions, removeBreakRange(shift, range).map(toMinuteRange));
+  return trimmed && { positions: mergeAdjacentPositions(trimmed.positions), breaks: trimmed.breaks };
 };
 
 /**

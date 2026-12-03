@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   assignPositionToRange,
   closeGapsWithBreaks,
+  deleteRange,
   findSelectionBoundsAt,
   findWorkSectionAt,
   hasBreakInRange,
@@ -496,6 +497,87 @@ describe("restoreWorkInRange", () => {
       ["ホール", "14:00", "18:00"],
     ]);
     expect(result.breaks).toEqual([{ start: "15:00", end: "15:30" }]);
+  });
+});
+
+describe("deleteRange", () => {
+  const remove = (shift: ShiftData, start: string, end: string) =>
+    deleteRange({ shift, range: minutes(start, end), segmentId: "new" });
+  // 9:00〜17:30の勤務で、12:15〜14:15が休憩。
+  const withBreak = () => day([segment(hall, "09:00", "17:30")], [{ start: "12:15", end: "14:15" }]);
+
+  it("お尻の勤務を削除すると、お尻に来た休憩も、その時間ごと削除する", () => {
+    const result = remove(withBreak(), "14:15", "17:30");
+
+    expect(toWork(result?.positions)).toEqual([["ホール", "09:00", "12:15"]]);
+    expect(result?.breaks).toEqual([]);
+  });
+
+  it("頭の勤務を削除すると、頭に来た休憩も、その時間ごと削除する", () => {
+    const result = remove(withBreak(), "09:00", "12:15");
+
+    expect(toWork(result?.positions)).toEqual([["ホール", "14:15", "17:30"]]);
+    expect(result?.breaks).toEqual([]);
+  });
+
+  it("勤務の途中を削除すると、選んだ範囲だけを削除し、前後の勤務と休憩は残す", () => {
+    const result = remove(withBreak(), "15:00", "16:00");
+
+    expect(toWork(result?.positions)).toEqual([
+      ["ホール", "09:00", "15:00"],
+      ["ホール", "16:00", "17:30"],
+    ]);
+    expect(result?.breaks).toEqual([{ start: "12:15", end: "14:15" }]);
+  });
+
+  it("休憩にかかる範囲は、範囲の中の休憩も削除し、削除した範囲に接して勤務の端に来た休憩は時間ごと削除する", () => {
+    // 11:00〜13:00を削除すると、残った休憩の13:00〜14:15が、後ろの勤務の頭に来る。
+    const result = remove(withBreak(), "11:00", "13:00");
+
+    expect(toWork(result?.positions)).toEqual([
+      ["ホール", "09:00", "11:00"],
+      ["ホール", "14:15", "17:30"],
+    ]);
+    expect(result?.breaks).toEqual([]);
+  });
+
+  it("休憩だけを選ぶと、休憩を外し、休憩の前の勤務と同じポジションで埋める", () => {
+    // 12:30〜13:30の休憩は、ホールとキッチンの境目をまたぐ。
+    const shift = day(
+      [segment(hall, "09:00", "13:00"), segment(kitchen, "13:00", "17:00")],
+      [{ start: "12:30", end: "13:30" }],
+    );
+
+    const result = remove(shift, "12:30", "13:30");
+
+    expect(toWork(result?.positions)).toEqual([
+      ["ホール", "09:00", "13:30"],
+      ["キッチン", "13:30", "17:00"],
+    ]);
+    expect(result?.breaks).toEqual([]);
+  });
+
+  it("休憩の一部だけを選ぶと、選んだ分だけ休憩を外し、残りの休憩は残す", () => {
+    const result = remove(withBreak(), "13:00", "14:15");
+
+    expect(toWork(result?.positions)).toEqual([["ホール", "09:00", "17:30"]]);
+    expect(result?.breaks).toEqual([{ start: "12:15", end: "13:00" }]);
+  });
+
+  it("勤務の間の空きを選ぶと、直前の勤務と同じポジションで埋める", () => {
+    const shift = day([segment(hall, "09:00", "12:00"), segment(kitchen, "14:00", "18:00")]);
+
+    const result = remove(shift, "12:00", "14:00");
+
+    expect(toWork(result?.positions)).toEqual([
+      ["ホール", "09:00", "14:00"],
+      ["キッチン", "14:00", "18:00"],
+    ]);
+    expect(result?.breaks).toEqual([]);
+  });
+
+  it("勤務も休憩もない範囲は、何も変えない", () => {
+    expect(remove(withBreak(), "18:00", "19:00")).toBeNull();
   });
 });
 
