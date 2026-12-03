@@ -3048,7 +3048,7 @@ describe("shiftBoard/mutations", () => {
       ).rejects.toThrow(ConvexError);
     });
 
-    it("休憩だけを変えて再通知すると、休憩を変えたスタッフだけを対象にする", async () => {
+    it("休憩だけを変えて再通知しても、通知の対象にしない。勤務の時刻を変えたスタッフだけを対象にする", async () => {
       const t = convexTest(schema, modules);
       const { shopId, recruitmentId, staffId1, staffId2 } = await setupTestData(t);
       const asManager = t.withIdentity({ subject: "user_manager" });
@@ -3070,10 +3070,24 @@ describe("shiftBoard/mutations", () => {
         asManager.mutation(api.shiftBoard.mutations.confirmRecruitment, { ...scope, recruitmentId, intent: "resend" }),
       ).resolves.toEqual({ status: "no_changes", notifiedStaffCount: 0 });
 
+      // 休憩は通知に出さないため、休憩だけを変えても再通知の対象にならない。
+      const lunch = [{ startTime: "14:00", endTime: "15:00" }];
       await asManager.mutation(api.shiftBoard.mutations.saveShiftAssignments, {
         ...scope,
         recruitmentId,
-        assignments: [{ ...assignments[0], breaks: [{ startTime: "14:00", endTime: "15:00" }] }, assignments[1]],
+        assignments: [{ ...assignments[0], breaks: lunch }, assignments[1]],
+      });
+      await expect(
+        asManager.mutation(api.shiftBoard.mutations.confirmRecruitment, { ...scope, recruitmentId, intent: "resend" }),
+      ).resolves.toEqual({ status: "no_changes", notifiedStaffCount: 0 });
+
+      await asManager.mutation(api.shiftBoard.mutations.saveShiftAssignments, {
+        ...scope,
+        recruitmentId,
+        assignments: [
+          { ...assignments[0], breaks: [{ startTime: "13:00", endTime: "14:00" }] },
+          { ...assignments[1], endTime: "21:00" },
+        ],
       });
       const result = await asManager.mutation(api.shiftBoard.mutations.confirmRecruitment, {
         ...scope,
@@ -3084,7 +3098,7 @@ describe("shiftBoard/mutations", () => {
       expect(result).toEqual({ status: "scheduled", notifiedStaffCount: 1 });
       const scheduled = await t.run(async (ctx) => await ctx.db.system.query("_scheduled_functions").collect());
       const resendJobs = scheduled.filter((job) => job.name === CONFIRMATION_EMAIL_JOB && job.args[0]?.isResend);
-      expect(resendJobs.map((job) => job.args[0]?.targetStaffIds)).toEqual([[staffId1]]);
+      expect(resendJobs.map((job) => job.args[0]?.targetStaffIds)).toEqual([[staffId2]]);
     });
 
     describe("確定した時点の必要人数", () => {

@@ -108,29 +108,49 @@ describe("confirmationSnapshots", () => {
     it.each([
       { name: "時間指定", canonicalizeTime: true },
       { name: "時間指定以外", canonicalizeTime: false },
-    ])("$name: 休憩を足す・変える・消すと、snapshotが一致しなくなる", ({ canonicalizeTime }) => {
-      const legacySnapshot = { assignments: [withoutBreaks], signature: legacySignature };
+    ])(
+      "$name: 休憩を足す・変える・消しても、休憩だけの違いではsnapshotは一致したままである",
+      ({ canonicalizeTime }) => {
+        const legacySnapshot = { assignments: [withoutBreaks], signature: legacySignature };
+        const withLunch = [{ ...withoutBreaks, breaks: [lunch] }];
+        const lunchSnapshot = { assignments: withLunch, signature: buildConfirmationSnapshotSignature(withLunch) };
+
+        // 保存するsnapshotは休憩を持つ。比べるときだけ休憩を除く。
+        expect(lunchSnapshot.signature).not.toBe(legacySignature);
+        expect(hasValidConfirmationSnapshotSignature(lunchSnapshot)).toBe(true);
+        expect(confirmationSnapshotMatchesAssignments(legacySnapshot, withLunch, canonicalizeTime)).toBe(true);
+        expect(
+          confirmationSnapshotMatchesAssignments(
+            lunchSnapshot,
+            [{ ...withoutBreaks, breaks: [{ startTime: "12:00", endTime: "12:45" }] }],
+            canonicalizeTime,
+          ),
+        ).toBe(true);
+        expect(
+          confirmationSnapshotMatchesAssignments(
+            lunchSnapshot,
+            [{ ...withoutBreaks, breaks: [lunch, tea] }],
+            canonicalizeTime,
+          ),
+        ).toBe(true);
+        expect(confirmationSnapshotMatchesAssignments(lunchSnapshot, [withoutBreaks], canonicalizeTime)).toBe(true);
+      },
+    );
+
+    it.each([
+      { name: "時間指定", canonicalizeTime: true },
+      { name: "時間指定以外", canonicalizeTime: false },
+    ])("$name: 休憩つきのsnapshotでも、勤務の時刻が変わればsnapshotは一致しなくなる", ({ canonicalizeTime }) => {
       const withLunch = [{ ...withoutBreaks, breaks: [lunch] }];
       const lunchSnapshot = { assignments: withLunch, signature: buildConfirmationSnapshotSignature(withLunch) };
 
-      expect(lunchSnapshot.signature).not.toBe(legacySignature);
-      expect(confirmationSnapshotMatchesAssignments(legacySnapshot, withLunch, canonicalizeTime)).toBe(false);
       expect(
         confirmationSnapshotMatchesAssignments(
           lunchSnapshot,
-          [{ ...withoutBreaks, breaks: [{ startTime: "12:00", endTime: "12:45" }] }],
+          [{ ...withoutBreaks, endTime: "19:00", breaks: [lunch] }],
           canonicalizeTime,
         ),
       ).toBe(false);
-      expect(
-        confirmationSnapshotMatchesAssignments(
-          lunchSnapshot,
-          [{ ...withoutBreaks, breaks: [lunch, tea] }],
-          canonicalizeTime,
-        ),
-      ).toBe(false);
-      expect(confirmationSnapshotMatchesAssignments(lunchSnapshot, [withoutBreaks], canonicalizeTime)).toBe(false);
-      expect(confirmationSnapshotMatchesAssignments(lunchSnapshot, withLunch, canonicalizeTime)).toBe(true);
     });
 
     it.each([

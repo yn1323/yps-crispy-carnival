@@ -87,7 +87,12 @@ export function hasValidConfirmationSnapshotSignature(args: {
   return args.signature === buildConfirmationSnapshotSignature(args.assignments);
 }
 
-/** raw signatureが正しい保存済みsnapshotだけを、勤務内容の意味で比較する。 */
+// 休憩はスタッフへの通知に出さないため、休憩だけの違いは変更として扱わない。
+function omitBreaks(assignments: ConfirmationSnapshotAssignment[]): ConfirmationSnapshotAssignment[] {
+  return assignments.map(({ breaks: _breaks, ...assignment }) => assignment);
+}
+
+/** raw signatureが正しい保存済みsnapshotだけを、休憩を除いた勤務内容の意味で比較する。 */
 export function confirmationSnapshotMatchesAssignments(
   snapshot: { assignments: ConfirmationSnapshotAssignment[]; signature: string },
   currentAssignments: ConfirmationSnapshotAssignment[],
@@ -95,11 +100,11 @@ export function confirmationSnapshotMatchesAssignments(
 ): boolean {
   if (!hasValidConfirmationSnapshotSignature(snapshot)) return false;
   const snapshotAssignments = canonicalizeTime
-    ? canonicalizeConfirmationSnapshotAssignments(snapshot.assignments)
-    : normalizeConfirmationSnapshotAssignments(snapshot.assignments);
+    ? canonicalizeConfirmationSnapshotAssignments(omitBreaks(snapshot.assignments))
+    : normalizeConfirmationSnapshotAssignments(omitBreaks(snapshot.assignments));
   const normalizedCurrentAssignments = canonicalizeTime
-    ? canonicalizeConfirmationSnapshotAssignments(currentAssignments)
-    : normalizeConfirmationSnapshotAssignments(currentAssignments);
+    ? canonicalizeConfirmationSnapshotAssignments(omitBreaks(currentAssignments))
+    : normalizeConfirmationSnapshotAssignments(omitBreaks(currentAssignments));
   return canonicalizeTime
     ? JSON.stringify(snapshotAssignments) === JSON.stringify(normalizedCurrentAssignments)
     : buildConfirmationSnapshotSignature(snapshotAssignments) ===
