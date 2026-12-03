@@ -168,6 +168,7 @@ import type * as migrations_m041_line_common_links from "../migrations/m041_line
 import type * as migrations_m048_shops_unset_operating_status from "../migrations/m048_shops_unset_operating_status.js";
 import type * as migrations_m049_notification_outbox_shop_deleted_reason from "../migrations/m049_notification_outbox_shop_deleted_reason.js";
 import type * as migrations_m050_staffs_canonical_links_backfill from "../migrations/m050_staffs_canonical_links_backfill.js";
+import type * as migrations_m051_shops_add_work_position from "../migrations/m051_shops_add_work_position.js";
 import type * as migrations_organizationMigrationHelpers from "../migrations/organizationMigrationHelpers.js";
 import type * as narrowReadiness_queries from "../narrowReadiness/queries.js";
 import type * as nationalHoliday_mutations from "../nationalHoliday/mutations.js";
@@ -489,6 +490,7 @@ declare const fullApi: ApiFromModules<{
   "migrations/m048_shops_unset_operating_status": typeof migrations_m048_shops_unset_operating_status;
   "migrations/m049_notification_outbox_shop_deleted_reason": typeof migrations_m049_notification_outbox_shop_deleted_reason;
   "migrations/m050_staffs_canonical_links_backfill": typeof migrations_m050_staffs_canonical_links_backfill;
+  "migrations/m051_shops_add_work_position": typeof migrations_m051_shops_add_work_position;
   "migrations/organizationMigrationHelpers": typeof migrations_organizationMigrationHelpers;
   "narrowReadiness/queries": typeof narrowReadiness_queries;
   "nationalHoliday/mutations": typeof nationalHoliday_mutations;
