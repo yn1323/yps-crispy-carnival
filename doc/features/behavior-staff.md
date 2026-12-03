@@ -56,7 +56,7 @@ stateDiagram-v2
 |---|---|---|
 | 管理者手入力 | Dashboard「スタッフを追加する」→手入力（`addStaffs`、1回最大50名） | 即時 |
 | 本人QR/URL申請 | `/staff/register` → 管理者承認（`approveRequest`） | 管理者の承認 |
-| 登録済みスタッフの追加 | 追加ダイアログ「組織から探して追加する」（`addOrganizationPersonToShop`） | 即時 |
+| 登録済みスタッフの追加 | 追加ダイアログ「組織から探して追加する」で選び、「追加する」を押す（`addOrganizationPeopleToShop`、1回最大50名、全員を1つのtransactionで追加） | 「追加する」を押した時点 |
 
 ### 2.1 追加時のデシジョンテーブル（3経路共通）
 

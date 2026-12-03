@@ -15,6 +15,7 @@ import {
   ORGANIZATION_PERSON_REMOVAL_ASSIGNMENT_LIMIT,
   ORGANIZATION_USER_DETAIL_SHOP_SCAN_LIMIT,
   ORGANIZATION_USER_DETAIL_STAFF_SCAN_LIMIT,
+  STAFF_ADD_ENTRIES_MAX,
 } from "../constants";
 import {
   getOrganizationPersonLineState,
@@ -525,50 +526,68 @@ export const addStaffs = managerMutation({
   handler: addStaffEntries,
 });
 
-export const addOrganizationPersonToShop = managerMutation({
+export const addOrganizationPeopleToShop = managerMutation({
   args: {
-    personId: v.id("organizationPeople"),
+    personIds: v.array(v.id("organizationPeople")),
     requestId: v.string(),
   },
-  returns: v.object({ staffId: v.id("staffs") }),
+  returns: v.object({ staffIds: v.array(v.id("staffs")) }),
   handler: async (ctx, args) => {
     if (!ctx.organization || ctx.shop.organizationId !== ctx.organization._id) {
       throw new ConvexError("Not found");
     }
-
-    const person = await ctx.db.get(args.personId);
-    if (
-      !person ||
-      person.organizationId !== ctx.organization._id ||
-      person.status !== "active" ||
-      normalizeEmail(person.email) !== person.emailNormalized ||
-      !(await hasValidOrganizationPersonUserLifecycle(ctx, person))
-    ) {
-      throw new ConvexError("Not found");
+    if (args.personIds.length === 0) {
+      throw new ConvexError("追加するスタッフを選んでください。");
+    }
+    if (args.personIds.length > STAFF_ADD_ENTRIES_MAX) {
+      throw new ConvexError(`スタッフは一度に${STAFF_ADD_ENTRIES_MAX}件まで追加できます`);
+    }
+    if (new Set(args.personIds).size !== args.personIds.length) {
+      throw new ConvexError("同じスタッフが複数選ばれています。\n画面を更新して、もう一度お試しください。");
     }
 
+    const organizationId = ctx.organization._id;
+    const people: Doc<"organizationPeople">[] = [];
+    for (const personId of args.personIds) {
+      const person = await ctx.db.get(personId);
+      if (
+        !person ||
+        person.organizationId !== organizationId ||
+        person.status !== "active" ||
+        normalizeEmail(person.email) !== person.emailNormalized ||
+        !(await hasValidOrganizationPersonUserLifecycle(ctx, person))
+      ) {
+        throw new ConvexError("Not found");
+      }
+      people.push(person);
+    }
+
+    // 選んだ全員を1つのtransactionで追加し、途中で失敗したときは誰も追加しない。
     const result = await addStaffEntries(ctx, {
-      entries: [{ name: person.name, email: person.email }],
+      entries: people.map((person) => ({ name: person.name, email: person.email })),
       requestId: args.requestId,
     });
-    if (result.staffIds.length !== 1) {
+    if (result.staffIds.length !== people.length) {
       throw new ConvexError("スタッフの追加結果を確認できません。\n画面を更新して、もう一度お試しください。");
     }
-    const staffId = result.staffIds[0];
-    const staff = await ctx.db.get(staffId);
-    if (
-      !staff ||
-      staff.isDeleted ||
-      staff.shopId !== ctx.shop._id ||
-      staff.organizationId !== ctx.organization._id ||
-      staff.organizationPersonId !== person._id ||
-      staff.name !== person.name ||
-      staff.email !== person.emailNormalized ||
-      staff.emailNormalized !== person.emailNormalized
-    ) {
-      throw new ConvexError("スタッフの追加結果を確認できません。\n画面を更新して、もう一度お試しください。");
+    for (const [index, staffId] of result.staffIds.entries()) {
+      const person = people[index];
+      const staff = await ctx.db.get(staffId);
+      if (
+        !person ||
+        !staff ||
+        staff.isDeleted ||
+        staff.shopId !== ctx.shop._id ||
+        staff.organizationId !== organizationId ||
+        staff.organizationPersonId !== person._id ||
+        staff.name !== person.name ||
+        staff.email !== person.emailNormalized ||
+        staff.emailNormalized !== person.emailNormalized
+      ) {
+        throw new ConvexError("スタッフの追加結果を確認できません。\n画面を更新して、もう一度お試しください。");
+      }
     }
-    return { staffId };
+    return { staffIds: result.staffIds };
   },
 });
 
