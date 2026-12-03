@@ -73,11 +73,13 @@ export const MethodNavigationBehavior: Story = {
     const organizationActionArea = getActionArea(organizationDialog);
     const organizationActions = within(organizationActionArea).getAllByRole("button");
     await expect(organizationActionArea.querySelector('[data-dialog-action="start"]')).toBeInTheDocument();
-    await expect(organizationActionArea.querySelector('[data-dialog-action="end"]')).not.toBeInTheDocument();
-    await expect(organizationActions).toHaveLength(1);
-    await expect(organizationActions[0]).toHaveAccessibleName("戻る");
-    await userEvent.click(await page.findByRole("button", { name: "戻る" }));
-    await waitFor(() => expect(page.getByRole("button", { name: "組織から探して追加する" })).toHaveFocus());
+    await expect(organizationActionArea.querySelector('[data-dialog-action="end"]')).toBeInTheDocument();
+    await expect(organizationActions).toHaveLength(2);
+    await expect(organizationActions[0]).toHaveAccessibleName("キャンセル");
+    await expect(organizationActions[1]).toHaveAccessibleName("追加する");
+    await expect(organizationActions[1]).toBeDisabled();
+    await userEvent.click(organizationActions[0]);
+    await waitFor(() => expect(page.queryByRole("dialog", { name: "スタッフを追加" })).not.toBeInTheDocument());
   },
 };
 
@@ -150,8 +152,8 @@ function ProductionStaffInvitationHarness() {
     isConfirmingRegistrationLinkRotation: false,
     isRotatingRegistrationLink: false,
     isAddingStaffs: false,
-    addingOrganizationPersonId: null,
-    isAddingOrganizationPerson: false,
+    selectedOrganizationPersonIds: [],
+    isAddingOrganizationPeople: false,
     onOpen: openDialog,
     onClose: closeDialog,
     onSelectMethod: setSelectedMethod,
@@ -161,7 +163,9 @@ function ProductionStaffInvitationHarness() {
     onCancelRegistrationLinkRotation: noop,
     onRotateRegistrationLink: noop,
     onAddStaffs: noop,
-    onAddOrganizationPerson: noop,
+    onToggleOrganizationPerson: noop,
+    onSyncOrganizationPersonCandidates: noop,
+    onAddOrganizationPeople: noop,
   };
 
   return (
