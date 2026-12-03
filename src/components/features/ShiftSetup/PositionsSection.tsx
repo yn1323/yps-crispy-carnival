@@ -209,9 +209,6 @@ function PositionsForm({ positions, savedPositions, onSubmit }: FormProps) {
   return (
     <chakra.form id={FORM_ID} noValidate onSubmit={handleSubmit}>
       <Stack gap={4}>
-        <Text fontSize="sm" color="fg.muted">
-          左のアイコンをドラッグ＆ドロップで並び替えできます
-        </Text>
         <DndContext
           sensors={sensors}
           collisionDetection={closestCenter}
