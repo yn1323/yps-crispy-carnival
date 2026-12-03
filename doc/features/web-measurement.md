@@ -75,7 +75,7 @@ ApplicationがdataLayerへ追加するイベントは次に限定する。  `web
 | `shift_export` | シフト表のPDFまたはExcelを生成して保存を始めたとき | `format`（`pdf`、`xlsx`） |
 | `shift_auto_create_open` | シフト表で自動作成のダイアログを開いたとき | `reason`（募集期間に必要人数を決めた日が1日もなく、作れる勤務がないなら`requirement_missing`、それ以外は`none`）、`submission_pattern` |
 | `shift_auto_create` | 自動作成が終わったとき（成功、作れるシフトなし、失敗のどれでも1回） | `method`（`rule`、`ai`）、`result`（`created`、`empty`、`failed`）、`reason`（失敗の理由。成功と作れるシフトなしは`none`）、`includes_breaks`（`true`、`false`）、`submission_pattern`、`ai_called`（AIを呼んだか。希望シフトから作った場合と、メモのない募集などで決まった手順の下書きのままにした場合は`false`）、`changed_count`（AIが変えた勤務の件数。一から作る作り方では、AIが作った勤務の件数）、`count`（作った勤務の件数） |
-| `shift_setup_save` | 必要人数設定の保存に成功したとき | `sections`（保存した部分）、`position_count`（保存後の店舗のポジションの数） |
+| `shift_setup_save` | 必要人数設定の保存に成功したとき | `sections`（保存した部分）、`position_count`（保存後の店舗のポジションの数。「シンプル」表示だけが使う「シフト」は数えない） |
 | `shift_setup_assist` | 必要人数設定でAIの下書きを頼み、結果を受け取ったとき | `result`（`created`、`empty`、`failed`） |
 | `select_content` | アプリ内のヘルプへのリンク、必要人数設定への入口を押したとき、ヘルプのよくある質問を開いたとき、ヘルプの動画を再生したとき | `content_type`、`content_id` |
 | `trial_notice_view` | 無料トライアル終了の案内を表示したとき（段階ごと） | `stage`（`early`、`soon`、`last_day`） |
