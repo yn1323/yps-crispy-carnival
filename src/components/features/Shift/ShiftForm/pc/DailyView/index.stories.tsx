@@ -708,6 +708,7 @@ export const DetailRangeBreakInteractive: Story = {
 /**
  * メニューから休憩の編集を開き、休憩を足し、消せる。
  * 項目の名前は、勤務を選んでいる間は「休憩を追加」、休憩を選んでいる間は「休憩を変更」になる。
+ * 足した行は開始と終了が空欄で、両方を選ぶまで次の行を足せない。空欄の行は保存しない。
  */
 export const DetailEditBreaksInteractive: Story = {
   name: "Detail Edit Breaks Interactive",
@@ -719,12 +720,24 @@ export const DetailEditBreaksInteractive: Story = {
     const row = await findRow(canvasElement, "staff2");
     await expect(getBreakBars(row)).toHaveLength(0);
 
-    // 足す: 勤務の中央に1時間の休憩が入る。
+    // 足す: 足した行は空欄で、開始と終了の両方を選ぶまで次の行を足せない。
     await clickOnRow(row, "17:00");
     await userEvent.click((await findRangeMenu("12:00〜20:00")).getByRole("menuitem", { name: "休憩を追加" }));
     const addDialog = within(await body.findByRole("dialog"));
-    await userEvent.click(await addDialog.findByRole("button", { name: "休憩を追加" }));
+    const addButton = await addDialog.findByRole("button", { name: "休憩を追加" });
+    await userEvent.click(addButton);
     await expect(await addDialog.findByRole("group", { name: "休憩1" })).toBeInTheDocument();
+    await expect(addButton).toBeDisabled();
+    await userEvent.click(addDialog.getByRole("combobox", { name: "休憩1の開始時間" }));
+    await userEvent.click(await addDialog.findByRole("option", { name: "15:30" }));
+    await expect(addButton).toBeDisabled();
+    await userEvent.click(addDialog.getByRole("combobox", { name: "休憩1の終了時間" }));
+    await userEvent.click(await addDialog.findByRole("option", { name: "16:30" }));
+    await waitFor(() => expect(addButton).toBeEnabled());
+
+    // 空欄の行を残したまま「変更する」を押すと、空欄の行は無視して、入れた休憩だけを保存する。
+    await userEvent.click(addButton);
+    await expect(await addDialog.findByRole("group", { name: "休憩2" })).toBeInTheDocument();
     await userEvent.click(addDialog.getByRole("button", { name: "変更する" }));
     await waitFor(() => expect(body.queryByRole("dialog")).not.toBeInTheDocument());
     await waitFor(() => expect(getBreakBars(row)).toHaveLength(1));

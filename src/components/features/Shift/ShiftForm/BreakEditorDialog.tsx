@@ -23,6 +23,9 @@ const DEFAULT_BREAK_MINUTES = 60;
 
 type BreakRow = { key: number; start: string; end: string };
 
+/** 開始と終了の両方が入った行か。どちらかが空欄の行は、入力の途中として扱う。 */
+const isFilledBreakRow = (row: Pick<BreakRow, "start" | "end">) => row.start !== "" && row.end !== "";
+
 /**
  * 休憩を入れられる時刻の範囲。日付選択は1日のどこでも入れられる。
  * 時刻を持つ勤務は、勤務の開始より後、終了より前に入れるため、最初の開始と最後の終了の1刻み内側を範囲にする。
@@ -87,7 +90,7 @@ export const findBreakEditorError = (
   return isInsideWork ? null : "休憩は勤務の開始より後、終了より前にしてください";
 };
 
-/** 休憩を足したときの初期値。入れられる範囲の真ん中に、1時間（範囲が短ければその長さ）で入れる。 */
+/** スマートフォンの編集シートで休憩を足したときの初期値。入れられる範囲の真ん中に、1時間（範囲が短ければその長さ）で入れる。 */
 export const buildNewBreak = (range: { startMinutes: number; endMinutes: number }): ShiftTimeRange => {
   const length = Math.min(
     DEFAULT_BREAK_MINUTES,
@@ -155,8 +158,12 @@ export const BreakEditorDialog = () => {
     setError(null);
   };
 
+  // 空欄の行と、開始か終了の片方だけが入った行は、保存のときに無視する。
+  const filledRows = rows.filter(isFilledBreakRow);
+  const hasIncompleteRow = filledRows.length < rows.length;
+
   const handleSubmit = () => {
-    const nextError = findBreakEditorError(rows, shift, isDateOnly);
+    const nextError = findBreakEditorError(filledRows, shift, isDateOnly);
     if (nextError) {
       setError(nextError);
       return;
@@ -165,7 +172,7 @@ export const BreakEditorDialog = () => {
       staffId: target.staffId,
       date: target.date,
       // 重なる休憩と隣り合う休憩は、いちばん早い開始からいちばん遅い終了までの1つにまとめて入れる。
-      breaks: mergeBreaks(rows.map((row) => ({ start: row.start, end: row.end }))),
+      breaks: mergeBreaks(filledRows.map((row) => ({ start: row.start, end: row.end }))),
     });
     close();
   };
@@ -201,6 +208,7 @@ export const BreakEditorDialog = () => {
                     items={timeOptions}
                     value={row.start}
                     onChange={(value) => updateRow(row.key, { start: value })}
+                    placeholder=""
                     size="sm"
                     usePortal={false}
                   />
@@ -216,6 +224,7 @@ export const BreakEditorDialog = () => {
                     items={timeOptions}
                     value={row.end}
                     onChange={(value) => updateRow(row.key, { end: value })}
+                    placeholder=""
                     size="sm"
                     usePortal={false}
                   />
@@ -243,16 +252,17 @@ export const BreakEditorDialog = () => {
             {error}
           </Text>
         )}
-        <Flex direction="column" gap={1} align="flex-start">
+        {/* 足した行は開始と終了を空欄で出す。入力の途中の行がある間は、次の行を足せない。 */}
+        <Flex justify="flex-end">
           <Button
             type="button"
             size="sm"
             variant="outline"
+            disabled={hasIncompleteRow}
             onClick={() => {
-              const next = buildNewBreak(range);
               setRows((current) => [
                 ...current,
-                { key: Math.max(-1, ...current.map((row) => row.key)) + 1, start: next.start, end: next.end },
+                { key: Math.max(-1, ...current.map((row) => row.key)) + 1, start: "", end: "" },
               ]);
               setError(null);
             }}
