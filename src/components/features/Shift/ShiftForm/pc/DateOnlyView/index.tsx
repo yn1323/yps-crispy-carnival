@@ -10,6 +10,8 @@ import {
   activePositionsAtom,
   assignDateOnlyAtom,
   changeDateOnlyPositionAtom,
+  confirmationMarksAtom,
+  dateFocusRequestAtom,
   dayStaffingViewByDateAtom,
   isPositionSelectableAtom,
   issueCountByDateAtom,
@@ -24,6 +26,9 @@ import { DateOnlyTable } from "./DateOnlyTable";
 import { buildDateOnlyWeeks } from "./script";
 import { WeekPeriodBar } from "./WeekPeriodBar";
 import { WeekRail } from "./WeekRail";
+
+const findWeekIndexOfDate = (weeks: ReturnType<typeof buildDateOnlyWeeks>, iso: string) =>
+  weeks.findIndex((week) => week.dates.some((date) => date.inRange && date.iso === iso));
 
 export const DateOnlyView = () => {
   const config = useAtomValue(shiftConfigAtom);
@@ -53,15 +58,34 @@ export const DateOnlyView = () => {
   const visibleDates = selectedWeek?.dates ?? [];
   const selectedDate = useAtomValue(selectedDateAtom);
   const didInitWeek = useRef(false);
+  const dateFocusRequest = useAtomValue(dateFocusRequestAtom);
+  // 開く前に頼まれていた日は、開いたときの週を決めるのに使わない。
+  const handledDateFocusRequestRef = useRef(dateFocusRequest);
 
   useRestoreRememberedWorkPosition();
 
   useEffect(() => {
     if (didInitWeek.current || !selectedDate || weeks.length === 0) return;
     didInitWeek.current = true;
-    const index = weeks.findIndex((week) => week.dates.some((date) => date.inRange && date.iso === selectedDate));
+    const index = findWeekIndexOfDate(weeks, selectedDate);
     if (index > 0) setSelectedWeekIndex(index);
   }, [selectedDate, weeks]);
+
+  // 確認事項の一覧や通知の前の確認からある日を開いたときは、その日を含む週を出す。
+  // 週の一覧でほかの週へ移ったあとに、選んでいる日と同じ日を開いたときも、その日の週へ戻す。
+  useEffect(() => {
+    if (!dateFocusRequest || handledDateFocusRequestRef.current === dateFocusRequest) return;
+    handledDateFocusRequestRef.current = dateFocusRequest;
+    const index = findWeekIndexOfDate(weeks, dateFocusRequest.date);
+    if (index >= 0) setSelectedWeekIndex(index);
+  }, [dateFocusRequest, weeks]);
+
+  // 確定後に、表示中の週でシフトを前回の通知から変えた人。休み希望でもたたまず、頭文字の丸に点を出す。
+  const changedStaffIdsByDate = useAtomValue(confirmationMarksAtom)?.changedStaffIdsByDate;
+  const changedStaffIdsInWeek = useMemo(
+    () => new Set(visibleDates.flatMap((date) => [...(changedStaffIdsByDate?.get(date.iso) ?? [])])),
+    [changedStaffIdsByDate, visibleDates],
+  );
 
   const presentation = useMemo(
     () =>
@@ -75,9 +99,11 @@ export const DateOnlyView = () => {
         // ピルの中身には、削除したあとも勤務が使っているポジションも引く。打ち消し線で出すためである。
         positions: config.positions,
         getNote: allDateNotes.getNote,
+        changedStaffIds: changedStaffIdsInWeek,
       }),
     [
       allDateNotes.getNote,
+      changedStaffIdsInWeek,
       config.positions,
       holidays,
       isConfirmedDisplay,
@@ -116,9 +142,10 @@ export const DateOnlyView = () => {
         <WeekPeriodBar periodLabel={selectedWeek?.label ?? ""} fulfillment={fulfillment} />
         <Box flex={1} minH={0} overflow="auto" bg="gray.50" display="flex" flexDirection="column">
           <DateOnlyTable
-            // 「希望なし」のまとまりは、週を変えるたびに閉じた状態へ戻す。
+            // 「休み希望」のまとまりは、週を変えるたびに閉じた状態へ戻す。
             key={selectedWeek?.key}
             presentation={presentation}
+            changedStaffIdsInWeek={changedStaffIdsInWeek}
             staffing={staffing}
             staffingViews={staffingViews}
             isReadOnly={isReadOnly}

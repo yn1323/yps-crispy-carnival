@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, waitFor, within } from "storybook/test";
 import { ShiftForm } from "..";
 import {
+  confirmationMarksOf,
   desktopGlobals,
   fullscreenParameters,
   hideDateNotes,
@@ -107,6 +108,16 @@ export const DateNotesInteractive: Story = {
 /** 希望どおり、希望だけ、希望外、時間が重なる勤務パターンの両方への割り当て、休み希望、未提出を1日に持つ代表例。 */
 export const Board: Story = {
   args: shiftTypeBoardSimpleArgs,
+  globals: desktopGlobals,
+};
+
+/** 確定後に変えた日と人。「変更を通知」の右に人数、日付の左上と頭文字の丸の右上に緑の点を出す。 */
+export const ConfirmedWithChanges: Story = {
+  args: {
+    ...shiftTypeBoardSimpleArgs,
+    isConfirmed: true,
+    confirmationMarks: confirmationMarksOf({ "2026-12-16": ["matsumoto", "kimura"], "2026-12-18": ["mori"] }),
+  },
   globals: desktopGlobals,
 };
 

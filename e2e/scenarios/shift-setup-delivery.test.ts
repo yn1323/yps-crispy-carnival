@@ -54,7 +54,7 @@ test.describe("ポジションを分けたシフトの確定と閲覧", { tag: [
       await appShifts.goto(seed.organizationId);
       await appShifts.openRecruitment({ ...dates, shopName: SCENARIO_SHOP_NAME });
       await cells.assignDateOnlyWithPosition(STAFF_NAME, firstDate, NEW_POSITION_NAME);
-      await shiftBoard.confirm(1);
+      await shiftBoard.confirm();
       await shiftBoard.expectConfirmedStatus();
     });
 

@@ -35,6 +35,8 @@ vi.mock("@/convex/_generated/api", () => ({
     shiftSetup: { mutations: { applyDayTemplateToDates: "applyDayTemplateToDates" } },
   },
 }));
+// 前回の確定通知が届いていない人は、通知の前の確認を開いたときだけ読む。このテストでは読まない。
+vi.mock("@/src/hooks/useShopQuery", () => ({ useShopQuery: () => undefined }));
 vi.mock("@/src/hooks/useShopMutation", () => ({ useShopMutation: () => mocks.mutation }));
 vi.mock("@/src/components/shared/feedback", () => ({ showErrorToast: vi.fn(), showSuccessToast: vi.fn() }));
 vi.mock("@/src/components/ui/toaster", () => ({ toaster: { create: vi.fn() } }));

@@ -9,8 +9,9 @@ import {
   Stack,
   type SystemStyleObject,
   Text,
+  VisuallyHidden,
 } from "@chakra-ui/react";
-import { createContext, type KeyboardEvent, type ReactNode, type SyntheticEvent, useContext } from "react";
+import { createContext, type KeyboardEvent, type ReactNode, type SyntheticEvent, useContext, useId } from "react";
 import { LuCircleCheck, LuFileDown, LuSave, LuSend, LuTriangleAlert } from "react-icons/lu";
 import { Button } from "@/src/components/ui/Button";
 import { Tooltip } from "@/src/components/ui/tooltip";
@@ -230,8 +231,50 @@ export const StaffWarningIcon = ({ messages, openOn = "hover" }: { messages: str
   );
 };
 
-export const Avatar = ({ staff, size = 28 }: { staff: StaffType; size?: number }) => (
+/** 前回スタッフに通知した内容から変わった日と人に出す、緑の点の説明。PCではマウスを乗せると出す。 */
+export const CONFIRMATION_CHANGE_LABEL = "前回の通知から変わっています";
+const CONFIRMATION_CHANGE_DOT_BG = "teal.600";
+
+/**
+ * 前回スタッフに通知した内容から変わったことを示す緑の点。置く場所の左上か右上に重ねる。
+ * 重ねる先は`position: relative`にする。押せる要素の中に置くため、点そのものは押せず、読み上げもしない。
+ */
+export const ConfirmationChangeDot = ({
+  placement,
+  onDarkBackground = false,
+  size = 6,
+}: {
+  placement: { top: string; left?: string; right?: string };
+  /** 選んでいる日付のように、緑の地に置くときは白い点にする。 */
+  onDarkBackground?: boolean;
+  size?: number;
+}) => (
   <Box
+    as="span"
+    aria-hidden="true"
+    data-confirmation-change-dot=""
+    position="absolute"
+    zIndex={1}
+    boxSize={`${size}px`}
+    borderRadius="full"
+    bg={onDarkBackground ? "white" : CONFIRMATION_CHANGE_DOT_BG}
+    pointerEvents="none"
+    {...placement}
+  />
+);
+
+export const Avatar = ({
+  staff,
+  size = 28,
+  isChanged = false,
+}: {
+  staff: StaffType;
+  size?: number;
+  isChanged?: boolean;
+}) => (
+  <Box
+    position="relative"
+    title={isChanged ? CONFIRMATION_CHANGE_LABEL : undefined}
     style={{
       width: size,
       height: size,
@@ -248,8 +291,57 @@ export const Avatar = ({ staff, size = 28 }: { staff: StaffType; size?: number }
     }}
   >
     {staff.name.slice(0, 1)}
+    {isChanged && <ConfirmationAvatarDot />}
   </Box>
 );
+
+/**
+ * 頭文字の丸がない表（スマートフォンのパターン選択と日付選択）で、名前の左上に重ねる点。名前の開始位置は変えない。
+ * 名前の文字は長い名前を省略するために外側を隠すので、点は名前を囲む要素（`position: relative`）の先頭に置く。
+ */
+export const ConfirmationNameDot = () => <ConfirmationChangeDot placement={{ top: "-3px", left: "-9px" }} size={7} />;
+
+/** 頭文字の丸の右上に重ねる点。白い縁で丸と分ける。 */
+export const ConfirmationAvatarDot = () => (
+  <Box
+    as="span"
+    aria-hidden="true"
+    data-confirmation-change-dot=""
+    position="absolute"
+    top="-2px"
+    right="-2px"
+    boxSize="8px"
+    borderRadius="full"
+    bg={CONFIRMATION_CHANGE_DOT_BG}
+    boxShadow="0 0 0 2px white"
+    pointerEvents="none"
+  />
+);
+
+/** シフトが変わった人数。「変更を通知」の横に出す。読み上げは、置く側が説明として渡す。 */
+export const ChangedStaffCountPill = ({ count }: { count: number }) => (
+  <Box
+    as="span"
+    aria-hidden="true"
+    display="inline-flex"
+    alignItems="center"
+    flexShrink={0}
+    h="18px"
+    px="6px"
+    borderRadius="full"
+    bg={CONFIRMATION_CHANGE_DOT_BG}
+    color="white"
+    fontSize="11px"
+    fontWeight={700}
+    lineHeight={1}
+    fontVariantNumeric="tabular-nums"
+  >
+    {count}名
+  </Box>
+);
+
+/** 「変更を通知」の読み上げに添える説明。 */
+export const changedStaffCountDescription = (count: number) => `シフトが変わったスタッフ ${count}名`;
 
 export const ViewTabs = ({
   value,
@@ -485,6 +577,8 @@ type ConfirmButtonProps = {
   isConfirmed?: boolean;
   isConfirming?: boolean;
   onClick?: () => void;
+  /** 確定済みの募集で、前回の通知からシフトが変わった人数。1人以上のときだけ、ボタンの右に出す。 */
+  changedStaffCount?: number;
 };
 
 export const ConfirmButton = ({
@@ -492,7 +586,10 @@ export const ConfirmButton = ({
   isConfirmed = false,
   isConfirming = false,
   onClick,
+  changedStaffCount = 0,
 }: ConfirmButtonProps) => {
+  const countDescriptionId = useId();
+  const showsChangedStaffCount = isConfirmed && changedStaffCount > 0;
   const label = isConfirming
     ? compact
       ? "処理中"
@@ -507,34 +604,42 @@ export const ConfirmButton = ({
   // 確定済みの募集では、確定ではなく通知を送り直すため、送るアイコンにする。
   const LabelIcon = isConfirmed ? LuSend : LuCircleCheck;
   return (
-    <chakra.button
-      type="button"
-      data-tour="confirm-button"
-      onClick={isConfirming ? undefined : onClick}
-      disabled={isConfirming}
-      aria-busy={isConfirming}
-      bg={isConfirmed ? "white" : "#0d9488"}
-      transitionProperty="colors"
-      transitionDuration="faster"
-      _active={isConfirming ? undefined : { bg: isConfirmed ? "gray.100" : "#0f766e", transitionDuration: "0ms" }}
-      style={{
-        height: compact ? 28 : 32,
-        padding: compact ? "0 12px" : "0 16px",
-        color: isConfirmed ? "#0f766e" : "white",
-        border: isConfirmed ? "1px solid #0d9488" : "none",
-        borderRadius: 6,
-        cursor: isConfirming ? "wait" : "pointer",
-        fontSize: compact ? "var(--chakra-font-sizes-xs)" : "var(--chakra-font-sizes-sm)",
-        fontWeight: 600,
-        fontFamily: "inherit",
-        boxShadow: isConfirmed ? "none" : "0 1px 2px rgba(13,148,136,0.25)",
-        display: "inline-flex",
-        alignItems: "center",
-        gap: compact ? 4 : 6,
-      }}
-    >
-      <LabelIcon size={compact ? 14 : 16} aria-hidden="true" focusable="false" />
-      {label}
-    </chakra.button>
+    <>
+      <chakra.button
+        type="button"
+        data-tour="confirm-button"
+        onClick={isConfirming ? undefined : onClick}
+        disabled={isConfirming}
+        aria-busy={isConfirming}
+        aria-describedby={showsChangedStaffCount ? countDescriptionId : undefined}
+        bg={isConfirmed ? "white" : "#0d9488"}
+        transitionProperty="colors"
+        transitionDuration="faster"
+        _active={isConfirming ? undefined : { bg: isConfirmed ? "gray.100" : "#0f766e", transitionDuration: "0ms" }}
+        style={{
+          height: compact ? 28 : 32,
+          padding: compact ? "0 12px" : "0 16px",
+          color: isConfirmed ? "#0f766e" : "white",
+          border: isConfirmed ? "1px solid #0d9488" : "none",
+          borderRadius: 6,
+          cursor: isConfirming ? "wait" : "pointer",
+          fontSize: compact ? "var(--chakra-font-sizes-xs)" : "var(--chakra-font-sizes-sm)",
+          fontWeight: 600,
+          fontFamily: "inherit",
+          boxShadow: isConfirmed ? "none" : "0 1px 2px rgba(13,148,136,0.25)",
+          display: "inline-flex",
+          alignItems: "center",
+          gap: compact ? 4 : 6,
+        }}
+      >
+        <LabelIcon size={compact ? 14 : 16} aria-hidden="true" focusable="false" />
+        {label}
+        {showsChangedStaffCount && <ChangedStaffCountPill count={changedStaffCount} />}
+      </chakra.button>
+      {/* ボタンの名前は「変更を通知」のままにし、人数は説明として読み上げる。 */}
+      {showsChangedStaffCount && (
+        <VisuallyHidden id={countDescriptionId}>{changedStaffCountDescription(changedStaffCount)}</VisuallyHidden>
+      )}
+    </>
   );
 };

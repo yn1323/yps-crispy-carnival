@@ -1,8 +1,10 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, waitFor, within } from "storybook/test";
 import { ShiftForm } from "..";
+import { mockDates, mockShifts, mockStaffs } from "./fixtures";
 import {
   allPatternsArgs,
+  confirmationMarksOf,
   emptyOrAllUnsubmittedArgs,
   fullscreenParameters,
   halfHourBusinessHoursArgs,
@@ -73,6 +75,23 @@ export const TimeReadOnly: Story = {
 export const TimeConfirmed: Story = {
   name: "Confirmed",
   args: { ...allPatternsArgs, isConfirmed: true },
+};
+
+/** 確定後に変えた日と人。「変更を通知」の右に人数、日付の左上と頭文字の丸の右上に緑の点を出す。 */
+export const TimeConfirmedWithChanges: Story = {
+  name: "Confirmed With Changes",
+  args: {
+    ...allPatternsArgs,
+    // Fさんは1/21の休み希望で、前回の通知のあとに勤務を外した。変わった人なので、「休み希望」にたたまずに出す。
+    staffs: [...mockStaffs, { id: "staff6", name: "Fさん", isSubmitted: true }],
+    dates: mockDates,
+    initialShifts: mockShifts,
+    isConfirmed: true,
+    confirmationMarks: confirmationMarksOf({
+      "2026-01-21": ["staff1", "staff2", "staff6"],
+      "2026-01-23": ["staff4"],
+    }),
+  },
 };
 
 // 確定前バリデーションエラー: パネル＋DateRailバッジ＋該当行ハイライトの統合表示

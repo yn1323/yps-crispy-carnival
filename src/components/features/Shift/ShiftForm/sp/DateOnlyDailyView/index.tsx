@@ -11,7 +11,14 @@ import {
   PositionStaffingCount,
 } from "../../assignmentCellParts";
 import { ChromeCollapse } from "../../ChromeCollapse";
-import { DateIssueBadge, dateIssueBorderColor, ShiftFormScrollEnd, StaffWarningIcon } from "../../components";
+import {
+  ConfirmationChangeDot,
+  ConfirmationNameDot,
+  DateIssueBadge,
+  dateIssueBorderColor,
+  ShiftFormScrollEnd,
+  StaffWarningIcon,
+} from "../../components";
 import { DisplaySettingsMenu } from "../../DisplaySettingsMenu";
 import { useAllShiftDateNotes } from "../../dateNotes";
 import {
@@ -29,6 +36,8 @@ import {
   activePositionsAtom,
   assignDateOnlyAtom,
   changeDateOnlyPositionAtom,
+  confirmationChangedStaffIdsForSelectedDateAtom,
+  confirmationMarksAtom,
   dailySortedStaffsAtom,
   isPositionSelectableAtom,
   issueCountByDateAtom,
@@ -74,6 +83,9 @@ export const SPDateOnlyDailyView = () => {
   const staffingView = useDayStaffingView(activeDate);
   useLockedDailyStaffOrder(activeDate);
   useRestoreRememberedWorkPosition();
+  // 前回の通知からシフトが変わった人は、休み希望でもたたまない。
+  const changedStaffIdsByDate = useAtomValue(confirmationMarksAtom)?.changedStaffIdsByDate;
+  const changedStaffIds = changedStaffIdsByDate?.get(activeDate);
 
   const presentation = useMemo(
     () =>
@@ -87,9 +99,11 @@ export const SPDateOnlyDailyView = () => {
         // ピルの中身には、削除したあとも勤務が使っているポジションも引く。打ち消し線で出すためである。
         positions: config.positions,
         getNote: dateNotes.getNote,
+        changedStaffIds,
       }),
     [
       activeDate,
+      changedStaffIds,
       config.positions,
       dateNotes.getNote,
       isConfirmedDisplay,
@@ -281,6 +295,8 @@ const DateRail = ({
 }) => {
   const stripRef = useRef<HTMLDivElement>(null);
   useScrollDateIntoView(stripRef, selectedDate, "horizontal");
+  // 確定後に、前回の通知から変わった勤務がある日。日付の左上に点を出す。
+  const changedStaffIdsByDate = useAtomValue(confirmationMarksAtom)?.changedStaffIdsByDate;
 
   return (
     <Box
@@ -331,6 +347,9 @@ const DateRail = ({
               _focusVisible={{ outline: "2px solid", outlineColor: "teal.600", outlineOffset: "1px" }}
             >
               <DateIssueBadge issueCount={issueCount} warningCount={warningCount} />
+              {changedStaffIdsByDate?.has(iso) && (
+                <ConfirmationChangeDot placement={{ top: "5px", left: "5px" }} onDarkBackground={active} />
+              )}
               <Text
                 textStyle="md"
                 fontWeight={700}
@@ -416,51 +435,56 @@ const StaffRow = ({
   row: DateOnlyDayRowPresentation;
   isReadOnly: boolean;
   onPillClick: () => void;
-}) => (
-  <Flex
-    as="li"
-    align="center"
-    gap={3}
-    minH="56px"
-    px={4}
-    py={2}
-    borderBottomWidth="1px"
-    borderColor="gray.100"
-    data-tour={`shift-row-${row.staff.id}`}
-  >
-    <Box flex={1} minW={0}>
-      <Flex align="center" gap={2} minW={0}>
-        <Text textStyle="sm" fontWeight={600} color={row.isNameMuted ? "gray.500" : "gray.800"} truncate>
-          {row.staffName}
-        </Text>
-        {row.isUnsubmitted && (
-          <Text textStyle="2xs" fontWeight={600} flexShrink={0} style={{ color: "#b45309" }}>
-            未提出
+}) => {
+  // 確定後に、この日のシフトを前回の通知から変えた人。名前の左上に点を出す。
+  const isChanged = useAtomValue(confirmationChangedStaffIdsForSelectedDateAtom).has(row.staff.id);
+  return (
+    <Flex
+      as="li"
+      align="center"
+      gap={3}
+      minH="56px"
+      px={4}
+      py={2}
+      borderBottomWidth="1px"
+      borderColor="gray.100"
+      data-tour={`shift-row-${row.staff.id}`}
+    >
+      <Box flex={1} minW={0}>
+        <Flex align="center" gap={2} minW={0} position="relative">
+          {isChanged && <ConfirmationNameDot />}
+          <Text textStyle="sm" fontWeight={600} color={row.isNameMuted ? "gray.500" : "gray.800"} truncate>
+            {row.staffName}
           </Text>
-        )}
-        <StaffWarningIcon messages={row.cell.dot === null ? [] : row.cell.noticeTexts} openOn="tap" />
-      </Flex>
-      {row.note !== null && (
-        <Flex mt={1} gap={1.5} align="flex-start">
-          <Icon boxSize={3.5} mt="3px" color="gray.500" flexShrink={0}>
-            <LuMessageSquare aria-hidden />
-          </Icon>
-          <Text textStyle="xs" lineHeight={1.6} color="gray.700" minW={0} overflowWrap="anywhere">
-            <VisuallyHidden>連絡事項：</VisuallyHidden>
-            <span data-clarity-mask="true">{row.note}</span>
-          </Text>
+          {row.isUnsubmitted && (
+            <Text textStyle="2xs" fontWeight={600} flexShrink={0} style={{ color: "#b45309" }}>
+              未提出
+            </Text>
+          )}
+          <StaffWarningIcon messages={row.cell.dot === null ? [] : row.cell.noticeTexts} openOn="tap" />
         </Flex>
-      )}
-    </Box>
-    <Box w="96px" flexShrink={0}>
-      <AssignmentPill
-        // スマートフォンでは、ピルの右上の点を出さない。押しても理由が出せず、分からないためである。
-        // 確かめたいことは、名前の右の確認事項のアイコンにまとめる。
-        cell={{ ...row.cell, dot: null }}
-        size="list"
-        isInteractive={!isReadOnly}
-        onClick={isReadOnly ? undefined : onPillClick}
-      />
-    </Box>
-  </Flex>
-);
+        {row.note !== null && (
+          <Flex mt={1} gap={1.5} align="flex-start">
+            <Icon boxSize={3.5} mt="3px" color="gray.500" flexShrink={0}>
+              <LuMessageSquare aria-hidden />
+            </Icon>
+            <Text textStyle="xs" lineHeight={1.6} color="gray.700" minW={0} overflowWrap="anywhere">
+              <VisuallyHidden>連絡事項：</VisuallyHidden>
+              <span data-clarity-mask="true">{row.note}</span>
+            </Text>
+          </Flex>
+        )}
+      </Box>
+      <Box w="96px" flexShrink={0}>
+        <AssignmentPill
+          // スマートフォンでは、ピルの右上の点を出さない。押しても理由が出せず、分からないためである。
+          // 確かめたいことは、名前の右の確認事項のアイコンにまとめる。
+          cell={{ ...row.cell, dot: null }}
+          size="list"
+          isInteractive={!isReadOnly}
+          onClick={isReadOnly ? undefined : onPillClick}
+        />
+      </Box>
+    </Flex>
+  );
+};

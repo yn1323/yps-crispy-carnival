@@ -5,6 +5,7 @@ import {
   countStaffingByDay,
   countStaffingByShiftType,
   listNewcomerOnlyPeriods,
+  listShortagePeriods,
 } from "./staffing";
 import type { PositionSegment, ShiftData, StaffingBar } from "./types";
 
@@ -790,6 +791,139 @@ describe("listNewcomerOnlyPeriods", () => {
         positionIds,
         newcomerStaffIdsByPositionId: new Map(),
         pattern: timePattern,
+      }),
+    ).toEqual([]);
+  });
+});
+
+describe("listShortagePeriods", () => {
+  const on = (date: string, item: ShiftData): ShiftData => ({ ...item, id: `${item.id}-${date}`, date });
+  const bar = (start: string, end: string, positionId: string = HALL): StaffingBar => ({ positionId, start, end });
+  const timePattern = { kind: "time" as const, startMinutes: 9 * 60, endMinutes: 22 * 60 };
+
+  it("時間指定: 足りない時間を、日、ポジション、時間帯の単位で返し、足りない人数が同じまま続く時間は1件にまとめる", () => {
+    const result = listShortagePeriods({
+      shifts: [
+        on("2026-05-21", shift("a", [segment("09:00", "12:00", HALL)])),
+        on("2026-05-21", shift("b", [segment("17:00", "20:00", HALL)])),
+      ],
+      dates: ["2026-05-21", "2026-05-22"],
+      positionIds,
+      // ホールは9:00〜17:00に1人、17:00〜22:00に2人。キッチンと5/22は必要人数を決めていない。
+      requirementByDate: new Map([
+        ["2026-05-21", { kind: "bars" as const, bars: [bar("09:00", "22:00"), bar("17:00", "22:00")] }],
+      ]),
+      pattern: timePattern,
+    });
+
+    // 12:00〜17:00は0人に1人、17:00〜20:00は1人に2人で、どちらも1人足りない。
+    expect(result).toEqual([
+      { date: "2026-05-21", positionId: HALL, scope: { kind: "time", start: "12:00", end: "20:00" }, shortage: 1 },
+      { date: "2026-05-21", positionId: HALL, scope: { kind: "time", start: "20:00", end: "22:00" }, shortage: 2 },
+    ]);
+  });
+
+  it("時間指定: 休憩中の人は数えないため、休憩で足りなくなる時間も返す", () => {
+    const result = listShortagePeriods({
+      shifts: [shift("a", [segment("09:00", "18:00", HALL)], [{ start: "12:00", end: "13:00" }])],
+      dates: ["2026-05-21"],
+      positionIds,
+      requirementByDate: new Map([["2026-05-21", { kind: "bars" as const, bars: [bar("09:00", "18:00")] }]]),
+      pattern: timePattern,
+    });
+
+    expect(result).toEqual([
+      { date: "2026-05-21", positionId: HALL, scope: { kind: "time", start: "12:00", end: "13:00" }, shortage: 1 },
+    ]);
+  });
+
+  it("パターン選択: 足りない勤務パターンとポジションを返す", () => {
+    const early = { shiftTypeOptionId: "early" };
+    const late = { shiftTypeOptionId: "late" };
+    const result = listShortagePeriods({
+      shifts: [
+        shift("a", [segment("09:00", "15:00", HALL, early)]),
+        shift("b", [segment("09:00", "15:00", KITCHEN, early)]),
+        shift("c", [segment("15:00", "21:00", HALL, late)]),
+      ],
+      dates: ["2026-05-21"],
+      positionIds,
+      requirementByDate: new Map([
+        [
+          "2026-05-21",
+          {
+            kind: "slots" as const,
+            slots: [
+              {
+                key: { kind: "shiftType" as const, optionId: "early" },
+                requirements: [
+                  { positionId: HALL, count: 2 },
+                  { positionId: KITCHEN, count: 1 },
+                ],
+              },
+              { key: { kind: "shiftType" as const, optionId: "late" }, requirements: [{ positionId: HALL, count: 1 }] },
+            ],
+          },
+        ],
+      ]),
+      pattern: { kind: "shiftType", optionIds: ["early", "late"] },
+    });
+
+    expect(result).toEqual([
+      { date: "2026-05-21", positionId: HALL, scope: { kind: "shiftType", optionId: "early" }, shortage: 1 },
+    ]);
+  });
+
+  it("日付選択: 足りないポジションを1日の単位で返す", () => {
+    const result = listShortagePeriods({
+      shifts: [shift("a", [segment("09:00", "22:00", HALL)])],
+      dates: ["2026-05-21"],
+      positionIds,
+      requirementByDate: new Map([
+        [
+          "2026-05-21",
+          {
+            kind: "slots" as const,
+            slots: [
+              {
+                key: { kind: "allDay" as const },
+                requirements: [
+                  { positionId: HALL, count: 2 },
+                  { positionId: KITCHEN, count: 1 },
+                ],
+              },
+            ],
+          },
+        ],
+      ]),
+      pattern: { kind: "dateOnly" },
+    });
+
+    expect(result).toEqual([
+      { date: "2026-05-21", positionId: HALL, scope: { kind: "allDay" }, shortage: 1 },
+      { date: "2026-05-21", positionId: KITCHEN, scope: { kind: "allDay" }, shortage: 1 },
+    ]);
+  });
+
+  it("集め方と違う形の必要人数は数えない", () => {
+    const slots = [{ key: { kind: "allDay" as const }, requirements: [{ positionId: HALL, count: 1 }] }];
+
+    expect(
+      listShortagePeriods({
+        shifts: [],
+        dates: ["2026-05-21"],
+        positionIds,
+        requirementByDate: new Map([["2026-05-21", { kind: "slots" as const, slots }]]),
+        pattern: timePattern,
+      }),
+    ).toEqual([]);
+    expect(
+      listShortagePeriods({
+        shifts: [],
+        dates: ["2026-05-21"],
+        positionIds,
+        requirementByDate: new Map([["2026-05-21", { kind: "bars" as const, bars: [bar("09:00", "22:00")] }]]),
+        pattern: { kind: "dateOnly" },
       }),
     ).toEqual([]);
   });

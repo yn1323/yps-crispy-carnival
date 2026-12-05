@@ -1,9 +1,10 @@
 import { Box, chakra, Flex, Text, VisuallyHidden } from "@chakra-ui/react";
+import { useAtomValue } from "jotai";
 import { useState } from "react";
 import { getWeekdayLabel } from "@/src/domains/shift/date";
 import type { PositionType, StaffType } from "@/src/domains/shift/types";
 import { FoldedStaffGroupToggle, PositionStaffingCount } from "../../assignmentCellParts";
-import { Avatar, StaffWarningIcon } from "../../components";
+import { Avatar, CONFIRMATION_CHANGE_LABEL, ConfirmationChangeDot, StaffWarningIcon } from "../../components";
 import { ShiftDateNoteCornerMark, ShiftStaffNoteIcon } from "../../dateNotes";
 import {
   type DateOnlyCellPresentation,
@@ -15,6 +16,7 @@ import {
   toDateOnlyWeekWarningMessages,
 } from "../../dateOnlyPresentation";
 import type { DayStaffingView, PositionStaffingCountPresentation } from "../../staffingPresentation";
+import { confirmationMarksAtom } from "../../stores";
 import { getShiftWeekdayColor } from "../../weekdayPresentation";
 import { AssignmentCell } from "../PositionMenuCell";
 import { DayTemplateTrigger } from "./DayTemplateTrigger";
@@ -31,6 +33,8 @@ const INACTIVE_COLUMN_BG = "gray.100";
 
 type Props = {
   presentation: DateOnlyWeekPresentation;
+  /** 確定後に、表示中の週でシフトを前回の通知から変えた人。頭文字の丸に点を出す。 */
+  changedStaffIdsInWeek: ReadonlySet<string>;
   /** 日ごとの「配置/必要」。くわしく表示のときだけ渡す。 */
   staffing: DateOnlyStaffingPresentation | null;
   /** 日ごとの人数。その日のテンプレートのメニューに使う。 */
@@ -51,6 +55,7 @@ type Props = {
 
 export const DateOnlyTable = ({
   presentation,
+  changedStaffIdsInWeek,
   staffing,
   staffingViews,
   isReadOnly,
@@ -65,6 +70,8 @@ export const DateOnlyTable = ({
 }: Props) => {
   const { columns, rows, foldedGroup } = presentation;
   const [isFoldedGroupOpen, setFoldedGroupOpen] = useState(false);
+  // 確定後に、前回の通知から変わった勤務がある日。日付の見出しに点を出す。
+  const changedStaffIdsByDate = useAtomValue(confirmationMarksAtom)?.changedStaffIdsByDate;
   const tableMinWidth = STAFF_COL_WIDTH + columns.length * DATE_COL_MIN_WIDTH + (showsNoteColumn ? NOTE_COL_WIDTH : 0);
 
   const renderCell = (row: DateOnlyWeekRowPresentation, cell: DateOnlyCellPresentation) => (
@@ -81,8 +88,8 @@ export const DateOnlyTable = ({
   );
 
   const renderRow = (row: DateOnlyWeekRowPresentation) => (
-    <Box as="tr" key={row.key}>
-      <StaffCell row={row} />
+    <Box as="tr" key={row.key} data-tour={`shift-row-${row.staff.id}`}>
+      <StaffCell row={row} isChanged={changedStaffIdsInWeek.has(row.staff.id)} />
       {row.cells.map((cell) => (
         <Box
           as="td"
@@ -143,6 +150,7 @@ export const DateOnlyTable = ({
                 showsStaffing={staffing !== null}
                 showsDot={usesPositionColors}
                 staffingView={staffingViews.get(column.key)}
+                isChanged={changedStaffIdsByDate?.has(column.date.iso) ?? false}
               />
             ))}
             {showsNoteColumn && (
@@ -201,6 +209,7 @@ const DateHeaderCell = ({
   showsStaffing,
   showsDot,
   staffingView,
+  isChanged,
 }: {
   column: DateOnlyWeekColumnPresentation;
   /** その日の連絡事項の件数。読み上げにだけ使う。 */
@@ -211,18 +220,22 @@ const DateHeaderCell = ({
   showsStaffing: boolean;
   showsDot: boolean;
   staffingView: DayStaffingView | undefined;
+  /** 前回の通知から変わった勤務がある日。日付の左上に点を出す。 */
+  isChanged: boolean;
 }) => {
   const { date, status } = column;
   const isOpen = status === "open";
   const label = (
-    <Flex align="baseline" justify="center" gap="4px">
+    <Flex align="baseline" justify="center" gap="4px" title={isChanged ? CONFIRMATION_CHANGE_LABEL : undefined}>
       <Box
         as="span"
+        position="relative"
         textStyle="sm"
         fontWeight={700}
         color={isOpen ? "gray.800" : "gray.500"}
         fontVariantNumeric="tabular-nums"
       >
+        {isChanged && <ConfirmationChangeDot placement={{ top: "1px", left: "-8px" }} />}
         {Number(date.iso.slice(8))}
       </Box>
       <Box
@@ -288,7 +301,7 @@ const DateHeaderCell = ({
   );
 };
 
-const StaffCell = ({ row }: { row: DateOnlyWeekRowPresentation }) => (
+const StaffCell = ({ row, isChanged }: { row: DateOnlyWeekRowPresentation; isChanged: boolean }) => (
   <Box
     as="td"
     position="sticky"
@@ -302,7 +315,7 @@ const StaffCell = ({ row }: { row: DateOnlyWeekRowPresentation }) => (
     borderColor="gray.100"
   >
     <Flex align="center" gap={3} minW={0}>
-      <Avatar staff={row.staff} size={24} />
+      <Avatar staff={row.staff} size={24} isChanged={isChanged} />
       <Text textStyle="sm" fontWeight={500} color={row.isNameMuted ? "gray.500" : "gray.800"} flex={1} truncate>
         {row.staffName}
       </Text>

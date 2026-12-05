@@ -307,6 +307,7 @@ describe("computeAssignmentWarnings: 担当外のポジション（POSITION_UNAV
         date: "2026-01-20",
         staffId: "staff1",
         message: "担当外のポジションあり（キッチン）",
+        positionNames: ["キッチン"],
       },
     ]);
   });
@@ -370,6 +371,7 @@ describe("computeAssignmentWarnings: 担当外のポジション（POSITION_UNAV
         date: "2026-01-20",
         staffId: "staff1",
         message: "担当外のポジションあり（キッチン・レジ）",
+        positionNames: ["キッチン", "レジ"],
       },
     ]);
   });
@@ -415,6 +417,7 @@ describe("computeAssignmentWarnings: 担当外のポジション（POSITION_UNAV
         date: "2026-01-20",
         staffId: "staff1",
         message: "担当外のポジションあり（キッチン）",
+        positionNames: ["キッチン"],
       },
     ]);
   });
@@ -469,6 +472,7 @@ describe("computeAssignmentWarnings: 担当外のポジション（POSITION_UNAV
         date: "2026-01-23",
         staffId: "staff1",
         message: "担当外のポジションあり（キッチン）",
+        positionNames: ["キッチン"],
       },
     ]);
   });

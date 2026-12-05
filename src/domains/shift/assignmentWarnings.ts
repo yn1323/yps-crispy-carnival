@@ -18,6 +18,8 @@ export type AssignmentWarning = {
   date: string;
   staffId: string;
   message: string;
+  // 担当外のポジションの確認事項だけが持つ、担当外のポジションの名前。
+  positionNames?: string[];
 };
 
 export type AssignmentWarningPattern =
@@ -52,8 +54,14 @@ export function computeAssignmentWarnings(input: AssignmentWarningInput): Assign
     const work = shift.positions.filter(isCanonicalWorkPosition);
     if (work.length === 0) continue;
 
-    const add = (code: AssignmentWarningCode, message: string) =>
-      warnings.push({ code, date: shift.date, staffId: shift.staffId, message });
+    const add = (code: AssignmentWarningCode, message: string, positionNames?: string[]) =>
+      warnings.push({
+        code,
+        date: shift.date,
+        staffId: shift.staffId,
+        message,
+        ...(positionNames ? { positionNames } : {}),
+      });
 
     // 担当外のポジションは、希望との食い違いより先に知らせる。1セル1件の決まりは保つ。
     const staff = staffById.get(shift.staffId);
@@ -65,7 +73,7 @@ export function computeAssignmentWarnings(input: AssignmentWarningInput): Assign
       ),
     ];
     if (unavailableNames.length > 0) {
-      add("POSITION_UNAVAILABLE", `担当外のポジションあり（${unavailableNames.join("・")}）`);
+      add("POSITION_UNAVAILABLE", `担当外のポジションあり（${unavailableNames.join("・")}）`, unavailableNames);
       continue;
     }
 

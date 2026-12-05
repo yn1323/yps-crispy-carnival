@@ -9,6 +9,7 @@ import { TIME_AXIS_PADDING_PX } from "../../../constants";
 import { useAllShiftDateNotes, useShiftDateNotes } from "../../../dateNotes";
 import { buildStaffNamesLabel } from "../../../staffNamesLabel";
 import {
+  confirmationChangedStaffIdsForSelectedDateAtom,
   dailySortedStaffsAtom,
   detailModeAtom,
   hourWidthAtom,
@@ -41,6 +42,8 @@ export const ShiftGrid = ({ onShiftClick, onStaffNameClick }: ShiftGridProps) =>
   const shiftByStaffId = useAtomValue(shiftByStaffIdForSelectedDateAtom);
   const sortedStaffs = useAtomValue(dailySortedStaffsAtom);
   const issueStaffIds = useAtomValue(issueStaffIdSetForSelectedDateAtom);
+  // 確定後に、この日のシフトを前回の通知から変えた人。頭文字の丸に点を出す。
+  const changedStaffIds = useAtomValue(confirmationChangedStaffIdsForSelectedDateAtom);
   const warningMessagesByStaffId = useAtomValue(warningMessagesByStaffIdForSelectedDateAtom);
   const setHourWidth = useSetAtom(hourWidthAtom);
   const selectedDate = useAtomValue(selectedDateAtom);
@@ -50,7 +53,7 @@ export const ShiftGrid = ({ onShiftClick, onStaffNameClick }: ShiftGridProps) =>
   const { timeRange, isReadOnly, currentStaffId } = config;
 
   // 休み希望（提出済みで、その日の希望の時間がない）で、勤務も連絡事項もない人は、表の下にまとめてたたむ。
-  // 未提出の人はたたまない。スタッフ向けの確定シフトでは、全員を行に出す。
+  // 未提出の人と、前回の通知からシフトが変わった人はたたまない。スタッフ向けの確定シフトでは、全員を行に出す。
   const isConfirmedDisplay = config.displayMode === "confirmed";
   const isFolded = (staff: StaffType): boolean =>
     !isConfirmedDisplay &&
@@ -58,6 +61,7 @@ export const ShiftGrid = ({ onShiftClick, onStaffNameClick }: ShiftGridProps) =>
       shift: shiftByStaffId.get(staff.id),
       staff,
       hasNote: allDateNotes.getNote(staff.id, selectedDate) !== undefined,
+      isChanged: changedStaffIds.has(staff.id),
     });
   const visibleStaffs = sortedStaffs.filter((staff) => !isFolded(staff));
   const foldedStaffs = sortedStaffs.filter(isFolded);
@@ -185,6 +189,7 @@ export const ShiftGrid = ({ onShiftClick, onStaffNameClick }: ShiftGridProps) =>
         isCurrentStaff={staff.id === currentStaffId}
         isReadOnly={isReadOnly}
         hasError={issueStaffIds.has(staff.id)}
+        isChanged={changedStaffIds.has(staff.id)}
         warningMessages={warningMessagesByStaffId.get(staff.id) ?? EMPTY_WARNING_MESSAGES}
         onRowMouseDown={handleRowMouseDown}
         onRowMouseMoveForCursor={handleRowMouseMoveForCursor}

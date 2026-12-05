@@ -123,6 +123,17 @@ function AppShiftBoardQuery({
     `${organizationId}:${shopScope?.shopId ?? "none"}:${recruitmentId}`,
     queriedData,
   );
+  // 確定後に、前回スタッフに通知した勤務と比べて、通知していない変更を示す。確定前の募集では読まない。
+  const queriedConfirmationBaseline = useQuery(
+    api.shiftBoard.queries.getShiftConfirmationBaseline,
+    shopScope && data?.recruitment.status === "confirmed"
+      ? {
+          shopId: shopScope.shopId,
+          expectedOrganizationId: organizationDocumentId,
+          recruitmentId: recruitmentDocumentId,
+        }
+      : "skip",
+  );
   if (shopScope === undefined) {
     return <ShiftoriLoading variant="section" message="Loading..." minH="full" />;
   }
@@ -159,6 +170,7 @@ function AppShiftBoardQuery({
           dateNotes={queriedDateNotes === undefined ? "loading" : (queriedDateNotes ?? [])}
           staffing={queriedStaffing ?? undefined}
           recruitmentId={recruitmentDocumentId}
+          confirmationBaseline={queriedConfirmationBaseline}
           layout="app"
           onChromeHiddenChange={onChromeHiddenChange}
           header={{

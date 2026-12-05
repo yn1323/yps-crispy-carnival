@@ -1,11 +1,22 @@
 import { Box, Flex, Text } from "@chakra-ui/react";
 import { useAtomValue } from "jotai";
 import { isUnassignedPositionSegment } from "@/src/domains/shift/operations";
-import { IssueDot, issueToneEmphasis, resolveIssueTone, StaffWarningIcon } from "../../components";
+import {
+  ConfirmationAvatarDot,
+  IssueDot,
+  issueToneEmphasis,
+  resolveIssueTone,
+  StaffWarningIcon,
+} from "../../components";
 import { ShiftDateNoteBlock, ShiftStaffNoteIcon } from "../../dateNotes";
 import { PositionMark } from "../../detailParts";
 import { getSPCardPaddingXPx, SP_CARD_BORDER_PX } from "../../spTimelineScale";
-import { detailModeAtom, paintsPositionColorAtom, usesPositionColorsAtom } from "../../stores";
+import {
+  confirmationChangedStaffIdsForSelectedDateAtom,
+  detailModeAtom,
+  paintsPositionColorAtom,
+  usesPositionColorsAtom,
+} from "../../stores";
 import type { SPDailyCardViewModel, SPDailyDetailItem } from "./script";
 
 const STRIPE_STYLE = {
@@ -69,8 +80,9 @@ export const SectionHeader = ({ label, count, hint }: { label: string; count: nu
   </Flex>
 );
 
-const Avatar = ({ name, size = 28 }: { name: string; size?: number }) => (
+const Avatar = ({ name, size = 28, isChanged = false }: { name: string; size?: number; isChanged?: boolean }) => (
   <Box
+    position="relative"
     style={{
       width: size,
       height: size,
@@ -86,6 +98,7 @@ const Avatar = ({ name, size = 28 }: { name: string; size?: number }) => (
     }}
   >
     {name.slice(0, 1)}
+    {isChanged && <ConfirmationAvatarDot />}
   </Box>
 );
 
@@ -111,6 +124,8 @@ export const SPDailyCard = ({
   noteDate,
 }: DailyCardProps) => {
   const detailMode = useAtomValue(detailModeAtom);
+  // 確定後に、この日のシフトを前回の通知から変えた人。頭文字の丸に点を出す。
+  const isChanged = useAtomValue(confirmationChangedStaffIdsForSelectedDateAtom).has(staffId);
   const usesPositionColors = useAtomValue(usesPositionColorsAtom);
   const paintsPositionColor = useAtomValue(paintsPositionColorAtom);
   const tone = resolveIssueTone(hasError, false);
@@ -156,7 +171,7 @@ export const SPDailyCard = ({
     >
       <Flex align="center" gap={2} mb={2}>
         {tone && <IssueDot tone={tone} />}
-        <Avatar name={staffName} size={28} />
+        <Avatar name={staffName} size={28} isChanged={isChanged} />
         <Box textStyle="sm" fontWeight={600} color="gray.800" flex={1} minW={0} truncate>
           {staffName}
         </Box>
@@ -278,6 +293,8 @@ export const SPOffCard = ({
 }) => {
   const tone = resolveIssueTone(hasError, false);
   const emphasis = issueToneEmphasis(tone);
+  // 確定後に、この日のシフトを前回の通知から変えた人。頭文字の丸に点を出す。
+  const isChanged = useAtomValue(confirmationChangedStaffIdsForSelectedDateAtom).has(staffId);
   return (
     <Box
       role={isReadOnly ? undefined : "button"}
@@ -310,7 +327,7 @@ export const SPOffCard = ({
     >
       <Flex align="center" gap="10px">
         {tone && <IssueDot tone={tone} />}
-        <Avatar name={staffName} size={24} />
+        <Avatar name={staffName} size={24} isChanged={isChanged} />
         <Box textStyle="sm" fontWeight={600} color="gray.600" flex={1} minW={0} truncate>
           {staffName}
         </Box>

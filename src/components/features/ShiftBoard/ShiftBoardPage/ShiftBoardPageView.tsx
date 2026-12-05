@@ -7,6 +7,7 @@ import { ConfirmShiftContent } from "@/src/components/shared/ShiftConfirmationCo
 import { HEADER_HEIGHT } from "@/src/components/templates/Header";
 import { Button } from "@/src/components/ui/Button";
 import { Dialog } from "@/src/components/ui/Dialog";
+import { ShiftoriLoading } from "@/src/components/ui/ShiftoriLoading";
 import { RemindUnsubmittedContent } from "../RemindUnsubmittedContent";
 import { UnsavedChangesDialog } from "../UnsavedChangesDialog";
 import type { ShiftBoardPageViewProps } from "./types";
@@ -152,6 +153,8 @@ export const ShiftBoardPageView = ({
           onDetailModeChange={shiftForm.canSwitchDetailMode ? intents.onDetailModeChange : undefined}
           detailActions={shiftForm.detailActions}
           applyShiftsRef={shiftForm.applyShiftsRef}
+          confirmationMarks={shiftForm.confirmationMarks}
+          focusCellRef={shiftForm.focusCellRef}
           onChromeHiddenChange={onChromeHiddenChange}
           onDismissValidationIssues={intents.onDismissValidationIssues}
           header={layout === "app" ? header : undefined}
@@ -167,21 +170,37 @@ export const ShiftBoardPageView = ({
         title={confirmDialog.title}
         isOpen={confirmDialog.isOpen}
         onOpenChange={intents.onConfirmDialogOpenChange}
-        onSubmit={intents.onConfirmDialogSubmit}
+        // 送るものがないときは、「閉じる」だけにする。
+        onSubmit={confirmDialog.hasSubmit ? intents.onConfirmDialogSubmit : undefined}
         submitLabel={confirmDialog.submitLabel}
         onClose={intents.onCloseConfirmDialog}
         isLoading={shiftForm.isConfirming}
-        isSubmitDisabled={viewModel.isReadOnly || shiftForm.isConfirming}
+        isSubmitDisabled={viewModel.isReadOnly || shiftForm.isConfirming || confirmDialog.isCheckingResendTargets}
+        // 一覧が長くなっても確定の操作が画面の外へ出ないよう、本文だけをスクロールさせる。
+        mobileFullScreen
+        maxW={{ md: "560px" }}
+        maxH={{ md: "85dvh" }}
+        // 「ほか○名を見る」で開いた一覧は、開き直したときに閉じた形へ戻す。
+        unmountOnExit
+        // 本文の先頭から押せる行が並ぶため、開いたときは行ではなく確認全体へフォーカスを置く。
+        focusContentOnOpen
       >
-        <ConfirmShiftContent
-          staffCount={confirmDialog.staffCount}
-          periodLabel={viewModel.periodLabel}
-          warnings={confirmDialog.warnings}
-          newcomerOnlyItems={confirmDialog.newcomerOnlyItems}
-          unsubmittedNames={confirmDialog.unsubmittedNames}
-          hasUnsubmittedManager={confirmDialog.hasUnsubmittedManager}
-          isResend={viewModel.isConfirmed}
-        />
+        {confirmDialog.noChangesMessage !== null ? (
+          <Text fontSize="sm" lineHeight="tall">
+            {confirmDialog.noChangesMessage}
+          </Text>
+        ) : confirmDialog.isCheckingResendTargets ? (
+          <ShiftoriLoading variant="compact" />
+        ) : (
+          <ConfirmShiftContent
+            description={confirmDialog.description ?? undefined}
+            unsubmittedNames={confirmDialog.unsubmittedNames}
+            changes={confirmDialog.changes}
+            requestMismatches={confirmDialog.requestMismatches}
+            staffingItems={confirmDialog.staffingItems}
+            onSelect={intents.onSelectConfirmationItem}
+          />
+        )}
       </Dialog>
 
       <Dialog

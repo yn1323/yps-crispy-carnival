@@ -263,13 +263,13 @@ export const PCNewcomerOnlyConfirm: Story = {
     await userEvent.click(await canvas.findByRole("button", { name: "確定" }));
 
     const dialog = within(await screen.findByRole("dialog", { name: "シフトを確定しますか？" }));
-    const list = await dialog.findByRole("list", { name: "見習いだけの時間帯" });
+    const list = await dialog.findByRole("list", { name: "時間帯人数とポジション" });
     // ポジションが1つの店舗では、ポジション名を省く。
     await expect(
       within(list)
-        .getAllByRole("listitem")
-        .map((item) => item.textContent),
-    ).toEqual(["1/21(水) 10:00〜11:00", "1/21(水) 14:00〜18:00"]);
+        .getAllByRole("button")
+        .map((item) => item.getAttribute("aria-label")),
+    ).toEqual(["1/21(水) 10:00〜11:00 見習いだけ。この日へ移動", "1/21(水) 14:00〜18:00 見習いだけ。この日へ移動"]);
     await expect(dialog.getByRole("button", { name: "確定する" })).toBeEnabled();
   },
 };
@@ -514,6 +514,114 @@ export const Confirmed: Story = {
   },
 };
 
+const confirmedChangedData: ShiftBoardData = {
+  ...mockData,
+  recruitment: {
+    ...mockData.recruitment,
+    status: "confirmed",
+    // 確定は下書きを保存してから行うため、確定済みの募集は保存済みである。希望から勤務の候補を作らない。
+    draftSavedAt: new Date("2026-01-18T23:00:00").getTime(),
+    confirmedAt: new Date("2026-01-18T23:15:00").getTime(),
+  },
+  // 提出した人は、確定の前に保存した下書きより前に提出している。
+  staffs: mockData.staffs.map((staff) => ({ ...staff, wasSubmittedAtDraft: staff.isSubmitted })),
+  shiftAssignments: [
+    {
+      staffId: "s1" as Id<"staffs">,
+      date: "2026-01-20",
+      startTime: "09:00",
+      endTime: "22:00",
+      positionId: "position-1" as Id<"positions">,
+    },
+    {
+      staffId: "s5" as Id<"staffs">,
+      date: "2026-01-23",
+      startTime: "10:00",
+      endTime: "15:00",
+      positionId: "position-1" as Id<"positions">,
+    },
+  ],
+};
+
+/**
+ * 前回の通知では、鈴木さんの1/20は10:00-18:00で、高橋さんの1/23は休みだった。ほかの人は勤務がなかった。
+ * 過去の募集では通知の前の確認を開けないため、データと同じく2099年の日付にする。
+ */
+const confirmedChangedBaseline: ComponentProps<typeof ShiftBoardPage>["confirmationBaseline"] = {
+  staffs: mockData.staffs.map((staff) => ({
+    staffId: staff._id,
+    assignments:
+      staff._id === "s1"
+        ? [
+            {
+              date: "2099-01-20",
+              startTime: "10:00",
+              endTime: "18:00",
+              positionId: "position-1" as Id<"positions">,
+            },
+          ]
+        : [],
+    isComparable: true,
+  })),
+  defaultPositionId: "position-1" as Id<"positions">,
+};
+
+/** 通知の前の確認で、シフトが変わった人の行を押すと、確認を閉じてその日の日別を開く。 */
+export const ConfirmedChangeOpensDay: Story = {
+  args: { data: toUpcomingData(confirmedChangedData), confirmationBaseline: confirmedChangedBaseline },
+  parameters: {
+    screenshot: { skip: true },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const screen = within(canvasElement.ownerDocument.body);
+    const notifyButton = await canvas.findByRole("button", { name: "変更を通知" });
+
+    await waitFor(() => expect(notifyButton).toHaveAccessibleDescription("シフトが変わったスタッフ 2名"));
+    await userEvent.click(notifyButton);
+    const dialog = await screen.findByRole("dialog", { name: "変更したスタッフに通知しますか？" });
+    await userEvent.click(within(dialog).getByRole("button", { name: /^高橋翔太 1\/23\(金\) 休みから10:00-15:00/ }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await expect(await canvas.findByText("1月23日")).toBeVisible();
+  },
+};
+
+// 高橋さんは1/25に希望を出していないが、勤務が入っている。
+const requestMismatchData = toUpcomingData({
+  ...mockData,
+  recruitment: { ...mockData.recruitment, draftSavedAt: Date.UTC(2026, 0, 18, 2) },
+  shiftAssignments: [
+    {
+      staffId: "s5" as Id<"staffs">,
+      date: "2026-01-25",
+      startTime: "10:00",
+      endTime: "15:00",
+      positionId: "position-1" as Id<"positions">,
+    },
+  ],
+});
+
+/** 確定の前の確認で、希望と違う勤務の行を押すと、確認を閉じてその日の日別を開く。 */
+export const PCRequestMismatchOpensDay: Story = {
+  name: "PC Request Mismatch Opens Day",
+  args: { data: requestMismatchData },
+  parameters: { screenshot: { skip: true } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const screen = within(canvasElement.ownerDocument.body);
+
+    await userEvent.click(await canvas.findByRole("button", { name: "確定" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "シフトを確定しますか？" }));
+    await userEvent.click(
+      dialog.getByRole("button", { name: "高橋翔太 1/25(日) 希望は休み、勤務は10:00-15:00。この日へ移動" }),
+    );
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await expect(await canvas.findByText("1月25日")).toBeVisible();
+  },
+};
+
 export const UsageLimitExceeded: Story = {
   args: {
     data: {
@@ -636,8 +744,8 @@ export const DynamicReadOnlyTransition: Story = {
     const canvas = within(canvasElement);
     const screen = within(canvasElement.ownerDocument.body);
 
-    // 希望のない鈴木さんは「希望なし」にたたまれているため、開いてから入れる。
-    await userEvent.click(await canvas.findByRole("button", { name: /^希望なし \d+人/ }));
+    // 希望のない鈴木さんは「休み希望」にたたまれているため、開いてから入れる。
+    await userEvent.click(await canvas.findByRole("button", { name: /^休み希望 \d+人/ }));
     const userDraftCell = await canvas.findByRole("button", { name: /鈴木太郎 1\/20.*勤務なし/ });
     await userEvent.click(userDraftCell);
     await expect(await canvas.findByRole("button", { name: /鈴木太郎 1\/20.*勤務あり/ })).toBeInTheDocument();
@@ -653,8 +761,8 @@ export const DynamicReadOnlyTransition: Story = {
     canvas.getByRole("button", { name: "閲覧のみに切り替える", hidden: true }).click();
 
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-    // 閲覧のみへ切り替わると、入れた勤務は破棄され、鈴木さんは「希望なし」へ戻る。開いて、押せないことを確かめる。
-    await userEvent.click(await canvas.findByRole("button", { name: /^希望なし \d+人/ }));
+    // 閲覧のみへ切り替わると、入れた勤務は破棄され、鈴木さんは「休み希望」へ戻る。開いて、押せないことを確かめる。
+    await userEvent.click(await canvas.findByRole("button", { name: /^休み希望 \d+人/ }));
     await expect(await canvas.findByRole("button", { name: /鈴木太郎 1\/20.*勤務なし/ })).toHaveAttribute(
       "aria-disabled",
       "true",
@@ -674,7 +782,7 @@ export const DynamicReadOnlyClearsNavigationBlocker: Story = {
     const canvas = within(canvasElement);
     const screen = within(canvasElement.ownerDocument.body);
 
-    await userEvent.click(await canvas.findByRole("button", { name: /^希望なし \d+人/ }));
+    await userEvent.click(await canvas.findByRole("button", { name: /^休み希望 \d+人/ }));
     await userEvent.click(await canvas.findByRole("button", { name: /鈴木太郎 1\/20.*勤務なし/ }));
     await userEvent.click(canvas.getByRole("link", { name: "戻る" }));
     await expect(await screen.findByRole("alertdialog", { name: "保存していない変更があります" })).toBeInTheDocument();
@@ -682,7 +790,7 @@ export const DynamicReadOnlyClearsNavigationBlocker: Story = {
     canvas.getByRole("button", { name: "閲覧のみに切り替える", hidden: true }).click();
 
     await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
-    await userEvent.click(await canvas.findByRole("button", { name: /^希望なし \d+人/ }));
+    await userEvent.click(await canvas.findByRole("button", { name: /^休み希望 \d+人/ }));
     await expect(await canvas.findByRole("button", { name: /鈴木太郎 1\/20.*勤務なし/ })).toHaveAttribute(
       "aria-disabled",
       "true",

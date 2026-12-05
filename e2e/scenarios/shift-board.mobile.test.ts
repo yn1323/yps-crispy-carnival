@@ -50,7 +50,7 @@ test.describe("スマートフォンのシフト表", { tag: ["@e2e-core"] }, ()
       await cells.expectDateOnlyAssignment(STAFF_NAME, formatDateWithWeekday(firstDate), false);
       await page.getByRole("button", { name: `${secondDateLabel}を表示`, exact: true }).click();
       await cells.toggleDateOnlyAssignment(STAFF_NAME, secondDateLabel, false);
-      await shiftBoard.confirmFromMobileMenu(1);
+      await shiftBoard.confirmFromMobileMenu();
     });
 
     await test.step("再読込後も確定した割当が表示される", async () => {
@@ -89,7 +89,7 @@ test.describe("スマートフォンのシフト表の休憩", { tag: ["@e2e-cor
       await appShifts.openRecruitmentCardByPeriod(recruitment);
       await shiftBoard.addMobileWorkWithBreak(STAFF_NAME, WORK_TIME);
       await shiftBoard.expectMobileBreak(STAFF_NAME, BREAK_LABEL);
-      await shiftBoard.confirmFromMobileMenu(1);
+      await shiftBoard.confirmFromMobileMenu();
     });
 
     const viewCapability = await waitForMagicLinkToken({

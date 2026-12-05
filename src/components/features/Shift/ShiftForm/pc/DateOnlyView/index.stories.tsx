@@ -155,7 +155,7 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-/** 依頼の画像と同じ週。ポジションの色のピル、日ごとの「配置/必要」、週の充足率、連絡事項の列、たたんだ「希望なし」を1画面で確かめる。 */
+/** 依頼の画像と同じ週。ポジションの色のピル、日ごとの「配置/必要」、週の充足率、連絡事項の列、たたんだ「休み希望」を1画面で確かめる。 */
 export const Board: Story = {
   args: dateOnlyBoardDetailArgs,
   globals: desktopGlobals,

@@ -10,11 +10,10 @@ export class ShiftBoardPage {
     await expect(row.getByText(/\d{1,2}:\d{2}.*\d{1,2}:\d{2}/)).toHaveCount(count);
   }
 
-  async confirm(staffCount: number) {
+  async confirm() {
     await this.page.getByRole("button", { name: "確定", exact: true }).click();
-    const dialog = this.page.getByRole("dialog");
+    const dialog = this.page.getByRole("dialog", { name: "シフトを確定しますか？" });
     await expect(dialog).toBeVisible();
-    await expect(dialog.getByText(`対象：${staffCount}名`)).toBeVisible();
     await dialog.getByRole("button", { name: "確定する", exact: true }).click();
     await expect(this.page.getByText("シフトを確定しました")).toBeVisible();
   }
@@ -24,12 +23,11 @@ export class ShiftBoardPage {
   }
 
   /** スマートフォンのシフト表は、保存と確定を「保存・確定・出力」メニューへまとめている。 */
-  async confirmFromMobileMenu(staffCount: number) {
+  async confirmFromMobileMenu() {
     await this.page.getByRole("button", { name: "保存・確定・出力", exact: true }).click();
     await this.page.getByRole("menuitem", { name: "シフトを確定", exact: true }).click();
     const dialog = this.page.getByRole("dialog", { name: "シフトを確定しますか？" });
     await expect(dialog).toBeVisible();
-    await expect(dialog.getByText(`対象：${staffCount}名`)).toBeVisible();
     await dialog.getByRole("button", { name: "確定する", exact: true }).click();
     await expect(this.page.getByText("シフトを確定しました")).toBeVisible();
     await expect(this.page.getByRole("button", { name: "保存・変更を通知・出力", exact: true })).toBeVisible();
@@ -133,9 +131,8 @@ export class ShiftBoardPage {
 
   async notifyChangedStaff() {
     await this.page.getByRole("button", { name: "変更を通知", exact: true }).click();
-    const dialog = this.page.getByRole("dialog", { name: "変更をスタッフに通知しますか？" });
+    const dialog = this.page.getByRole("dialog", { name: "変更したスタッフに通知しますか？" });
     await expect(dialog).toBeVisible();
-    await expect(dialog.getByText("対象：前回通知から変更があるスタッフ", { exact: true })).toBeVisible();
     await dialog.getByRole("button", { name: "通知する", exact: true }).click();
     await expect(this.page.getByText("勤務が変わったスタッフに変更を通知しました", { exact: true })).toBeVisible();
   }

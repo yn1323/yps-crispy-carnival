@@ -108,7 +108,6 @@ export type ShiftSetupAssistResult = "created" | "empty" | "failed";
 export const helpLinkEntryIds = [
   "user_menu",
   "action_inbox_notifications",
-  "shift_exclusion",
   "staff_add_form",
   "staff_registration_link",
   "auto_create_ai_data",

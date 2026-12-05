@@ -273,7 +273,7 @@ Mobile VRTはviewport指定だけでなく`vrt-mobile1`または`vrt-mobile2` ta
 
 ## Public Convex surface inventory
 
-2026-11-24時点のpublic query、mutation、actionは130個である。
+2026-12-04時点のpublic query、mutation、actionは132個である。
 同じ業務境界のAPIは一行へまとめるが、公開export名は省略しない。
 
 | Module | Public exports | 対応契約 / 状態 |
@@ -309,7 +309,7 @@ Mobile VRTはviewport指定だけでなく`vrt-mobile1`または`vrt-mobile2` ta
 | `setup/mutations` | `createOrganizationForApp`、`setupShopAndManager`、`verifyPromotionCode` | `ORG-CREATE-01`、`SETUP-ORGANIZATION-01`。初回Setupと追加組織で開始条件、作成プラン、上限を分け、プロモーションコードは作成前と最終Setupで照合する |
 | `shiftBoard/mutations` | `confirmRecruitment`、`saveShiftAssignments`、`setShiftStaffSortMode`、`switchShiftDetailMode` | `SHIFT-BOARD-DRAFT-01`、`SHIFT-CONFIRM-01`、`STAFF-ORDER-01` |
 | `shiftBoard/actions` | `createAiDraft` | `SHIFT-AUTOCREATE-AI-01`。店舗の管理者だけが呼べる。希望、必要人数、メモは画面から受け取らず、同じ店舗scopeでサーバーが読む。返すのは勤務だけで、メモとAIの応答の本文は返さない |
-| `shiftBoard/queries` | `getShiftBoardData`、`getShiftBoardShopScopeForOrganization`、`getShiftBoardDateNotes`、`getShiftBoardStaffing`、`getAutoCreateHistory` | `SHIFT-BOARD-DRAFT-01`、`SHIFT-AUTOCREATE-01`。新appはcanonical組織で店舗scopeを検証する。日付メモは同じ店舗scopeで有効スタッフ分だけを最小DTOで返す。自動作成の過去の集計は、同じ店舗の確定済みの募集から、シフト対象のスタッフの日数だけを返す |
+| `shiftBoard/queries` | `getShiftBoardData`、`getShiftBoardShopScopeForOrganization`、`getShiftBoardDateNotes`、`getShiftBoardStaffing`、`getAutoCreateHistory`、`getShiftConfirmationBaseline`、`getShiftConfirmationUndelivered` | `SHIFT-BOARD-DRAFT-01`、`SHIFT-AUTOCREATE-01`、`SHIFT-CONFIRM-01`。新appはcanonical組織で店舗scopeを検証する。日付メモは同じ店舗scopeで有効スタッフ分だけを最小DTOで返す。自動作成の過去の集計は、同じ店舗の確定済みの募集から、シフト対象のスタッフの日数だけを返す。確定済みの募集では、シフト対象の在籍スタッフの前回通知した勤務と、前回の確定通知が届いていないスタッフのIDだけを返し、届いていない人の判定は`confirmRecruitment`と同じ関数で行う |
 | `shiftSetup/actions` | `suggestShiftSetup` | `SHIFT-SETUP-ASSIST-01`。環境変数で有効な環境だけ、権限とrate limitを確かめてテンプレートの下書きを返す。設定は保存しない |
 | `shiftSetup/mutations` | `savePositions`、`saveDayTemplates`、`saveBreakRule`、`saveStaffShiftProfiles`、`applyDayTemplateToDates`、`saveDayCustomRequirements` | `SHIFT-SETUP-01`。選択店舗の設定を全置換で保存し、受け取ったIDの店舗一致を再確認する。日ごとのテンプレートの当て直しとその日だけの必要人数は、未確定の募集の期間内に限る |
 | `shiftSetup/queries` | `getShiftSetup` | `SHIFT-SETUP-01`。選択店舗の設定とシフト対象スタッフの属性を最小DTOで返す |

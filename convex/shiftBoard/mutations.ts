@@ -16,7 +16,10 @@ import { shiftStaffSortModeValidator } from "../_lib/shiftStaffSortMode";
 import { normalizeEmail } from "../_lib/validation";
 import { recordAnalyticsUsage } from "../analytics/record";
 import { NOTIFICATION_FANOUT_SCOPE_LIMIT, SHIFT_ASSIGNMENT_LIMIT, SHIFT_BOARD_STAFF_LIMIT } from "../constants";
-import { getPreviousConfirmationDelivery } from "../notification/confirmationDelivery";
+import {
+  isUndeliveredConfirmationState,
+  listPreviousConfirmationDeliveryStates,
+} from "../notification/confirmationDelivery";
 import {
   buildConfirmationSnapshotsForStaffs,
   confirmationSnapshotMatchesAssignments,
@@ -54,45 +57,15 @@ async function getUndeliveredPreviousConfirmationStaffIds(
     staffIds: readonly Id<"staffs">[];
   },
 ) {
-  const operationKey = args.operationKey;
-  if (!operationKey) {
-    return {
-      undeliveredStaffIds: new Set<Id<"staffs">>(),
-      queuedStaffIds: new Set<Id<"staffs">>(),
-    };
-  }
-  const operation = await ctx.db
-    .query("notificationFanoutOperations")
-    .withIndex("by_operationKey", (q) => q.eq("operationKey", operationKey))
-    .unique();
-  if (
-    operation?.kind !== "confirmation" ||
-    operation.recruitmentId !== args.recruitmentId ||
-    operation.shopId !== args.shopId ||
-    operation.supersedesActiveOperations === false
-  ) {
-    return {
-      undeliveredStaffIds: new Set<Id<"staffs">>(),
-      queuedStaffIds: new Set<Id<"staffs">>(),
-    };
-  }
-
-  const operationStaffIds = new Set(operation.targetStaffIds);
-  const deliveryStates = await Promise.all(
-    args.staffIds.flatMap((staffId) =>
-      operationStaffIds.has(staffId)
-        ? [getPreviousConfirmationDelivery(ctx, operation, staffId).then(({ state }) => ({ staffId, state }))]
-        : [],
-    ),
-  );
-  if (deliveryStates.some(({ state }) => state === "processing")) {
+  const deliveryStates = [...(await listPreviousConfirmationDeliveryStates(ctx, args))];
+  if (deliveryStates.some(([, state]) => state === "processing")) {
     throw expectedConvexError("stale_state", PREVIOUS_CONFIRMATION_NOTIFICATION_PROCESSING_ERROR);
   }
   return {
     undeliveredStaffIds: new Set(
-      deliveryStates.flatMap(({ staffId, state }) => (state === "undelivered" || state === "queued" ? [staffId] : [])),
+      deliveryStates.flatMap(([staffId, state]) => (isUndeliveredConfirmationState(state) ? [staffId] : [])),
     ),
-    queuedStaffIds: new Set(deliveryStates.flatMap(({ staffId, state }) => (state === "queued" ? [staffId] : []))),
+    queuedStaffIds: new Set(deliveryStates.flatMap(([staffId, state]) => (state === "queued" ? [staffId] : []))),
   };
 }
 

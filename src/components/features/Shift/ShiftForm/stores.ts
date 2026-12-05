@@ -659,6 +659,31 @@ export const issueStaffIdSetForSelectedDateAtom = atom((get) => {
 });
 
 // ==========================================
+// 確定後に変えた勤務（前回スタッフに通知した内容から変わった人と日）
+// ==========================================
+/** 置く側が、前回通知した内容と比べられる確定済みの募集でだけ渡す。それ以外はnull。 */
+export type ShiftFormConfirmationMarks = {
+  /** シフトが変わった人数。「変更を通知」の横に出す。 */
+  changedStaffCount: number;
+  /** 日ごとの、シフトが変わった人。日付と人に点を出す。 */
+  changedStaffIdsByDate: ReadonlyMap<string, ReadonlySet<string>>;
+};
+export const confirmationMarksAtom = atom<ShiftFormConfirmationMarks | null>(null);
+
+/**
+ * シフト表の外（確認事項の一覧、通知の前の確認）から開くように頼まれた日。同じ日でも、頼むたびに新しい値にする。
+ * 日付選択のPCは、選んでいる日が変わらなくても、これを受けてその日を含む週を出す。
+ */
+export const dateFocusRequestAtom = atom<{ date: string } | null>(null);
+
+const EMPTY_STAFF_ID_SET: ReadonlySet<string> = new Set();
+
+// 選んでいる日に、シフトが変わった人。日別の名前に点を出す。
+export const confirmationChangedStaffIdsForSelectedDateAtom = atom(
+  (get) => get(confirmationMarksAtom)?.changedStaffIdsByDate.get(get(selectedDateAtom)) ?? EMPTY_STAFF_ID_SET,
+);
+
+// ==========================================
 // 確定前ワーニング（確認事項。確定をブロックしない助言）
 // ==========================================
 export const validationWarningsAtom = atom<AssignmentWarning[]>([]);

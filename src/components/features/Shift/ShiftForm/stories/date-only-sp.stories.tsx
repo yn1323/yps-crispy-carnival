@@ -3,6 +3,7 @@ import { expect, userEvent, within } from "storybook/test";
 import { ShiftForm } from "..";
 import { dateOnlyBoardSimpleArgs } from "./dateOnlyBoardFixtures";
 import {
+  confirmationMarksOf,
   dateOnlyArgs,
   dateOnlyDateNotesArgs,
   dateOnlyValidationWarningArgs,
@@ -75,11 +76,11 @@ export const Interactive: Story = {
     await userEvent.keyboard("{Escape}");
 
     // たたんだ人を開いて入れると、上のリストへ移る。もう一度押すと外れて、たたんだまとまりへ戻る。
-    await userEvent.click(await canvas.findByRole("button", { name: /^この日の希望がない人 3人/ }));
+    await userEvent.click(await canvas.findByRole("button", { name: /^休み希望 3人/ }));
     await userEvent.click(await canvas.findByRole("button", { name: "田中 太郎 6/3(水) 勤務なし" }));
-    await expect(await canvas.findByRole("button", { name: /^この日の希望がない人 2人/ })).toBeInTheDocument();
+    await expect(await canvas.findByRole("button", { name: /^休み希望 2人/ })).toBeInTheDocument();
     await userEvent.click(await canvas.findByRole("button", { name: "田中 太郎 6/3(水) 勤務あり" }));
-    await expect(await canvas.findByRole("button", { name: /^この日の希望がない人 3人/ })).toBeInTheDocument();
+    await expect(await canvas.findByRole("button", { name: /^休み希望 3人/ })).toBeInTheDocument();
 
     // 確かめることのない人には、確認事項のアイコンを出さない。
     await userEvent.click(await canvas.findByLabelText("6/2(火)を表示"));
@@ -107,6 +108,24 @@ export const Interactive: Story = {
 export const DailyBoard: Story = {
   name: "Daily Board",
   args: dateOnlyBoardSimpleArgs,
+  globals: mobileGlobals,
+  play: async ({ canvasElement }) => {
+    await userEvent.click(await within(canvasElement).findByRole("button", { name: "12/2(水)を表示" }));
+  },
+};
+
+/** 確定後に変えた日と人。頭文字の丸がないため、名前の開始位置を変えずに、名前の左上に緑の点を重ねる。 */
+export const DailyConfirmedWithChanges: Story = {
+  name: "Daily Confirmed With Changes",
+  args: {
+    ...dateOnlyBoardSimpleArgs,
+    isConfirmed: true,
+    confirmationMarks: confirmationMarksOf({
+      "2026-12-01": ["kobayashi"],
+      "2026-12-02": ["kato"],
+      "2026-12-04": ["sato"],
+    }),
+  },
   globals: mobileGlobals,
   play: async ({ canvasElement }) => {
     await userEvent.click(await within(canvasElement).findByRole("button", { name: "12/2(水)を表示" }));
@@ -141,7 +160,7 @@ export const DailyDateChipLayout: Story = {
 
     // 人数は、勤務を入れると増える。
     const count = await canvas.findByText("2人");
-    await userEvent.click(await canvas.findByRole("button", { name: /^この日の希望がない人/ }));
+    await userEvent.click(await canvas.findByRole("button", { name: /^休み希望/ }));
     await userEvent.click(await canvas.findByRole("button", { name: "吉田 三郎 6/2(火) 勤務なし" }));
     await expect(count).toHaveTextContent("3人");
   },

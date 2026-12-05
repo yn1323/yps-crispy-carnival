@@ -64,6 +64,8 @@ export const isShiftTypeRestRequestWithoutWork = (input: {
   staff: Pick<CellStaff, "isSubmitted">;
   /** その日の連絡事項があるか。連絡事項のある人は、読み落とさないよう、まとめない。 */
   hasNote: boolean;
+  /** その日に、前回スタッフに通知した内容からシフトが変わった人か。 */
+  isChanged?: boolean;
 }): boolean =>
   isFoldedStaff({
     isSubmitted: input.staff.isSubmitted,
@@ -72,4 +74,5 @@ export const isShiftTypeRestRequestWithoutWork = (input: {
       (position) => isCanonicalWorkPosition(position) && position.shiftTypeOptionId !== undefined,
     ),
     hasNote: input.hasNote,
+    isChanged: input.isChanged,
   });

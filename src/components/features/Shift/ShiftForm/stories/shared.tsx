@@ -3,7 +3,7 @@ import type { ComponentProps } from "react";
 import { expect, userEvent, waitFor, within } from "storybook/test";
 import { buildAssignmentIssue } from "@/convex/shiftBoard/validation";
 import { DEFAULT_TIME_PATTERN } from "@/src/domains/shop/submissionPattern";
-import type { ShiftForm } from "..";
+import type { ShiftForm, ShiftFormConfirmationMarks } from "..";
 import {
   mockDateOnlyDates,
   mockDateOnlyShifts,
@@ -40,6 +40,12 @@ export const shiftFormDecorators = [
     </div>
   ),
 ] satisfies Decorator[];
+
+/** 確定後に、前回の通知から変わった人と日。`{ "2026-01-21": ["staff1"] }`の形で渡す。 */
+export const confirmationMarksOf = (changes: Record<string, string[]>): ShiftFormConfirmationMarks => ({
+  changedStaffCount: new Set(Object.values(changes).flat()).size,
+  changedStaffIdsByDate: new Map(Object.entries(changes).map(([date, staffIds]) => [date, new Set(staffIds)])),
+});
 
 export const mobileGlobals = {
   viewport: { value: "mobile2", isRotated: false },

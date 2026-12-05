@@ -63,7 +63,7 @@ export type DateOnlyDayRowPresentation = RowBase & {
 
 /** 下にたたんでまとめる人たち。該当する人がいなければnull。 */
 export type DateOnlyFoldedGroupPresentation<Row> = {
-  /** 「希望なし 2人」「この日の希望がない人 9人」 */
+  /** 「休み希望 2人」 */
   label: string;
   /** 見出しの横に薄く出す名前。「中村・高橋・伊藤・ほか1人」 */
   namesLabel: string;
@@ -162,6 +162,7 @@ export const buildDateOnlyWeekPresentation = ({
   usesPositionColors,
   positions,
   getNote,
+  changedStaffIds,
 }: {
   /** 表示する順に並べたスタッフ。 */
   staffs: StaffType[];
@@ -177,6 +178,8 @@ export const buildDateOnlyWeekPresentation = ({
   positions: readonly AssignmentPillPosition[];
   /** 表示設定にかかわらず、提出された連絡事項を返す。 */
   getNote: GetNote;
+  /** 表示中の週に、前回スタッフに通知した内容からシフトが変わった人。休み希望でも、たたまない。 */
+  changedStaffIds?: ReadonlySet<string>;
 }): DateOnlyWeekPresentation => {
   const holidaySet = new Set(holidays);
   const shiftByStaffDate = indexShifts(shifts);
@@ -210,7 +213,12 @@ export const buildDateOnlyWeekPresentation = ({
     };
     const isFolded =
       !isConfirmedDisplay &&
-      isDateOnlyStaffWithoutRequests({ staff, cells: cells.map(({ cell }) => cell), hasNote: notes.length > 0 });
+      isDateOnlyStaffWithoutRequests({
+        staff,
+        cells: cells.map(({ cell }) => cell),
+        hasNote: notes.length > 0,
+        isChanged: changedStaffIds?.has(staff.id),
+      });
     return { row, isFolded };
   });
 
@@ -224,7 +232,7 @@ export const buildDateOnlyWeekPresentation = ({
     rows: built.filter((item) => !item.isFolded).map((item) => item.row),
     foldedGroup: toFoldedGroup(
       built.filter((item) => item.isFolded).map((item) => item.row),
-      (count) => `希望なし ${count}人`,
+      (count) => `休み希望 ${count}人`,
     ),
   };
 };
@@ -255,6 +263,7 @@ export const buildDateOnlyDayPresentation = ({
   usesPositionColors,
   positions,
   getNote,
+  changedStaffIds,
 }: {
   /** 表示する順に並べたスタッフ。同じまとまりの中では、この順を保つ。 */
   staffs: StaffType[];
@@ -266,6 +275,8 @@ export const buildDateOnlyDayPresentation = ({
   /** シフト表へ渡したポジションの一覧。削除済みのポジションの勤務のピルを、打ち消し線で出すために使う。 */
   positions: readonly AssignmentPillPosition[];
   getNote: GetNote;
+  /** その日に、前回スタッフに通知した内容からシフトが変わった人。休み希望でも、たたまない。 */
+  changedStaffIds?: ReadonlySet<string>;
 }): DateOnlyDayPresentation => {
   const shiftByStaffDate = indexShifts(shifts);
   const status: DateOnlyDayStatus = isClosed ? "closed" : "open";
@@ -288,7 +299,13 @@ export const buildDateOnlyDayPresentation = ({
       note,
     };
     const isFolded =
-      !isConfirmedDisplay && isDateOnlyStaffWithoutRequests({ staff, cells: [cell], hasNote: note !== null });
+      !isConfirmedDisplay &&
+      isDateOnlyStaffWithoutRequests({
+        staff,
+        cells: [cell],
+        hasNote: note !== null,
+        isChanged: changedStaffIds?.has(staff.id),
+      });
     return { row, isFolded };
   });
 
@@ -299,7 +316,7 @@ export const buildDateOnlyDayPresentation = ({
     rows: visibleRows,
     foldedGroup: toFoldedGroup(
       built.filter((item) => item.isFolded).map((item) => item.row),
-      (count) => `この日の希望がない人 ${count}人`,
+      (count) => `休み希望 ${count}人`,
     ),
   };
 };

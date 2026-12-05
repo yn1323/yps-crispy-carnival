@@ -246,18 +246,23 @@ export const buildPositionStaffingBands = (input: {
 };
 
 // ==========================================
-// 見習いだけの時間帯
+// 確定の前の確認事項: 見習いだけの時間帯と、人が足りない時間帯
 // ==========================================
+
+/** 確定の前の確認事項の区切り。時間指定は時間帯、パターン選択は勤務パターン、日付選択は1日。 */
+export type StaffingPeriodScope =
+  | { kind: "time"; start: string; end: string }
+  | { kind: "shiftType"; optionId: string }
+  | { kind: "allDay" };
 
 /** あるポジションに入っている人が全員、そのポジションで見習いの区切り。確定の前の確認事項に使う。 */
 export type NewcomerOnlyPeriod = {
   date: string;
   positionId: string;
-  // 時間指定は時間帯、パターン選択は勤務パターン、日付選択は1日。
-  scope: { kind: "time"; start: string; end: string } | { kind: "shiftType"; optionId: string } | { kind: "allDay" };
+  scope: StaffingPeriodScope;
 };
 
-export type NewcomerOnlyPattern =
+export type StaffingPeriodPattern =
   // 数える範囲（分）。募集の受付時間にあたる。
   | { kind: "time"; startMinutes: number; endMinutes: number }
   | { kind: "shiftType"; optionIds: readonly string[] }
@@ -275,7 +280,7 @@ export const listNewcomerOnlyPeriods = (input: {
   positionIds: readonly string[];
   // ポジションごとの、見習いのstaffId。
   newcomerStaffIdsByPositionId: NewcomerStaffIdsByPositionId;
-  pattern: NewcomerOnlyPattern;
+  pattern: StaffingPeriodPattern;
 }): NewcomerOnlyPeriod[] => {
   const { pattern, positionIds, newcomerStaffIdsByPositionId } = input;
   if (newcomerStaffIdsByPositionId.size === 0) return [];
@@ -329,5 +334,95 @@ export const listNewcomerOnlyPeriods = (input: {
     return countStaffingByDay({ ...base, slots: [] })
       .positions.filter((position) => position.isNewcomerOnly)
       .map((position) => ({ date, positionId: position.positionId, scope: { kind: "allDay" as const } }));
+  });
+};
+
+/** あるポジションで、必要人数より人が少ない区切り。確定の前の確認事項に使う。 */
+export type ShortagePeriod = {
+  date: string;
+  positionId: string;
+  scope: StaffingPeriodScope;
+  // 足りない人数
+  shortage: number;
+};
+
+/** その日の必要人数。時間指定はバー、パターン選択と日付選択は区切りごとの人数で持つ。 */
+export type DayStaffingRequirement =
+  | { kind: "bars"; bars: readonly StaffingBar[] }
+  | { kind: "slots"; slots: readonly StaffingSlot[] };
+
+/**
+ * 必要人数より人が少ない区切りを、日、ポジション、区切りの単位で並べて返す。必要人数を決めていない日とポジションは返さない。
+ * 時間指定は、足りない人数が同じまま続く時間を1件にまとめる（人数と必要人数がそろって変わっても区切らない）。
+ */
+export const listShortagePeriods = (input: {
+  // 数える対象の勤務（シフト対象で在籍しているスタッフ分）。日付は問わない。
+  shifts: readonly ShiftData[];
+  // 数える日。並び順は結果の並び順。定休日は渡さない。
+  dates: readonly string[];
+  positionIds: readonly string[];
+  // 日ごとの必要人数。必要人数を決めていない日は含めない。
+  requirementByDate: ReadonlyMap<string, DayStaffingRequirement>;
+  pattern: StaffingPeriodPattern;
+}): ShortagePeriod[] => {
+  const { pattern, positionIds } = input;
+  const shiftsByDate = groupShiftsByDate(input.shifts);
+
+  return input.dates.flatMap((date): ShortagePeriod[] => {
+    const requirement = input.requirementByDate.get(date);
+    if (!requirement) return [];
+    const shifts = shiftsByDate.get(date) ?? [];
+
+    if (pattern.kind === "time") {
+      if (requirement.kind !== "bars") return [];
+      const bands = buildPositionStaffingBands({
+        shifts,
+        bars: requirement.bars,
+        positionIds,
+        startMinutes: pattern.startMinutes,
+        endMinutes: pattern.endMinutes,
+      });
+      return bands.flatMap((band) => {
+        // 区間は時刻の順にすき間なく並ぶため、終了と開始が同じなら続いている。
+        const ranges: Array<{ start: string; end: string; shortage: number }> = [];
+        for (const segment of band.segments) {
+          // 差は足りないと負になる。必要人数が未設定の区間は0である。
+          const shortage = Math.max(0, -segment.diff);
+          if (shortage === 0) continue;
+          const last = ranges.at(-1);
+          if (last && last.end === segment.start && last.shortage === shortage) last.end = segment.end;
+          else ranges.push({ start: segment.start, end: segment.end, shortage });
+        }
+        return ranges.map(({ shortage, ...range }) => ({
+          date,
+          positionId: band.positionId,
+          scope: { kind: "time" as const, ...range },
+          shortage,
+        }));
+      });
+    }
+    if (requirement.kind !== "slots") return [];
+    const base = { shifts, positionIds, slots: requirement.slots };
+    if (pattern.kind === "shiftType") {
+      const counts = countStaffingByShiftType({ ...base, optionIds: pattern.optionIds });
+      return pattern.optionIds.flatMap((optionId, index) =>
+        counts[index].positions
+          .filter((position) => position.shortage > 0)
+          .map((position) => ({
+            date,
+            positionId: position.positionId,
+            scope: { kind: "shiftType" as const, optionId },
+            shortage: position.shortage,
+          })),
+      );
+    }
+    return countStaffingByDay(base)
+      .positions.filter((position) => position.shortage > 0)
+      .map((position) => ({
+        date,
+        positionId: position.positionId,
+        scope: { kind: "allDay" as const },
+        shortage: position.shortage,
+      }));
   });
 };

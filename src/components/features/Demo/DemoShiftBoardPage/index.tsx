@@ -204,11 +204,7 @@ export const DemoShiftBoardPage = ({ baseDate, headerStart, heading, height = "1
           submitLabel="確認する"
           onClose={confirmModal.close}
         >
-          <ConfirmShiftContent
-            staffCount={mockStaffs.length}
-            periodLabel={periodLabel}
-            notificationDescription="デモでの操作は保存されず、スタッフへの通知も送られません。"
-          />
+          <ConfirmShiftContent description="デモでの操作は保存されず、スタッフへの通知も送られません。" />
         </Dialog>
 
         <ClientOnly>

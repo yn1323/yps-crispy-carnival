@@ -21,6 +21,7 @@ const mocks = vi.hoisted(() => ({
   convexQuery: vi.fn(),
   export: vi.fn(),
   confirm: vi.fn(),
+  shopQuery: vi.fn(),
   toast: vi.fn(),
   blocker: { status: "idle", reset: vi.fn(), proceed: vi.fn() },
 }));
@@ -44,6 +45,10 @@ vi.mock("@/convex/_generated/api", () => ({
       },
     },
   },
+}));
+// 前回の確定通知が届いていない人は、通知の前の確認を開いたときだけ読む。
+vi.mock("@/src/hooks/useShopQuery", () => ({
+  useShopQuery: (_reference: unknown, args: unknown) => (args === "skip" ? undefined : mocks.shopQuery(args)),
 }));
 vi.mock("@/src/hooks/useShopMutation", () => ({
   useShopMutation: (reference: unknown) => {
@@ -145,6 +150,160 @@ describe("募集条件の変更検知", () => {
     });
     expect(mocks.save).not.toHaveBeenCalled();
     expect(mocks.confirm).not.toHaveBeenCalled();
+  });
+});
+
+describe("確定後の変更", () => {
+  const confirmedData: ShiftBoardData = {
+    ...data,
+    recruitment: { ...data.recruitment, status: "confirmed", confirmedAt: 1 },
+  };
+  // 前回の通知では、09:00-17:00だった。
+  const baseline = {
+    staffs: [
+      {
+        staffId,
+        assignments: [{ date: "2099-01-20", startTime: "09:00", endTime: "17:00", positionId }],
+        isComparable: true,
+      },
+    ],
+    defaultPositionId: positionId,
+  };
+
+  it("「シフト」に入っている勤務は、保存で入れる既定のポジションの勤務として比べる", () => {
+    // 画面へ届くポジションの一覧には、「シンプル」表示だけが使う「シフト」が入らない。
+    const shiftPositionId = "position-shift" as Id<"positions">;
+    const simpleData: ShiftBoardData = {
+      ...confirmedData,
+      shiftAssignments: [
+        { staffId, date: "2099-01-20", startTime: "09:00", endTime: "17:00", positionId: shiftPositionId },
+      ],
+      positions: [{ _id: "position-work" as Id<"positions">, name: "勤務", color: "#14b8a6", isDefault: false }],
+    };
+    const simpleBaseline = {
+      staffs: [
+        {
+          staffId,
+          assignments: [{ date: "2099-01-20", startTime: "09:00", endTime: "17:00", positionId: shiftPositionId }],
+          isComparable: true,
+        },
+      ],
+      defaultPositionId: shiftPositionId,
+    };
+    const { result } = renderHook(
+      () => useShiftBoardPageController(simpleData, recruitmentId, mocks.export, undefined, undefined, simpleBaseline),
+      { wrapper: Scope },
+    );
+
+    act(() => result.current.intents.onShiftsChange(result.current.viewModel.shiftForm.initialShifts));
+    expect(result.current.viewModel.shiftForm.confirmationMarks?.changedStaffCount).toBe(0);
+
+    act(() => result.current.intents.onShiftsChange(changedShifts(result.current.viewModel.shiftForm.initialShifts)));
+    expect(result.current.viewModel.shiftForm.confirmationMarks?.changedStaffCount).toBe(1);
+  });
+
+  it("前回通知した勤務がシフト表を出したあとに届いても、通知していない変更の確認事項を出す", () => {
+    // 未提出の人に入れた勤務は、確認事項になる。前回の通知では、この日は休みだった。
+    const unsubmittedData: ShiftBoardData = {
+      ...confirmedData,
+      staffs: [{ ...confirmedData.staffs[0], isSubmitted: false }],
+    };
+    const lateBaseline = { staffs: [{ staffId, assignments: [], isComparable: true }], defaultPositionId: positionId };
+    const { result, rerender } = renderHook(
+      ({ confirmationBaseline }: { confirmationBaseline?: typeof lateBaseline }) =>
+        useShiftBoardPageController(
+          unsubmittedData,
+          recruitmentId,
+          mocks.export,
+          undefined,
+          undefined,
+          confirmationBaseline,
+        ),
+      { wrapper: Scope, initialProps: {} },
+    );
+    act(() => result.current.intents.onShiftsChange(result.current.viewModel.shiftForm.initialShifts));
+    // 届くまでは、開いてから変えた勤務がないため出さない。
+    expect(result.current.viewModel.shiftForm.validationWarnings).toEqual([]);
+
+    rerender({ confirmationBaseline: lateBaseline });
+
+    expect(result.current.viewModel.shiftForm.validationWarnings).toEqual([
+      { code: "NOT_SUBMITTED", date: "2099-01-20", staffId, message: "未提出" },
+    ]);
+  });
+
+  it("前回通知した内容から変えた人を数え、通知した直後は、記録が追いつく前でも変わった人を出さない", async () => {
+    mocks.shopQuery.mockReturnValue({ staffIds: [] });
+    const { result } = renderHook(
+      () => useShiftBoardPageController(confirmedData, recruitmentId, mocks.export, undefined, undefined, baseline),
+      { wrapper: Scope },
+    );
+    act(() => result.current.intents.onShiftsChange(result.current.viewModel.shiftForm.initialShifts));
+    expect(result.current.viewModel.shiftForm.confirmationMarks?.changedStaffCount).toBe(0);
+
+    act(() => result.current.intents.onShiftsChange(changedShifts(result.current.viewModel.shiftForm.initialShifts)));
+    expect(result.current.viewModel.shiftForm.confirmationMarks?.changedStaffCount).toBe(1);
+    act(() => result.current.intents.onConfirmRequest());
+    const changeList = [
+      {
+        staffId,
+        staffName: "出力スタッフ",
+        rows: [{ date: "2099-01-20", dateLabel: "1/20(火)", beforeLabel: "09:00-17:00", afterLabel: "09:00-18:00" }],
+      },
+    ];
+    expect(result.current.viewModel.confirmDialog.changes).toEqual(changeList);
+
+    mocks.confirm.mockResolvedValue({ status: "scheduled", notifiedStaffCount: 1 });
+    await act(async () => result.current.intents.onConfirmDialogSubmit());
+
+    // 前回通知した内容の記録は古いままでも、送った勤務と同じなので、変わった人はいない。
+    expect(result.current.viewModel.shiftForm.confirmationMarks?.changedStaffCount).toBe(0);
+    // 閉じる動きの間は、通知する前の内容を出し続ける。
+    expect(result.current.viewModel.confirmDialog).toMatchObject({
+      isOpen: false,
+      title: "変更したスタッフに通知しますか？",
+      hasSubmit: true,
+      noChangesMessage: null,
+      changes: changeList,
+    });
+
+    // 開き直すと、送るものがないことを示す。
+    act(() => result.current.intents.onConfirmRequest());
+    expect(result.current.viewModel.confirmDialog).toMatchObject({
+      isOpen: true,
+      title: "通知する変更はありません",
+      hasSubmit: false,
+      noChangesMessage: "前回の通知からシフトが変わったスタッフはいません",
+      changes: [],
+    });
+  });
+
+  it("前回の確定通知が届いていない人を読み終えるまでは、送るものがないと決めない", () => {
+    mocks.shopQuery.mockReturnValue(undefined);
+    const { result, rerender } = renderHook(
+      () => useShiftBoardPageController(confirmedData, recruitmentId, mocks.export, undefined, undefined, baseline),
+      { wrapper: Scope },
+    );
+    act(() => result.current.intents.onShiftsChange(result.current.viewModel.shiftForm.initialShifts));
+    act(() => result.current.intents.onConfirmRequest());
+
+    // 読み込んでいる間は、通知するボタンを押せないようにして読み込み中を出す。
+    expect(result.current.viewModel.confirmDialog).toMatchObject({
+      title: "変更したスタッフに通知しますか？",
+      hasSubmit: true,
+      isCheckingResendTargets: true,
+    });
+
+    // 届いていない人がいれば、シフトが変わっていなくても通知する。一覧に出す人がいないため、本文に理由を書く。
+    mocks.shopQuery.mockReturnValue({ staffIds: [staffId] });
+    rerender();
+    expect(result.current.viewModel.confirmDialog).toMatchObject({
+      title: "変更したスタッフに通知しますか？",
+      hasSubmit: true,
+      isCheckingResendTargets: false,
+      description: "前回の通知が届いていないスタッフに、同じシフトがもう一度届きます",
+      changes: [],
+    });
   });
 });
 

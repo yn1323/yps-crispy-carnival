@@ -7,7 +7,11 @@ import { observedInternalQuery as internalQuery } from "../_lib/errorObservabili
 import { managerQuery, organizationQuery } from "../_lib/functions";
 import { getRecruitmentEditVersion, isCurrentSubmission } from "../_lib/recruitmentEditing";
 import { normalizeExactAdjacentTimeAssignments } from "../_lib/shiftAssignmentNormalization";
-import { shiftAssignmentReadValidator, toShiftAssignmentCore } from "../_lib/shiftAssignmentValidators";
+import {
+  shiftAssignmentCoreValidator,
+  shiftAssignmentReadValidator,
+  toShiftAssignmentCore,
+} from "../_lib/shiftAssignmentValidators";
 import {
   dayRequirementsValidator,
   shiftBreakRuleValidator,
@@ -24,9 +28,14 @@ import {
   SHIFT_BOARD_STAFF_LIMIT,
   SHIFT_BOARD_TIME_UNIT_MINUTES,
 } from "../constants";
+import {
+  isUndeliveredConfirmationState,
+  listPreviousConfirmationDeliveryStates,
+} from "../notification/confirmationDelivery";
+import { hasValidConfirmationSnapshotSignature } from "../notification/confirmationSnapshots";
 import { getOrganizationStaffOrderScope } from "../organization/staffOrder";
 import { getOrganizationAccessPolicy } from "../organizationBilling/service";
-import { filterDetailPositions, isPositionsUnsplit } from "../position/service";
+import { filterDetailPositions, getDefaultPosition, isPositionsUnsplit } from "../position/service";
 import { getActiveRecruitmentInShop } from "../recruitment/service";
 import { filterDayRequirementsByPositions } from "../shiftSetup/dayTemplates";
 import {
@@ -87,8 +96,6 @@ const shiftBoardDataValidator = v.object({
       isSubmitted: v.boolean(),
       createdAt: v.number(),
       wasSubmittedAtDraft: v.boolean(),
-      // 有効な管理者かどうか。未提出の管理者へシフト対象外の設定を案内するために使う。
-      isManager: v.boolean(),
     }),
   ),
   // 有効なポジション（設定した並び順）のあとに、削除したあとも勤務が使っているポジションを、削除済みの印付きで並べる。
@@ -314,7 +321,6 @@ export const getShiftBoardData = managerQuery({
             createdAt: s._creationTime,
             wasSubmittedAtDraft:
               draftSavedAt !== null && firstSubmittedAt !== null ? firstSubmittedAt <= draftSavedAt : false,
-            isManager: managerStaffIds.has(s._id),
           };
         }),
         ...historicalRemovedStaffs.map((staff) => ({
@@ -324,7 +330,6 @@ export const getShiftBoardData = managerQuery({
           isSubmitted: true,
           createdAt: staff._creationTime,
           wasSubmittedAtDraft: false,
-          isManager: false,
         })),
       ],
       positions,
@@ -396,6 +401,122 @@ export const getShiftBoardDateNotes = managerQuery({
           entry.date <= recruitment.periodEnd,
       )
       .map(({ staffId, date, note }) => ({ staffId, date, note }));
+  },
+});
+
+/**
+ * 確定済みの募集と、通知の対象になる在籍スタッフを読む。
+ * 確定前の募集、削除済みの募集、ほかの店舗の募集ではnullを返す。
+ */
+async function loadConfirmedRecruitmentTargets(ctx: QueryCtx, shop: Doc<"shops">, recruitmentId: Id<"recruitments">) {
+  const recruitment = await getActiveRecruitmentInShop(ctx, shop._id, recruitmentId);
+  if (recruitment?.status !== "confirmed") return null;
+
+  const staffs = await ctx.db
+    .query("staffs")
+    .withIndex("by_shopId_isDeleted", (q) => q.eq("shopId", shop._id).eq("isDeleted", false))
+    .take(SHIFT_BOARD_STAFF_LIMIT + 1);
+  if (staffs.length > SHIFT_BOARD_STAFF_LIMIT) throw new ConvexError("シフト表のスタッフ数が上限を超えています。");
+
+  return {
+    recruitment,
+    staffIds: staffs
+      .filter((staff) => staff.organizationId === shop.organizationId && isShiftTargetStaff(staff))
+      .map((staff) => staff._id),
+  };
+}
+
+/**
+ * 確定済みの募集で、シフト対象のスタッフごとに、前回通知した勤務を返す。
+ * シフト表は、今の勤務とこれを比べて、まだ通知していない変更を示す。
+ * 前回の通知の記録がない人は返さない。記録が壊れている人は、比べられないとして返す。再通知では、どちらの人も通知の対象になる。
+ * あわせて、保存でポジションのない勤務を入れる既定のポジションを返す。画面は「シフト」に入っている勤務をポジションなしで持つため、
+ * 記録にある既定のポジションの勤務と同じものとして比べるのに使う。
+ * 確定前の募集では、比べる相手がないためnullを返す。
+ */
+export const getShiftConfirmationBaseline = managerQuery({
+  args: { recruitmentId: v.id("recruitments") },
+  returns: v.union(
+    v.object({
+      staffs: v.array(
+        v.object({
+          staffId: v.id("staffs"),
+          assignments: v.array(shiftAssignmentCoreValidator),
+          isComparable: v.boolean(),
+        }),
+      ),
+      defaultPositionId: v.union(v.id("positions"), v.null()),
+    }),
+    v.null(),
+  ),
+  handler: async (ctx, args) => {
+    const { shop } = ctx;
+    if (!shop) return null;
+    const targets = await loadConfirmedRecruitmentTargets(ctx, shop, args.recruitmentId);
+    if (!targets) return null;
+
+    // 保存（saveShiftAssignments）と同じく、確定した時点の既定のポジションを先に使い、なければ店舗の既定のポジションを使う。
+    const confirmedDefaultPositionId = usesConfirmedPositions(targets.recruitment)
+      ? (await listRecruitmentPositions(ctx, targets.recruitment)).find((position) => position.isDefault)?._id
+      : undefined;
+    const defaultPositionId = confirmedDefaultPositionId ?? (await getDefaultPosition(ctx, shop._id))?._id ?? null;
+
+    // 通知する処理と同じく、スタッフごとに記録を1件読む。
+    const snapshots = await Promise.all(
+      targets.staffIds.map((staffId) =>
+        ctx.db
+          .query("shiftConfirmationSnapshots")
+          .withIndex("by_recruitmentId_staffId", (q) =>
+            q.eq("recruitmentId", targets.recruitment._id).eq("staffId", staffId),
+          )
+          .first(),
+      ),
+    );
+    return {
+      staffs: snapshots.flatMap((snapshot) =>
+        snapshot
+          ? [
+              {
+                staffId: snapshot.staffId,
+                assignments: snapshot.assignments.map(toShiftAssignmentCore),
+                isComparable: hasValidConfirmationSnapshotSignature(snapshot),
+              },
+            ]
+          : [],
+      ),
+      defaultPositionId,
+    };
+  },
+});
+
+/**
+ * 確定済みの募集で、前回の確定通知が届いていないスタッフのIDを返す。
+ * 「変更を通知」の確認で、シフトが変わっていなくてももう一度通知する人として出す。判定は`confirmRecruitment`と同じである。
+ * 読む件数が前回の通知の対象の人数に比例するため、画面は確認を開いている間だけ購読する。
+ */
+export const getShiftConfirmationUndelivered = managerQuery({
+  args: { recruitmentId: v.id("recruitments") },
+  returns: v.union(v.object({ staffIds: v.array(v.id("staffs")) }), v.null()),
+  handler: async (ctx, args) => {
+    const { shop } = ctx;
+    if (!shop) return null;
+    const targets = await loadConfirmedRecruitmentTargets(ctx, shop, args.recruitmentId);
+    if (!targets) return null;
+
+    const states = await listPreviousConfirmationDeliveryStates(ctx, {
+      ...(targets.recruitment.lastConfirmationNotificationOperationKey
+        ? { operationKey: targets.recruitment.lastConfirmationNotificationOperationKey }
+        : {}),
+      recruitmentId: targets.recruitment._id,
+      shopId: shop._id,
+      staffIds: targets.staffIds,
+    });
+    return {
+      staffIds: targets.staffIds.filter((staffId) => {
+        const state = states.get(staffId);
+        return state !== undefined && isUndeliveredConfirmationState(state);
+      }),
+    };
   },
 });
 

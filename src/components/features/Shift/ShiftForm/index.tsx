@@ -58,9 +58,12 @@ import {
   applyShiftDraftsAtom,
   autoCreateDialogOpenAtom,
   autoCreateShowsBreakOptionAtom,
+  confirmationMarksAtom,
+  dateFocusRequestAtom,
   detailModeAtom,
   detailToggleEnabledAtom,
   hasAutoCreateRequirementsAtom,
+  type ShiftFormConfirmationMarks,
   selectDateWithDailyStaffOrderAtom,
   selectedDateAtom,
   shiftConfigAtom,
@@ -74,6 +77,7 @@ export type { ReminderStatus } from "./components";
 export type { ShiftDateNote } from "./dateNotes";
 export type { ShiftFormDayStaffingActions, ShiftFormDetailActions } from "./detailParts";
 export { shouldDefaultToDetailMode } from "./staffingPresentation";
+export type { ShiftFormConfirmationMarks } from "./stores";
 export type { ShiftFormDayRequirements, ShiftFormStaffing, ShiftFormStaffingDay } from "./types";
 
 export type ShiftFormHeader = {
@@ -139,6 +143,10 @@ type ShiftFormProps = {
    * 表示設定で変えるには、`detailActions.requestStaffSortModeChange`を渡す。
    */
   staffSortMode?: StaffSortMode;
+  /** 確定後に、前回スタッフに通知した内容から変わった人と日。比べられる確定済みの募集でだけ渡す。 */
+  confirmationMarks?: ShiftFormConfirmationMarks | null;
+  /** 画面の外（確定の前の確認）から、ある日を開くための受け口。staffIdを渡すと、その人の行まで移る。 */
+  focusCellRef?: MutableRefObject<((date: string, staffId?: string) => void) | null>;
 };
 
 /**
@@ -185,6 +193,8 @@ const ShiftFormInner = ({
   exportAction,
   onChromeHiddenChange,
   staffSortMode,
+  confirmationMarks = null,
+  focusCellRef,
 }: ShiftFormProps) => {
   useShiftFormInit({
     shopId,
@@ -268,18 +278,35 @@ const ShiftFormInner = ({
   const handleScrollCapture = useChromeHideOnScroll(`${viewMode}:${selectedDateForChrome}`, onChromeHiddenChange);
 
   // エラー行クリックで該当日付の日別ビューへ移動し、該当スタッフ行までスクロールする
-  const handleSelectIssue = useCallback(
-    (issue: DisplayIssue) => {
-      selectDate(issue.date);
+  const setDateFocusRequest = useSetAtom(dateFocusRequestAtom);
+  const focusCell = useCallback(
+    (date: string, staffId?: string) => {
+      selectDate(date);
+      setDateFocusRequest({ date });
       setViewMode("daily");
+      if (!staffId) return;
       requestAnimationFrame(() => {
-        for (const row of document.querySelectorAll(`[data-tour="shift-row-${issue.staffId}"]`)) {
+        for (const row of document.querySelectorAll(`[data-tour="shift-row-${staffId}"]`)) {
           row.scrollIntoView({ block: "center", behavior: "smooth" });
         }
       });
     },
-    [selectDate, setViewMode],
+    [selectDate, setDateFocusRequest, setViewMode],
   );
+  const handleSelectIssue = useCallback((issue: DisplayIssue) => focusCell(issue.date, issue.staffId), [focusCell]);
+  useEffect(() => {
+    if (!focusCellRef) return;
+    focusCellRef.current = focusCell;
+    return () => {
+      focusCellRef.current = null;
+    };
+  }, [focusCell, focusCellRef]);
+
+  // 確定後に変えた人と日を、日付の一覧と名前の点に使う。
+  const setConfirmationMarks = useSetAtom(confirmationMarksAtom);
+  useEffect(() => {
+    setConfirmationMarks(confirmationMarks);
+  }, [confirmationMarks, setConfirmationMarks]);
 
   if (layoutMode === "pc") {
     return (
@@ -449,6 +476,8 @@ const Shell = ({
   children,
 }: ShellProps) => {
   const detailMode = useAtomValue(detailModeAtom);
+  // 確定後に、前回の通知からシフトが変わった人数。「変更を通知」の横に出す。
+  const changedStaffCount = useAtomValue(confirmationMarksAtom)?.changedStaffCount ?? 0;
   const [isAutoCreateOpen, setAutoCreateOpen] = useAtom(autoCreateDialogOpenAtom);
   const { autoCreateAction, onOpenSetup } = useShiftFormDetailActions();
   const hasAutoCreateRequirements = useAtomValue(hasAutoCreateRequirementsAtom);
@@ -535,6 +564,7 @@ const Shell = ({
                   onConfirm={onConfirm}
                   exportAction={exportAction}
                   onAutoCreate={canAutoCreate ? openAutoCreate : undefined}
+                  changedStaffCount={changedStaffCount}
                 />
               ) : (
                 <>
@@ -548,6 +578,7 @@ const Shell = ({
                       isConfirmed={isConfirmed}
                       isConfirming={isConfirming}
                       onClick={onConfirm}
+                      changedStaffCount={changedStaffCount}
                     />
                   )}
                 </>

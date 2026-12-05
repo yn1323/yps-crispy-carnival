@@ -34,7 +34,7 @@ const selectSecondDay = async (canvasElement: HTMLElement) => {
   await userEvent.click(await within(canvasElement).findByRole("button", { name: "12/2(水)を表示" }));
 };
 
-/** 依頼の画像と同じ日（12/2）。ポジションの色のピル、その日の充足の行、連絡事項、たたんだ「この日の希望がない人」を1画面で確かめる。 */
+/** 依頼の画像と同じ日（12/2）。ポジションの色のピル、その日の充足の行、連絡事項、たたんだ「休み希望」を1画面で確かめる。 */
 export const Board: Story = {
   args: dateOnlyBoardDetailArgs,
   globals: mobileGlobals,
@@ -80,15 +80,15 @@ export const PositionDialogInteractive: Story = {
     );
     await expect(fulfillment).toHaveTextContent("充足 80%販売2/3製造2/2");
 
-    // 「この日の希望がない人」は、最初はたたまれている。開いて入れると、最後に選んだ製造で入り、名前の右に確認事項が出る。
-    const toggle = await canvas.findByRole("button", { name: /^この日の希望がない人 4人/ });
+    // 「休み希望」は、最初はたたまれている。開いて入れると、最後に選んだ製造で入り、名前の右に確認事項が出る。
+    const toggle = await canvas.findByRole("button", { name: /^休み希望 4人/ });
     await expect(toggle).toHaveAttribute("aria-expanded", "false");
     await expect(canvas.queryByRole("button", { name: /^小林 悠斗 / })).not.toBeInTheDocument();
     await userEvent.click(toggle);
     await userEvent.click(await canvas.findByRole("button", { name: "小林 悠斗 12/2(水) 勤務なし" }));
     const unrequested = await canvas.findByRole("button", { name: "小林 悠斗 12/2(水) 勤務あり、製造" });
     await expect(unrequested.querySelector("[data-assignment-dot]")).toBeNull();
-    await expect(await canvas.findByRole("button", { name: /^この日の希望がない人 3人/ })).toBeInTheDocument();
+    await expect(await canvas.findByRole("button", { name: /^休み希望 3人/ })).toBeInTheDocument();
     await expect(
       within(unrequested.closest("li") as HTMLElement).getByRole("button", { name: "確認事項1件" }),
     ).toBeInTheDocument();
@@ -99,7 +99,7 @@ export const PositionDialogInteractive: Story = {
     await expect(unrequestedDialog).toHaveTextContent("希望時間外に勤務あり");
     await userEvent.click(within(unrequestedDialog).getByRole("button", { name: "削除" }));
     await waitFor(() => expect(body.queryByRole("dialog")).not.toBeInTheDocument());
-    await expect(await canvas.findByRole("button", { name: /^この日の希望がない人 4人/ })).toBeInTheDocument();
+    await expect(await canvas.findByRole("button", { name: /^休み希望 4人/ })).toBeInTheDocument();
     await expect(await canvas.findByRole("button", { name: "小林 悠斗 12/2(水) 勤務なし" })).toBeInTheDocument();
   },
 };
@@ -125,7 +125,7 @@ export const RowOrderInteractive: Story = {
     await expect(note).toHaveAttribute("data-clarity-mask", "true");
 
     // 希望のない人へ入れると、まとまりから出て、決めた並び順の位置に入る。ほかの人の並びは変わらない。
-    await userEvent.click(await canvas.findByRole("button", { name: /^この日の希望がない人 4人/ }));
+    await userEvent.click(await canvas.findByRole("button", { name: /^休み希望 4人/ }));
     await userEvent.click(await canvas.findByRole("button", { name: "山本 拓海 12/2(水) 勤務なし" }));
     await canvas.findByRole("button", { name: "山本 拓海 12/2(水) 勤務あり、販売" });
     await expect(getNames().slice(0, 6)).toEqual([...initialNames, "山本 拓海"]);

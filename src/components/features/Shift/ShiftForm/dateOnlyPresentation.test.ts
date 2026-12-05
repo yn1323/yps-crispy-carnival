@@ -208,12 +208,18 @@ describe("buildDateOnlyWeekPresentation", () => {
     expect(row?.cells.find((cell) => cell.key === "2026-12-01")?.ariaDescription).toBe("連絡事項あり");
   });
 
-  it("その週に希望も割り当ても連絡事項もない人を「希望なし」にまとめ、未提出の人と連絡事項だけの人はまとめない", () => {
+  it("その週に希望も割り当ても連絡事項もない人を「休み希望」にまとめ、未提出の人と連絡事項だけの人はまとめない", () => {
     const week = buildWeek();
     expect(week.rows.map((row) => row.staffName)).toEqual(["小林 悠斗", "山口 美月", "山本 拓海", "佐藤 健太"]);
-    // 中村は、定休日と期間外にだけ希望と勤務が残っているため、希望なしにまとめる。
-    expect(week.foldedGroup).toMatchObject({ label: "希望なし 2人", namesLabel: "中村・高橋" });
+    // 中村は、定休日と期間外にだけ希望と勤務が残っているため、休み希望にまとめる。
+    expect(week.foldedGroup).toMatchObject({ label: "休み希望 2人", namesLabel: "中村・高橋" });
     expect(week.foldedGroup?.rows.map((row) => row.staffName)).toEqual(["中村 蓮", "高橋 陽菜"]);
+  });
+
+  it("その週に前回の通知からシフトが変わった人は、休み希望でもまとめない", () => {
+    const week = buildWeek({ changedStaffIds: new Set([takahashi.id]) });
+    expect(week.rows.map((row) => row.staffName)).toContain("高橋 陽菜");
+    expect(week.foldedGroup?.rows.map((row) => row.staffName)).toEqual(["中村 蓮"]);
   });
 
   it("まとめた人に勤務を入れると、通常の行へ移る。まとめる人がいなければ、まとまりを持たない", () => {
@@ -373,8 +379,14 @@ describe("buildDateOnlyDayPresentation", () => {
 
   it("その日の希望も割り当ても連絡事項もない人を、下にまとめる", () => {
     const day = buildDay();
-    expect(day.foldedGroup).toMatchObject({ label: "この日の希望がない人 1人", namesLabel: "中村" });
+    expect(day.foldedGroup).toMatchObject({ label: "休み希望 1人", namesLabel: "中村" });
     expect(day.foldedGroup?.rows.map((row) => row.staffName)).toEqual(["中村 蓮"]);
+  });
+
+  it("その日に前回の通知からシフトが変わった人は、休み希望でもまとめない", () => {
+    const day = buildDay({ changedStaffIds: new Set([nakamura.id]) });
+    expect(day.rows.map((row) => row.staffName)).toContain("中村 蓮");
+    expect(day.foldedGroup).toBeNull();
   });
 
   it("人数は、その日に勤務のある人を数える", () => {

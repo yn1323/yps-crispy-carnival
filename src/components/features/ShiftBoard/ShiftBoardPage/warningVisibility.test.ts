@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { AssignmentWarning } from "@/src/domains/shift/assignmentWarnings";
 import type { NewcomerOnlyPeriod } from "@/src/domains/shift/staffing";
 import type { PositionSegment, ShiftData } from "@/src/domains/shift/types";
-import { visibleAssignmentWarnings, visibleNewcomerOnlyPeriods } from "./warningVisibility";
+import { visibleAssignmentWarnings, visibleStaffingPeriods } from "./warningVisibility";
 
 const segment = (start: string, end: string): PositionSegment => ({
   id: `segment-${start}-${end}`,
@@ -94,7 +94,7 @@ describe("visibleAssignmentWarnings", () => {
   });
 });
 
-describe("visibleNewcomerOnlyPeriods", () => {
+describe("visibleStaffingPeriods", () => {
   const period = (date: string): NewcomerOnlyPeriod => ({
     date,
     positionId: "position-1",
@@ -108,13 +108,13 @@ describe("visibleNewcomerOnlyPeriods", () => {
 
   it("未確定では、すべての見習いだけの時間帯を出す", () => {
     expect(
-      visibleNewcomerOnlyPeriods({ periods, currentShifts: [], baselineShifts: [], ...options, isConfirmed: false }),
+      visibleStaffingPeriods({ periods, currentShifts: [], baselineShifts: [], ...options, isConfirmed: false }),
     ).toEqual(periods);
   });
 
   it("確定済みでは、開いた時点からだれかの勤務を変えた日のものだけを出す", () => {
     expect(
-      visibleNewcomerOnlyPeriods({
+      visibleStaffingPeriods({
         periods,
         currentShifts: [
           shift("staff-1", "2026-01-20", [segment("09:00", "13:00")]),
@@ -134,7 +134,7 @@ describe("visibleNewcomerOnlyPeriods", () => {
     const shifts = [shift("staff-1", "2026-01-20", [segment("09:00", "12:00")])];
 
     expect(
-      visibleNewcomerOnlyPeriods({
+      visibleStaffingPeriods({
         periods,
         currentShifts: shifts,
         baselineShifts: shifts,

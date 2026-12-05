@@ -54,6 +54,8 @@ vi.mock("@/convex/_generated/api", () => ({
     },
   },
 }));
+// 前回の確定通知が届いていない人は、通知の前の確認を開いたときだけ読む。このテストでは読まない。
+vi.mock("@/src/hooks/useShopQuery", () => ({ useShopQuery: () => undefined }));
 vi.mock("@/src/hooks/useShopMutation", () => ({
   useShopMutation: (reference: unknown) => {
     if (reference === mocks.saveReference) return mocks.save;
@@ -337,6 +339,7 @@ describe("店舗の設定をシフト表へ渡す", () => {
         date,
         staffId: submittedStaffId,
         message: "担当外のポジションあり（キッチン）",
+        positionNames: ["キッチン"],
       },
     ]);
   });
@@ -1004,25 +1007,28 @@ describe("見習いだけの時間帯の確認事項", () => {
     staffProfiles: [{ staffId: newcomerId, positionSkills: [{ positionId: hallId, level: "newcomer" }] }],
   };
   const period = { date, positionId: hallId, scope: { kind: "time", start: "14:00", end: "18:00" } };
-  const item = { key: `${date}-${hallId}-14:00`, date, label: "1/20(火) ホール 14:00〜18:00" };
+  const item = {
+    key: `newcomer-${date}-${hallId}-14:00`,
+    date,
+    dateLabel: "1/20(火)",
+    label: "14:00〜18:00 ホールが見習いだけ",
+  };
+  const openConfirm = (result: { current: ReturnType<typeof useShiftBoardPageController> }) =>
+    act(() => result.current.intents.onConfirmRequest());
 
   it("見習いだけが残る時間帯を、日、ポジション、時間帯の単位で、シフト表と確定の確認へ渡す", () => {
     const { result } = renderInitialized({ data: newcomerData, staffing: newcomerStaffing });
 
     expect(result.current.viewModel.shiftForm.newcomerOnlyPeriods).toEqual([period]);
-    expect(result.current.viewModel.confirmDialog.newcomerOnlyItems).toEqual([item]);
     // スタッフ1人に結び付く確認事項とは別に持つ。
     expect(result.current.viewModel.shiftForm.validationWarnings).toEqual([]);
-  });
 
-  it("見習いだけの時間帯があっても、確定の確認を開ける", () => {
-    const { result } = renderInitialized({ data: newcomerData, staffing: newcomerStaffing });
+    openConfirm(result);
 
-    act(() => result.current.intents.onConfirmRequest());
-
+    // 見習いだけの時間帯があっても、確定の確認を開ける。
     expect(result.current.viewModel.shiftForm.validationIssues).toEqual([]);
     expect(result.current.viewModel.confirmDialog.isOpen).toBe(true);
-    expect(result.current.viewModel.confirmDialog.newcomerOnlyItems).toEqual([item]);
+    expect(result.current.viewModel.confirmDialog.staffingItems).toEqual([item]);
   });
 
   it("見習いだけの時間帯があっても、下書きを保存できる", async () => {
@@ -1043,9 +1049,10 @@ describe("見習いだけの時間帯の確認事項", () => {
     );
 
     act(() => result.current.intents.onShiftsChange(withoutStandard));
+    openConfirm(result);
 
-    expect(result.current.viewModel.confirmDialog.newcomerOnlyItems.map((entry) => entry.label)).toEqual([
-      "1/20(火) ホール 10:00〜18:00",
+    expect(result.current.viewModel.confirmDialog.staffingItems.map((entry) => entry.label)).toEqual([
+      "10:00〜18:00 ホールが見習いだけ",
     ]);
   });
 
@@ -1060,16 +1067,18 @@ describe("見習いだけの時間帯の確認事項", () => {
       },
       staffing: newcomerStaffing,
     });
+    openConfirm(result);
 
     expect(result.current.viewModel.shiftForm.newcomerOnlyPeriods).toEqual([]);
-    expect(result.current.viewModel.confirmDialog.newcomerOnlyItems).toEqual([]);
+    expect(result.current.viewModel.confirmDialog.staffingItems).toEqual([]);
   });
 
   it("見習いの印がないスタッフだけの店舗では、何も出さない", () => {
     const { result } = renderInitialized({ data: newcomerData, staffing: emptyStaffing });
+    openConfirm(result);
 
     expect(result.current.viewModel.shiftForm.newcomerOnlyPeriods).toEqual([]);
-    expect(result.current.viewModel.confirmDialog.newcomerOnlyItems).toEqual([]);
+    expect(result.current.viewModel.confirmDialog.staffingItems).toEqual([]);
   });
 
   it("確定済みのシフトを開き直しただけでは出さず、勤務を変えた日のものだけを出す", () => {
@@ -1077,7 +1086,7 @@ describe("見習いだけの時間帯の確認事項", () => {
       data: { ...newcomerData, recruitment: { ...newcomerData.recruitment, status: "confirmed", confirmedAt: 1 } },
       staffing: newcomerStaffing,
     });
-    expect(result.current.viewModel.confirmDialog.newcomerOnlyItems).toEqual([]);
+    expect(result.current.viewModel.shiftForm.newcomerOnlyPeriods).toEqual([]);
 
     const edited = result.current.viewModel.shiftForm.initialShifts.map((shift) =>
       shift.staffId === submittedStaffId
@@ -1085,10 +1094,93 @@ describe("見習いだけの時間帯の確認事項", () => {
         : shift,
     );
     act(() => result.current.intents.onShiftsChange(edited));
+    openConfirm(result);
 
-    expect(result.current.viewModel.confirmDialog.newcomerOnlyItems.map((entry) => entry.label)).toEqual([
-      "1/20(火) ホール 13:00〜18:00",
+    expect(result.current.viewModel.confirmDialog.staffingItems.map((entry) => entry.label)).toEqual([
+      "13:00〜18:00 ホールが見習いだけ",
     ]);
+  });
+});
+
+describe("確定の前の確認の一覧", () => {
+  const openConfirm = (result: { current: ReturnType<typeof useShiftBoardPageController> }) =>
+    act(() => result.current.intents.onConfirmRequest());
+
+  it("本文の最初に、届く期間と届け方を書き、未提出の人を渡す", () => {
+    const { result } = renderInitialized();
+    openConfirm(result);
+
+    expect(result.current.viewModel.confirmDialog).toMatchObject({
+      description: "スタッフに、1/20(火)〜1/20(火)のシフトがメール・LINEで届きます",
+      unsubmittedNames: ["未提出"],
+    });
+  });
+
+  it("希望と違う勤務を、人ごとに、希望と、変更後と同じ書き方の勤務を添えて渡す", () => {
+    const { result } = renderInitialized({
+      data: {
+        ...data,
+        shiftDetailMode: false,
+        // 提出済みの人は希望の10:00〜18:00より早く入り、未提出の人にも勤務がある。
+        shiftAssignments: [
+          { staffId: submittedStaffId, date, startTime: "09:00", endTime: "18:00", positionId: hallId },
+          { staffId: unsubmittedStaffId, date, startTime: "10:00", endTime: "15:00", positionId: hallId },
+        ],
+      },
+    });
+    openConfirm(result);
+
+    expect(
+      result.current.viewModel.confirmDialog.requestMismatches.toSorted((a, b) => a.staffId.localeCompare(b.staffId)),
+    ).toEqual([
+      {
+        staffId: submittedStaffId,
+        staffName: "提出済み",
+        rows: [{ date, dateLabel: "1/20(火)", requestLabel: "10:00-18:00", workLabel: "09:00-18:00" }],
+      },
+      {
+        staffId: unsubmittedStaffId,
+        staffName: "未提出",
+        rows: [{ date, dateLabel: "1/20(火)", requestLabel: "未提出", workLabel: "10:00-15:00" }],
+      },
+    ]);
+  });
+
+  it("「くわしく」では、必要人数より人が足りない時間帯を渡す", () => {
+    const { result } = renderInitialized({
+      data: {
+        ...data,
+        shiftDetailMode: true,
+        shiftAssignments: [
+          { staffId: submittedStaffId, date, startTime: "10:00", endTime: "18:00", positionId: hallId },
+        ],
+      },
+      staffing: templateStaffing,
+    });
+    openConfirm(result);
+
+    // ホールは9:00〜22:00に2人が必要で、10:00〜18:00だけ1人いる。ポジションが1つの店舗では、ポジション名を省く。
+    expect(result.current.viewModel.confirmDialog.staffingItems.map((entry) => entry.label)).toEqual([
+      "09:00〜10:00 2人足りない",
+      "10:00〜18:00 1人足りない",
+      "18:00〜22:00 2人足りない",
+    ]);
+  });
+
+  it("「シンプル」では、必要人数があっても人が足りない時間帯を渡さない", () => {
+    const { result } = renderInitialized({
+      data: {
+        ...data,
+        shiftDetailMode: false,
+        shiftAssignments: [
+          { staffId: submittedStaffId, date, startTime: "10:00", endTime: "18:00", positionId: hallId },
+        ],
+      },
+      staffing: templateStaffing,
+    });
+    openConfirm(result);
+
+    expect(result.current.viewModel.confirmDialog.staffingItems).toEqual([]);
   });
 });
 

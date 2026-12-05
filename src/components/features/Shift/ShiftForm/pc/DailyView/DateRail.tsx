@@ -1,9 +1,16 @@
 import { Box, Flex, Stack } from "@chakra-ui/react";
 import dayjs from "dayjs";
+import { useAtomValue } from "jotai";
 import { useRef } from "react";
 import { getWeekdayLabel } from "@/src/domains/shift/date";
-import { DateIssueBadge, dateIssueBorderColor } from "../../components";
+import {
+  CONFIRMATION_CHANGE_LABEL,
+  ConfirmationChangeDot,
+  DateIssueBadge,
+  dateIssueBorderColor,
+} from "../../components";
 import { useScrollDateIntoView } from "../../hooks/useScrollDateIntoView";
+import { confirmationMarksAtom } from "../../stores";
 import { getShiftWeekdayColor } from "../../weekdayPresentation";
 
 type Props = {
@@ -18,6 +25,8 @@ type Props = {
 export const DateRail = ({ dates, selectedDate, onSelect, holidays = [], issueCounts, warningCounts }: Props) => {
   const railRef = useRef<HTMLDivElement>(null);
   useScrollDateIntoView(railRef, selectedDate, "vertical");
+  // 確定後に、前回の通知から変わった勤務がある日。日付の左上に点を出す。
+  const changedStaffIdsByDate = useAtomValue(confirmationMarksAtom)?.changedStaffIdsByDate;
 
   return (
     <Box
@@ -42,6 +51,7 @@ export const DateRail = ({ dates, selectedDate, onSelect, holidays = [], issueCo
           const isClosed = holidays.includes(iso);
           const issueCount = issueCounts?.get(iso) ?? 0;
           const warningCount = warningCounts?.get(iso) ?? 0;
+          const isChanged = changedStaffIdsByDate?.has(iso) ?? false;
           const badgeBorderColor = dateIssueBorderColor({
             active,
             issueCount,
@@ -55,6 +65,7 @@ export const DateRail = ({ dates, selectedDate, onSelect, holidays = [], issueCo
               data-date-chip={iso}
               role="tab"
               aria-selected={active}
+              title={isChanged ? CONFIRMATION_CHANGE_LABEL : undefined}
               onClick={() => onSelect(iso)}
               cursor="pointer"
               position="relative"
@@ -70,6 +81,7 @@ export const DateRail = ({ dates, selectedDate, onSelect, holidays = [], issueCo
               _active={{ bg: active ? "teal.600" : "gray.100", transitionDuration: "0ms" }}
             >
               <DateIssueBadge issueCount={issueCount} warningCount={warningCount} />
+              {isChanged && <ConfirmationChangeDot placement={{ top: "5px", left: "5px" }} onDarkBackground={active} />}
               <Flex align="baseline" justify="center" gap="3px">
                 <Box
                   textStyle="sm"

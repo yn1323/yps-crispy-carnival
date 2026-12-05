@@ -11,7 +11,7 @@ import {
   PositionStaffingCount,
 } from "../../assignmentCellParts";
 import { ChromeCollapse } from "../../ChromeCollapse";
-import { ShiftFormScrollEnd, StaffWarningIcon } from "../../components";
+import { ConfirmationNameDot, ShiftFormScrollEnd, StaffWarningIcon } from "../../components";
 import { DisplaySettingsMenu } from "../../DisplaySettingsMenu";
 import { ShiftStaffNoteIcon, useAllShiftDateNotes } from "../../dateNotes";
 import { useLockedDailyStaffOrder } from "../../hooks/useLockedDailyStaffOrder";
@@ -31,6 +31,7 @@ import {
   activePositionsAtom,
   assignShiftTypeAtom,
   changeShiftTypePositionAtom,
+  confirmationMarksAtom,
   isPositionSelectableAtom,
   issueCountByDateAtom,
   removeShiftTypeAssignmentAtom,
@@ -101,7 +102,14 @@ export const SPShiftTypeDailyView = () => {
   };
 
   const renderRow = (row: ShiftTypeDailyRowPresentation) => (
-    <Box as="tr" key={row.key} h={ROW_HEIGHT} borderTopWidth="1px" borderColor="gray.100">
+    <Box
+      as="tr"
+      key={row.key}
+      data-tour={`shift-row-${row.staff.id}`}
+      h={ROW_HEIGHT}
+      borderTopWidth="1px"
+      borderColor="gray.100"
+    >
       <StaffCell row={row} note={dateNotes.getNote(row.staff.id, selectedDate)} date={selectedDate} />
       {row.cells.map((cell) => (
         <Box as="td" key={cell.key} px="2px" py={0}>
@@ -279,27 +287,32 @@ export const SPShiftTypeDailyView = () => {
   );
 };
 
-const StaffCell = ({ row, note, date }: { row: ShiftTypeDailyRowPresentation; note?: string; date: string }) => (
-  <Box as="td" ps={3} pe={1} py={0}>
-    {/* 名前の幅を取るため、スマートフォンではアバターを出さない。 */}
-    <Flex align="center" minW={0}>
-      <Flex direction="column" justify="center" gap="1px" flex={1} minW={0}>
-        <Flex align="center" gap={1} minW={0}>
-          <Text textStyle="xs" fontWeight={500} color={row.isNameMuted ? "gray.500" : "gray.800"} truncate>
-            {row.staffName}
-          </Text>
-          {note && <ShiftStaffNoteIcon notes={[{ date, note }]} openOn="tap" hasNoteColumn={false} />}
-          <StaffWarningIcon messages={toShiftTypeWarningMessages(row)} openOn="tap" />
+const StaffCell = ({ row, note, date }: { row: ShiftTypeDailyRowPresentation; note?: string; date: string }) => {
+  // 確定後に、この日のシフトを前回の通知から変えた人。名前の左上に点を出す。
+  const isChanged = useAtomValue(confirmationMarksAtom)?.changedStaffIdsByDate.get(date)?.has(row.staff.id) ?? false;
+  return (
+    <Box as="td" ps={3} pe={1} py={0}>
+      {/* 名前の幅を取るため、スマートフォンではアバターを出さない。 */}
+      <Flex align="center" minW={0}>
+        <Flex direction="column" justify="center" gap="1px" flex={1} minW={0}>
+          <Flex align="center" gap={1} minW={0} position="relative">
+            {isChanged && <ConfirmationNameDot />}
+            <Text textStyle="xs" fontWeight={500} color={row.isNameMuted ? "gray.500" : "gray.800"} truncate>
+              {row.staffName}
+            </Text>
+            {note && <ShiftStaffNoteIcon notes={[{ date, note }]} openOn="tap" hasNoteColumn={false} />}
+            <StaffWarningIcon messages={toShiftTypeWarningMessages(row)} openOn="tap" />
+          </Flex>
+          {row.isUnsubmitted && (
+            <Text textStyle="2xs" fontWeight={600} style={{ color: "#b45309" }}>
+              未提出
+            </Text>
+          )}
         </Flex>
-        {row.isUnsubmitted && (
-          <Text textStyle="2xs" fontWeight={600} style={{ color: "#b45309" }}>
-            未提出
-          </Text>
-        )}
       </Flex>
-    </Flex>
-  </Box>
-);
+    </Box>
+  );
+};
 
 /**
  * 「充足 56%」の欄。閉じた状態で始まり、押すと、ポジションごと・勤務パターンごとの「配置/必要」を出す。

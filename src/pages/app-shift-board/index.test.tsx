@@ -10,11 +10,13 @@ const mocks = vi.hoisted(() => ({
   dataQueryRef: Symbol("getShiftBoardData"),
   dateNotesQueryRef: Symbol("getShiftBoardDateNotes"),
   staffingQueryRef: Symbol("getShiftBoardStaffing"),
+  baselineQueryRef: Symbol("getShiftConfirmationBaseline"),
   queryResults: {
     scope: undefined as unknown,
     data: undefined as unknown,
     dateNotes: undefined as unknown,
     staffing: undefined as unknown,
+    baseline: undefined as unknown,
   },
 }));
 
@@ -33,6 +35,7 @@ vi.mock("@/convex/_generated/api", () => ({
         getShiftBoardData: mocks.dataQueryRef,
         getShiftBoardDateNotes: mocks.dateNotesQueryRef,
         getShiftBoardStaffing: mocks.staffingQueryRef,
+        getShiftConfirmationBaseline: mocks.baselineQueryRef,
       },
     },
   },
@@ -44,6 +47,7 @@ vi.mock("@/src/components/features/ShiftBoard", () => ({
     header,
     dateNotes,
     staffing,
+    confirmationBaseline,
     onChromeHiddenChange,
   }: {
     data: { shopId: string };
@@ -51,6 +55,7 @@ vi.mock("@/src/components/features/ShiftBoard", () => ({
     header?: { shopName: string; periodTitle: string };
     dateNotes?: unknown;
     staffing?: unknown;
+    confirmationBaseline?: unknown;
     onChromeHiddenChange?: (isHidden: boolean) => void;
   }) => (
     <>
@@ -66,6 +71,7 @@ vi.mock("@/src/components/features/ShiftBoard", () => ({
         data-layout={layout}
         data-date-notes={JSON.stringify(dateNotes)}
         data-staffing={JSON.stringify(staffing ?? null)}
+        data-confirmation-baseline={JSON.stringify(confirmationBaseline ?? null)}
       >
         {data.shopId}
       </output>
@@ -171,11 +177,13 @@ beforeEach(() => {
   mocks.queryResults.data = undefined;
   mocks.queryResults.dateNotes = undefined;
   mocks.queryResults.staffing = undefined;
+  mocks.queryResults.baseline = undefined;
   mocks.useQuery.mockImplementation((reference) => {
     if (reference === mocks.scopeQueryRef) return mocks.queryResults.scope;
     if (reference === mocks.dataQueryRef) return mocks.queryResults.data;
     if (reference === mocks.dateNotesQueryRef) return mocks.queryResults.dateNotes;
     if (reference === mocks.staffingQueryRef) return mocks.queryResults.staffing;
+    if (reference === mocks.baselineQueryRef) return mocks.queryResults.baseline;
     throw new Error("unexpected query reference");
   });
 });
@@ -266,6 +274,34 @@ describe("AppShiftBoardRoutePage", () => {
     expect(skipped).toEqual([["skip"], ["skip"], ["skip"]]);
     expect(screen.getByText("Loading...")).not.toBeNull();
     expect(screen.queryByTestId("shop-id")).toBeNull();
+  });
+
+  it("前回スタッフに通知した勤務は、確定済みの募集でだけ購読し、シフト表へ渡す", () => {
+    mocks.queryResults.scope = { shopId: "shop-1", shopName: "確定店舗" };
+    mocks.queryResults.data = boardData;
+    mocks.queryResults.staffing = staffing;
+
+    const { rerender } = render(
+      <AppShiftBoardRoutePage organizationId="organization-1" recruitmentId="recruitment-1" />,
+    );
+    const baselineArgs = () =>
+      mocks.useQuery.mock.calls
+        .filter(([calledReference]) => calledReference === mocks.baselineQueryRef)
+        .map(([, args]) => args);
+    expect(new Set(baselineArgs())).toEqual(new Set(["skip"]));
+
+    const baseline = { staffs: [{ staffId: "staff-1", assignments: [], isComparable: true }] };
+    mocks.queryResults.data = { ...boardData, recruitment: { ...boardData.recruitment, status: "confirmed" } };
+    mocks.queryResults.baseline = baseline;
+    mocks.useQuery.mockClear();
+    rerender(<AppShiftBoardRoutePage organizationId="organization-1" recruitmentId="recruitment-1" />);
+
+    expect(new Set(baselineArgs().map((args) => JSON.stringify(args)))).toEqual(
+      new Set([
+        JSON.stringify({ shopId: "shop-1", expectedOrganizationId: "organization-1", recruitmentId: "recruitment-1" }),
+      ]),
+    );
+    expect(screen.getByTestId("shop-id").getAttribute("data-confirmation-baseline")).toBe(JSON.stringify(baseline));
   });
 
   it("店舗の設定を読み込み中はLoadingのままにし、読み込めたらシフト表へ渡す", () => {

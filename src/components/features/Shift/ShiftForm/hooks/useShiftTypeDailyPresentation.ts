@@ -5,6 +5,7 @@ import { useAllShiftDateNotes } from "../dateNotes";
 import { buildShiftTypeDailyPresentation, buildShiftTypeStaffingPresentation } from "../shiftTypeDailyPresentation";
 import { useDayStaffingView } from "../staffingParts";
 import {
+  confirmationChangedStaffIdsForSelectedDateAtom,
   dailySortedStaffsAtom,
   selectedDateAtom,
   shiftConfigAtom,
@@ -23,6 +24,8 @@ export const useShiftTypeDailyPresentation = () => {
   const allDateNotes = useAllShiftDateNotes();
   // 人数と過不足を出す日（くわしく表示の営業日）だけ値が入る。シンプル表示、定休日、スタッフ向けの確定シフトではnullになる。
   const staffingView = useDayStaffingView(selectedDate);
+  // 前回の通知からシフトが変わった人は、休み希望でもまとめない。
+  const changedStaffIds = useAtomValue(confirmationChangedStaffIdsForSelectedDateAtom);
 
   const { submissionPattern, positions } = config;
   const isConfirmedDisplay = config.displayMode === "confirmed";
@@ -38,9 +41,11 @@ export const useShiftTypeDailyPresentation = () => {
         usesPositionColors,
         positions,
         hasNote: (staffId) => allDateNotes.getNote(staffId, selectedDate) !== undefined,
+        changedStaffIds,
       }),
     [
       allDateNotes,
+      changedStaffIds,
       isConfirmedDisplay,
       positions,
       selectedDate,

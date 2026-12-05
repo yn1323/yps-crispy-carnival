@@ -57,6 +57,7 @@ const build = (
     usesPositionColors?: boolean;
     positions?: Array<{ id: string; isDeleted?: boolean; originalName?: string }>;
     hasNote?: (staffId: string) => boolean;
+    changedStaffIds?: ReadonlySet<string>;
   } = {},
 ) =>
   buildShiftTypeDailyPresentation({
@@ -311,6 +312,15 @@ describe("buildShiftTypeDailyPresentation", () => {
   it("休み希望でも、その日の連絡事項がある人は、まとめずに通常の行へ出す", () => {
     const presentation = build([staff("a", "中村 さくら"), staff("b", "高橋 翔")], [], {
       hasNote: (staffId) => staffId === "a",
+    });
+
+    expect(presentation.rows.map((row) => row.staffName)).toEqual(["中村 さくら"]);
+    expect(presentation.restGroup).toMatchObject({ label: "休み希望 1人", namesLabel: "高橋" });
+  });
+
+  it("休み希望でも、その日に前回の通知からシフトが変わった人は、まとめずに通常の行へ出す", () => {
+    const presentation = build([staff("a", "中村 さくら"), staff("b", "高橋 翔")], [], {
+      changedStaffIds: new Set(["a"]),
     });
 
     expect(presentation.rows.map((row) => row.staffName)).toEqual(["中村 さくら"]);

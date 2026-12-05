@@ -7,6 +7,7 @@ import { seedStaff } from "../_test/scenarioBuilders";
 import { seedManagerShop, seedOrganizationManagerShop } from "../_test/seed";
 import { modules, schema } from "../_test/setup.test-helper";
 import { SHIFT_ASSIGNMENT_LIMIT, SHIFT_BOARD_DATE_NOTE_LIMIT } from "../constants";
+import { buildConfirmationSnapshotSignature } from "../notification/confirmationSnapshots";
 
 const QUERY_REFRESH_DAY_KEY = "2026-07-22";
 
@@ -572,38 +573,6 @@ describe("shiftBoard/queries", () => {
     expect(result?.staffs.map((s) => s._id)).toEqual([includedStaffId]);
   });
 
-  it("有効な管理者のスタッフだけをisManagerで返す", async () => {
-    const t = convexTest(schema, modules);
-    const { shopId, recruitmentId, managerStaffId, staffId } = await t.run(async (ctx) => {
-      const { shopId, userId } = await seedManagerShop(ctx, { subject: "manager_flag", shopName: "テスト店舗" });
-      const managerStaffId = await seedStaff(ctx, { shopId, name: "管理者", userId });
-      const staffId = await seedStaff(ctx, { shopId, name: "通常スタッフ", email: "normal@example.com" });
-      const recruitmentId = await ctx.db.insert("recruitments", {
-        shopId,
-        periodStart: "2026-04-01",
-        periodEnd: "2026-04-07",
-        deadline: "2026-03-28",
-        shopClosedDates: [],
-        status: "open",
-        isDeleted: false,
-        submissionPattern: { kind: "time", startTime: "09:00", endTime: "22:00" },
-      });
-      return { shopId, recruitmentId, managerStaffId, staffId };
-    });
-
-    const result = await t.withIdentity({ subject: "manager_flag" }).query(api.shiftBoard.queries.getShiftBoardData, {
-      shopId,
-      expectedOrganizationId: await getExpectedOrganizationId(t, shopId),
-      recruitmentId,
-      refreshDayKey: QUERY_REFRESH_DAY_KEY,
-    });
-
-    expect(result?.staffs.map((staff) => [staff._id, staff.isManager])).toEqual([
-      [managerStaffId, true],
-      [staffId, false],
-    ]);
-  });
-
   it("JST日付を跨いで過去募集になると削除済み割当スタッフをtombstoneで返す", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(Date.parse("2026-07-20T14:59:59.000Z"));
@@ -669,7 +638,6 @@ describe("shiftBoard/queries", () => {
       isSubmitted: true,
       createdAt: expect.any(Number),
       wasSubmittedAtDraft: false,
-      isManager: false,
     });
     expect(current?.staffs.map((staff) => staff._id)).not.toContain(ids.staffId);
     expect(past?.shiftAssignments).toHaveLength(1);
@@ -721,7 +689,6 @@ describe("shiftBoard/queries", () => {
         isSubmitted: true,
         createdAt: expect.any(Number),
         wasSubmittedAtDraft: false,
-        isManager: false,
       },
     ]);
   });
@@ -2809,5 +2776,311 @@ describe("shiftBoard/queries", () => {
       await t.run(async (ctx) => ctx.db.patch(ids.recruitmentId, { isDeleted: true }));
       await expect(read(t, ids.recruitmentId)).resolves.toBeNull();
     });
+  });
+});
+
+describe("確定後の変更の比べる相手", () => {
+  const MANAGER = "manager_confirmation_baseline";
+  const OTHER_MANAGER = "manager_confirmation_baseline_other";
+  const OPERATION_KEY = "confirmation-operation-1";
+
+  async function seedConfirmedBoard(t: TestConvex<typeof schema>) {
+    return await t.run(async (ctx) => {
+      const actor = await seedManagerShop(ctx, { subject: MANAGER, shopName: "比べる店舗" });
+      const other = await seedOrganizationManagerShop(ctx, { subject: OTHER_MANAGER, shopName: "別組織店舗" });
+      const shop = await ctx.db.get(actor.shopId);
+      if (!shop) throw new Error("shop fixture is missing");
+      const positionId = await ctx.db.insert("positions", {
+        shopId: actor.shopId,
+        name: "シフト",
+        color: "#60a5fa",
+        isDefault: true,
+        isDeleted: false,
+        sortOrder: 0,
+      });
+      const tanakaId = await seedStaff(ctx, { shopId: actor.shopId, name: "田中", email: "tanaka@example.com" });
+      const satoId = await seedStaff(ctx, { shopId: actor.shopId, name: "佐藤", email: "sato@example.com" });
+      const suzukiId = await seedStaff(ctx, { shopId: actor.shopId, name: "鈴木", email: "suzuki@example.com" });
+      const takahashiId = await seedStaff(ctx, {
+        shopId: actor.shopId,
+        name: "高橋",
+        email: "takahashi@example.com",
+      });
+      const excludedId = await seedStaff(ctx, {
+        shopId: actor.shopId,
+        name: "対象外",
+        email: "excluded@example.com",
+        excludedFromShift: true,
+      });
+      const deletedId = await seedStaff(ctx, { shopId: actor.shopId, name: "削除済み", email: "deleted@example.com" });
+      await ctx.db.patch(deletedId, { isDeleted: true });
+      const recruitmentId = await ctx.db.insert("recruitments", {
+        shopId: actor.shopId,
+        periodStart: "2026-12-07",
+        periodEnd: "2026-12-13",
+        deadline: "2026-12-01",
+        shopClosedDates: [],
+        status: "confirmed",
+        isDeleted: false,
+        submissionPattern: { kind: "time", startTime: "09:00", endTime: "22:00" },
+        lastConfirmationNotificationOperationKey: OPERATION_KEY,
+      });
+      const tanakaAssignments = [
+        {
+          date: "2026-12-11",
+          startTime: "10:00",
+          endTime: "15:00",
+          positionId,
+          breaks: [{ startTime: "12:00", endTime: "12:30" }],
+        },
+      ];
+      const insertSnapshot = async (
+        staffId: Id<"staffs">,
+        assignments: typeof tanakaAssignments,
+        signature = buildConfirmationSnapshotSignature(assignments),
+      ) =>
+        await ctx.db.insert("shiftConfirmationSnapshots", {
+          recruitmentId,
+          staffId,
+          signature,
+          assignments,
+          sentAt: 1_000,
+          updatedAt: 1_000,
+        });
+      await insertSnapshot(tanakaId, tanakaAssignments);
+      await insertSnapshot(satoId, [], "壊れた記録");
+      await insertSnapshot(excludedId, tanakaAssignments);
+      await insertSnapshot(deletedId, tanakaAssignments);
+      return {
+        shopId: actor.shopId,
+        organizationId: shop.organizationId,
+        otherShopId: other.shopId,
+        recruitmentId,
+        positionId,
+        tanakaId,
+        satoId,
+        suzukiId,
+        takahashiId,
+        excludedId,
+        tanakaAssignments,
+      };
+    });
+  }
+
+  type Ids = Awaited<ReturnType<typeof seedConfirmedBoard>>;
+
+  const readBaseline = (t: TestConvex<typeof schema>, ids: Ids, subject = MANAGER) =>
+    t.withIdentity({ subject }).query(api.shiftBoard.queries.getShiftConfirmationBaseline, {
+      shopId: ids.shopId,
+      expectedOrganizationId: ids.organizationId,
+      recruitmentId: ids.recruitmentId,
+    });
+
+  const readUndelivered = (t: TestConvex<typeof schema>, ids: Ids, subject = MANAGER) =>
+    t.withIdentity({ subject }).query(api.shiftBoard.queries.getShiftConfirmationUndelivered, {
+      shopId: ids.shopId,
+      expectedOrganizationId: ids.organizationId,
+      recruitmentId: ids.recruitmentId,
+    });
+
+  /** 前回の確定通知を、田中（送信済み）、佐藤（送信待ち）、鈴木（記録なし）、高橋（送信中）、対象外の人に送ったことにする。 */
+  async function seedPreviousConfirmation(t: TestConvex<typeof schema>, ids: Ids) {
+    await t.run(async (ctx) => {
+      const operationId = await ctx.db.insert("notificationFanoutOperations", {
+        operationKey: OPERATION_KEY,
+        kind: "confirmation",
+        purpose: "confirmation",
+        recruitmentId: ids.recruitmentId,
+        shopId: ids.shopId,
+        targetStaffIds: [ids.tanakaId, ids.satoId, ids.suzukiId, ids.takahashiId, ids.excludedId],
+        cursor: 5,
+        status: "completed",
+        dedupeSuffix: "confirm",
+        supersedesActiveOperations: true,
+        createdAt: 1_000,
+        updatedAt: 1_000,
+      });
+      const insertOutbox = async (staffId: Id<"staffs">, status: "pending" | "processing" | "sent") =>
+        await ctx.db.insert("notificationOutbox", {
+          channel: "email",
+          status,
+          dedupeKey: `email:confirmation:${ids.recruitmentId}:${staffId}:confirm`,
+          fanoutTargetKey: `fanout:${OPERATION_KEY}:${staffId}`,
+          fanoutOperationId: operationId,
+          shopId: ids.shopId,
+          organizationId: ids.organizationId,
+          recruitmentId: ids.recruitmentId,
+          staffId,
+          purpose: "business",
+          notificationContext: "notification.sendConfirmationEmail",
+          deliverySuppressed: false,
+          payload: {
+            kind: "email",
+            from: "シフトリ <noreply@example.com>",
+            to: "staff@example.com",
+            subject: "シフト確定のお知らせ",
+            html: "<p>シフト確定のお知らせ</p>",
+            context: "notification.sendConfirmationEmail",
+          },
+          attemptCount: status === "pending" ? 0 : 1,
+          nextRunAt: 1_000,
+          ...(status === "processing" ? { processingStartedAt: 1_000 } : {}),
+          ...(status === "sent" ? { sentAt: 1_000, terminalAt: 1_000 } : {}),
+          createdAt: 1_000,
+          updatedAt: 1_000,
+        });
+      await insertOutbox(ids.tanakaId, "sent");
+      await insertOutbox(ids.satoId, "pending");
+      await insertOutbox(ids.takahashiId, "processing");
+    });
+  }
+
+  it("シフト対象の在籍スタッフごとに、前回通知した勤務と、比べられるかだけを返す", async () => {
+    const t = convexTest(schema, modules);
+    const ids = await seedConfirmedBoard(t);
+
+    const result = await readBaseline(t, ids);
+
+    // 記録がない鈴木と高橋は返さない。シフト対象外と削除済みの人の記録も返さない。
+    expect(result).toEqual({
+      staffs: [
+        { staffId: ids.tanakaId, assignments: ids.tanakaAssignments, isComparable: true },
+        { staffId: ids.satoId, assignments: [], isComparable: false },
+      ],
+      defaultPositionId: ids.positionId,
+    });
+  });
+
+  it("既定のポジションは、保存と同じく確定した時点のものを先に返し、なければ店舗の既定を返す", async () => {
+    const t = convexTest(schema, modules);
+    const ids = await seedConfirmedBoard(t);
+    // 「くわしく」表示で使うポジションがあっても、ポジションのない勤務を入れるのは既定の「シフト」である。
+    await t.run(async (ctx) => {
+      await ctx.db.insert("positions", {
+        shopId: ids.shopId,
+        name: "ホール",
+        color: "#f97316",
+        isDefault: false,
+        isDeleted: false,
+        sortOrder: 1,
+      });
+    });
+
+    await expect(readBaseline(t, ids)).resolves.toMatchObject({ defaultPositionId: ids.positionId });
+
+    // 確定した時点の一覧を持つ募集では、あとで店舗の既定が変わっても、確定した時点の既定のポジションを返す。
+    const confirmedDefaultPositionId = await t.run(async (ctx) => {
+      const positionId = await ctx.db.insert("positions", {
+        shopId: ids.shopId,
+        name: "確定時の既定",
+        color: "#a3a3a3",
+        isDefault: false,
+        isDeleted: true,
+        sortOrder: 2,
+      });
+      await ctx.db.patch(ids.recruitmentId, {
+        confirmedPositions: [{ positionId, name: "確定時の既定", color: "#a3a3a3", isDefault: true }],
+      });
+      return positionId;
+    });
+
+    await expect(readBaseline(t, ids)).resolves.toMatchObject({ defaultPositionId: confirmedDefaultPositionId });
+  });
+
+  it("前回の確定通知が届いていない人として、送信待ちと記録のない人だけを返す", async () => {
+    const t = convexTest(schema, modules);
+    const ids = await seedConfirmedBoard(t);
+    await seedPreviousConfirmation(t, ids);
+
+    const result = await readUndelivered(t, ids);
+
+    // 送信済みの田中と送信中の高橋は返さない。シフト対象外の人は、前回の通知の対象でも返さない。
+    expect(result).toEqual({ staffIds: [ids.satoId, ids.suzukiId] });
+  });
+
+  it("前回の確定通知がこの募集のものでなければ、届いていない人を返さない", async () => {
+    const t = convexTest(schema, modules);
+    const ids = await seedConfirmedBoard(t);
+    await seedPreviousConfirmation(t, ids);
+    await t.run(async (ctx) => {
+      const otherRecruitmentId = await ctx.db.insert("recruitments", {
+        shopId: ids.shopId,
+        periodStart: "2026-12-14",
+        periodEnd: "2026-12-20",
+        deadline: "2026-12-08",
+        shopClosedDates: [],
+        status: "confirmed",
+        isDeleted: false,
+        submissionPattern: { kind: "time", startTime: "09:00", endTime: "22:00" },
+      });
+      const operation = await ctx.db
+        .query("notificationFanoutOperations")
+        .withIndex("by_operationKey", (q) => q.eq("operationKey", OPERATION_KEY))
+        .unique();
+      if (!operation) throw new Error("operation fixture is missing");
+      await ctx.db.patch(operation._id, { recruitmentId: otherRecruitmentId });
+    });
+
+    await expect(readUndelivered(t, ids)).resolves.toEqual({ staffIds: [] });
+  });
+
+  it("確定前の募集では、どちらもnullを返す", async () => {
+    const t = convexTest(schema, modules);
+    const ids = await seedConfirmedBoard(t);
+    await t.run(async (ctx) => ctx.db.patch(ids.recruitmentId, { status: "open" }));
+
+    await expect(readBaseline(t, ids)).resolves.toBeNull();
+    await expect(readUndelivered(t, ids)).resolves.toBeNull();
+  });
+
+  it("削除済みの募集では、どちらもnullを返す", async () => {
+    const t = convexTest(schema, modules);
+    const ids = await seedConfirmedBoard(t);
+    await t.run(async (ctx) => ctx.db.patch(ids.recruitmentId, { isDeleted: true }));
+
+    await expect(readBaseline(t, ids)).resolves.toBeNull();
+    await expect(readUndelivered(t, ids)).resolves.toBeNull();
+  });
+
+  it("別組織の管理者と未認証の人には、どちらもnullを返す", async () => {
+    const t = convexTest(schema, modules);
+    const ids = await seedConfirmedBoard(t);
+    await seedPreviousConfirmation(t, ids);
+
+    await expect(readBaseline(t, ids, OTHER_MANAGER)).resolves.toBeNull();
+    await expect(readUndelivered(t, ids, OTHER_MANAGER)).resolves.toBeNull();
+    const args = { shopId: ids.shopId, expectedOrganizationId: ids.organizationId, recruitmentId: ids.recruitmentId };
+    await expect(t.query(api.shiftBoard.queries.getShiftConfirmationBaseline, args)).resolves.toBeNull();
+    await expect(t.query(api.shiftBoard.queries.getShiftConfirmationUndelivered, args)).resolves.toBeNull();
+  });
+
+  it("自分の店舗を指定しても、ほかの店舗の募集では、どちらもnullを返す", async () => {
+    const t = convexTest(schema, modules);
+    const ids = await seedConfirmedBoard(t);
+    const otherRecruitmentId = await t.run(async (ctx) => {
+      const recruitmentId = await ctx.db.insert("recruitments", {
+        shopId: ids.otherShopId,
+        periodStart: "2026-12-07",
+        periodEnd: "2026-12-13",
+        deadline: "2026-12-01",
+        shopClosedDates: [],
+        status: "confirmed",
+        isDeleted: false,
+        submissionPattern: { kind: "time", startTime: "09:00", endTime: "22:00" },
+      });
+      await ctx.db.insert("shiftConfirmationSnapshots", {
+        recruitmentId,
+        staffId: ids.tanakaId,
+        signature: buildConfirmationSnapshotSignature(ids.tanakaAssignments),
+        assignments: ids.tanakaAssignments,
+        sentAt: 1_000,
+        updatedAt: 1_000,
+      });
+      return recruitmentId;
+    });
+    const otherShopRecruitment = { ...ids, recruitmentId: otherRecruitmentId };
+
+    await expect(readBaseline(t, otherShopRecruitment)).resolves.toBeNull();
+    await expect(readUndelivered(t, otherShopRecruitment)).resolves.toBeNull();
   });
 });

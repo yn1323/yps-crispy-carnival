@@ -184,7 +184,7 @@ export const AssignmentPill = forwardRef<HTMLButtonElement, PillProps>(
 );
 AssignmentPill.displayName = "AssignmentPill";
 
-/** たたんだ人のまとまりの見出し。「休み希望 4人」「希望なし 2人」「この日の希望がない人 9人」。押すと、その人たちの行を開閉する。 */
+/** たたんだ人のまとまりの見出し。「休み希望 4人」。押すと、その人たちの行を開閉する。 */
 export const FoldedStaffGroupToggle = ({
   group,
   isOpen,

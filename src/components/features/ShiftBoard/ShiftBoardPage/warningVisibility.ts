@@ -1,6 +1,5 @@
 import type { AssignmentWarning } from "@/src/domains/shift/assignmentWarnings";
 import { type BuildAssignmentsOptions, buildAssignments } from "@/src/domains/shift/buildAssignments";
-import type { NewcomerOnlyPeriod } from "@/src/domains/shift/staffing";
 import type { ShiftData } from "@/src/domains/shift/types";
 
 type ChangeParams = {
@@ -9,6 +8,11 @@ type ChangeParams = {
   closedDateSet: ReadonlySet<string>;
   buildAssignmentsOptions: BuildAssignmentsOptions;
   isConfirmed: boolean;
+  /**
+   * 前回スタッフに通知した内容から変わった、日ごとの人。渡したときは、`baselineShifts`と比べる代わりにこれを使う。
+   * 下書き保存して開き直しても、通知していない変更の確認事項を出し続けるためである。
+   */
+  changedStaffIdsByDate?: ReadonlyMap<string, ReadonlySet<string>>;
 };
 
 type Params = ChangeParams & { warnings: AssignmentWarning[] };
@@ -52,37 +56,41 @@ const changedCellKeys = (
   return new Set([...keys].filter((key) => current.get(key) !== baseline.get(key)));
 };
 
-export const visibleAssignmentWarnings = ({
-  warnings,
+const resolveChangedCellKeys = ({
   currentShifts,
   baselineShifts,
   closedDateSet,
   buildAssignmentsOptions,
-  isConfirmed,
-}: Params): AssignmentWarning[] => {
-  if (!isConfirmed) return warnings;
+  changedStaffIdsByDate,
+}: ChangeParams) =>
+  changedStaffIdsByDate
+    ? new Set(
+        [...changedStaffIdsByDate].flatMap(([date, staffIds]) =>
+          [...staffIds].map((staffId) => cellKey(staffId, date)),
+        ),
+      )
+    : changedCellKeys(currentShifts, baselineShifts, closedDateSet, buildAssignmentsOptions);
 
-  const changed = changedCellKeys(currentShifts, baselineShifts, closedDateSet, buildAssignmentsOptions);
+export const visibleAssignmentWarnings = ({ warnings, ...params }: Params): AssignmentWarning[] => {
+  if (!params.isConfirmed) return warnings;
+
+  const changed = resolveChangedCellKeys(params);
   if (changed.size === 0) return [];
 
   return warnings.filter((warning) => changed.has(cellKey(warning.staffId, warning.date)));
 };
 
 /**
- * 見習いだけの時間帯のうち、確認事項として出すものを返す。
- * スタッフ別の確認事項と同じく、確定済みのシフトでは、開いた時点から勤務を変えた日のものだけを出す。
+ * 見習いだけの時間帯と人が足りない時間帯のうち、確認事項として出すものを返す。
+ * スタッフ別の確認事項と同じく、確定済みのシフトでは、前回の通知（比べられないときは開いた時点）から勤務を変えた日のものだけを出す。
  */
-export const visibleNewcomerOnlyPeriods = ({
+export const visibleStaffingPeriods = <T extends { date: string }>({
   periods,
-  currentShifts,
-  baselineShifts,
-  closedDateSet,
-  buildAssignmentsOptions,
-  isConfirmed,
-}: ChangeParams & { periods: NewcomerOnlyPeriod[] }): NewcomerOnlyPeriod[] => {
-  if (!isConfirmed) return periods;
+  ...params
+}: ChangeParams & { periods: T[] }): T[] => {
+  if (!params.isConfirmed) return periods;
 
-  const changed = changedCellKeys(currentShifts, baselineShifts, closedDateSet, buildAssignmentsOptions);
+  const changed = resolveChangedCellKeys(params);
   if (changed.size === 0) return [];
 
   const changedDates = new Set([...changed].map((key) => key.slice(key.indexOf(CELL_KEY_SEPARATOR) + 1)));

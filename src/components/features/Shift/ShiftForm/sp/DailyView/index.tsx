@@ -15,6 +15,7 @@ import { buildStaffNamesLabel } from "../../staffNamesLabel";
 import {
   activePositionsAtom,
   clearShiftDraftPositionsAtom,
+  confirmationChangedStaffIdsForSelectedDateAtom,
   dailySortedStaffsAtom,
   issueCountByDateAtom,
   issueStaffIdSetForSelectedDateAtom,
@@ -84,16 +85,22 @@ export const SPDailyView = () => {
   );
   const submittedOffRows = useMemo(() => offRows.filter((row) => row.staff.isSubmitted), [offRows]);
   // 休み希望（提出済みで、その日の希望の時間がない）で、勤務も連絡事項もない人は、下にまとめてたたむ。
-  // 未提出の人はたたまない。スタッフ向けの確定シフトでは、全員をそのまま出す。
+  // 未提出の人と、前回の通知からシフトが変わった人はたたまない。スタッフ向けの確定シフトでは、全員をそのまま出す。
   const isConfirmedDisplay = config.displayMode === "confirmed";
+  const changedStaffIds = useAtomValue(confirmationChangedStaffIdsForSelectedDateAtom);
   const foldedRows = useMemo(
     () =>
       isConfirmedDisplay
         ? []
         : submittedOffRows.filter(({ staff, shift }) =>
-            isTimeStaffFolded({ shift, staff, hasNote: dateNotes.getNote(staff.id, selectedDate) !== undefined }),
+            isTimeStaffFolded({
+              shift,
+              staff,
+              hasNote: dateNotes.getNote(staff.id, selectedDate) !== undefined,
+              isChanged: changedStaffIds.has(staff.id),
+            }),
           ),
-    [dateNotes, isConfirmedDisplay, selectedDate, submittedOffRows],
+    [changedStaffIds, dateNotes, isConfirmedDisplay, selectedDate, submittedOffRows],
   );
   const restRows = useMemo(
     () => submittedOffRows.filter((row) => !foldedRows.includes(row)),

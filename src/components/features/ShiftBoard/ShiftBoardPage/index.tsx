@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { Id } from "@/convex/_generated/dataModel";
 import type { ShiftFormHeader } from "@/src/components/features/Shift/ShiftForm";
 import type { ShiftBoardData, ShiftBoardStaffingData } from "../types";
+import type { ConfirmationBaseline } from "./confirmationChanges";
 import type { ShiftBoardExportData } from "./exportData";
 import { ShiftBoardPageView } from "./ShiftBoardPageView";
 import {
@@ -21,6 +22,8 @@ export type ShiftBoardPageProps = {
   staffing?: ShiftBoardStaffingData;
   /** シフト表の内側のスクロールで、上の行を隠した・表示したときに通知する。アプリのヘッダーを合わせて隠すために使う。 */
   onChromeHiddenChange?: (isHidden: boolean) => void;
+  /** 前回スタッフに通知した勤務。確定済みの募集で、通知していない変更を示すために使う。読み込み中はundefined。 */
+  confirmationBaseline?: ConfirmationBaseline | null;
 };
 
 /**
@@ -50,8 +53,16 @@ const ShiftBoardPageContent = ({
   dateNotes,
   staffing,
   onChromeHiddenChange,
+  confirmationBaseline,
 }: ShiftBoardPageProps) => {
-  const controller = useShiftBoardPageController(data, recruitmentId, onExport, dateNotes, staffing);
+  const controller = useShiftBoardPageController(
+    data,
+    recruitmentId,
+    onExport,
+    dateNotes,
+    staffing,
+    confirmationBaseline,
+  );
 
   return (
     <ShiftBoardPageView {...controller} layout={layout} header={header} onChromeHiddenChange={onChromeHiddenChange} />

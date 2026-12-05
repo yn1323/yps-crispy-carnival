@@ -1,6 +1,7 @@
 import type { Id } from "@/convex/_generated/dataModel";
 import { NO_DAY_TEMPLATE } from "@/convex/shiftSetup/dayTemplates";
 import type { ShiftFormStaffing } from "@/src/components/features/Shift/ShiftForm";
+import type { DayStaffingRequirement } from "@/src/domains/shift/staffing";
 import type { ShiftBreakRule, StaffPositionSkill } from "@/src/domains/shift/types";
 import type { ShiftBoardStaffingData } from "../types";
 
@@ -26,6 +27,32 @@ export const toShiftFormStaffing = (
     requirements: day.requirements,
   })),
 });
+
+/**
+ * 1日分の必要人数を、人が足りない時間帯を数える形にする。時間指定はバー、パターン選択と日付選択は区切りごとの人数にする。
+ * 必要人数を決めていない日はnullを返す。
+ */
+export const toDayStaffingRequirement = (
+  requirements: ShiftFormStaffing["days"][number]["requirements"],
+): DayStaffingRequirement | null => {
+  if (!requirements) return null;
+  if (requirements.kind === "time") {
+    return {
+      kind: "bars",
+      bars: requirements.bars.map((bar) => ({ positionId: bar.positionId, start: bar.startTime, end: bar.endTime })),
+    };
+  }
+  if (requirements.kind === "shiftType") {
+    return {
+      kind: "slots",
+      slots: requirements.options.map((option) => ({
+        key: { kind: "shiftType", optionId: option.optionId },
+        requirements: option.counts,
+      })),
+    };
+  }
+  return { kind: "slots", slots: [{ key: { kind: "allDay" }, requirements: requirements.counts }] };
+};
 
 /**
  * スタッフごとの、ポジションの値（担当外、見習い、リーダー）を、staffIdから引ける形にする。

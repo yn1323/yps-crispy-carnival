@@ -2,6 +2,7 @@ import { useBlocker } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
+import { filterDetailPositions } from "@/convex/position/service";
 import {
   type AssignmentIssue,
   parseShiftAssignmentValidationError,
@@ -10,14 +11,15 @@ import {
 import {
   type ReminderStatus,
   type ShiftDateNote,
+  type ShiftFormConfirmationMarks,
   type ShiftFormStaffing,
   shouldDefaultToDetailMode,
 } from "@/src/components/features/Shift/ShiftForm";
 import { showErrorToast, showSuccessToast } from "@/src/components/shared/feedback";
+import type { ConfirmSelectTarget } from "@/src/components/shared/ShiftConfirmationContent";
 import { getEditableEndMinutes, getEditableStartMinutes } from "@/src/components/shared/ShiftTimeline/timelineGeometry";
 import { useDialog } from "@/src/components/ui/Dialog";
 import { toaster } from "@/src/components/ui/toaster";
-import { toDisplayIssues } from "@/src/domains/shift/assignmentIssues";
 import { type AssignmentWarning, computeAssignmentWarnings } from "@/src/domains/shift/assignmentWarnings";
 import { type BuildAssignmentsOptions, buildAssignments } from "@/src/domains/shift/buildAssignments";
 import { DEFAULT_POSITION } from "@/src/domains/shift/constants";
@@ -31,30 +33,42 @@ import {
 import { isAssignmentsEqual } from "@/src/domains/shift/isAssignmentsEqual";
 import { filterActivePositions, toDisplayShifts } from "@/src/domains/shift/operations";
 import { collectNewcomerStaffIdsByPositionId } from "@/src/domains/shift/positionSkills";
-import { listNewcomerOnlyPeriods, type NewcomerOnlyPeriod } from "@/src/domains/shift/staffing";
+import {
+  listNewcomerOnlyPeriods,
+  listShortagePeriods,
+  type NewcomerOnlyPeriod,
+  type StaffingPeriodPattern,
+} from "@/src/domains/shift/staffing";
 import type { ShiftData, StaffType } from "@/src/domains/shift/types";
 import { useDeadlineActive } from "@/src/hooks/useDeadlineActive";
 import { useShopMutation } from "@/src/hooks/useShopMutation";
+import { useShopQuery } from "@/src/hooks/useShopQuery";
 import { useSingleFlight } from "@/src/hooks/useSingleFlight";
 import { getConvexErrorCode } from "@/src/lib/convex/error";
 import { trackAppError, trackProductEvent } from "@/src/lib/webMeasurement";
 import { useManagerShopScope } from "@/src/providers/ManagerShopScopeProvider";
 import type { ShiftBoardData, ShiftBoardStaffingData } from "../types";
 import { buildShiftData, toShiftFormPositions } from "./buildShiftData";
+import {
+  buildBaselineFromSentAssignments,
+  buildConfirmationChangeList,
+  type ConfirmationBaseline,
+  type ConfirmationChanges,
+  type ConfirmationLabelContext,
+  type CurrentAssignment,
+  computeConfirmationChanges,
+  EMPTY_CONFIRMATION_CHANGES,
+  intersectConfirmationChanges,
+} from "./confirmationChanges";
+import { buildRequestMismatchList, buildStaffingCheckList } from "./confirmChecks";
 import { buildShiftBoardExportData, resolveExportStaffs, type ShiftBoardExportData } from "./exportData";
-import { buildNewcomerOnlyItems } from "./newcomerOnlyPresentation";
-import { toPositionSkillsByStaffId, toShiftFormStaffing } from "./staffingAdapter";
+import { toDayStaffingRequirement, toPositionSkillsByStaffId, toShiftFormStaffing } from "./staffingAdapter";
 import type { ShiftBoardPageViewProps } from "./types";
 import { useShiftBoardDetailActions } from "./useShiftBoardDetailActions";
-import { visibleAssignmentWarnings, visibleNewcomerOnlyPeriods } from "./warningVisibility";
+import { visibleAssignmentWarnings, visibleStaffingPeriods } from "./warningVisibility";
 
 const PAST_SHIFT_SAVE_ERROR = "過去のシフトは保存できません";
 const PAST_SHIFT_NOTIFY_ERROR = "過去のシフトはスタッフに通知できません";
-
-/** 未提出のスタッフに有効な管理者が含まれるか。シフト対象から外す方法を確定時に案内するために使う。 */
-export function hasUnsubmittedManager(staffs: ShiftBoardData["staffs"]): boolean {
-  return staffs.some((staff) => staff.isManager === true && !staff.isSubmitted && !staff.isRemoved);
-}
 
 export function getShiftBoardReadOnlyReason(reason: ShiftBoardData["businessWriteBlockReason"]): string {
   switch (reason) {
@@ -132,6 +146,8 @@ export const useShiftBoardPageController = (
   onExport?: (data: ShiftBoardExportData) => void,
   dateNotes: ShiftBoardDateNotes = EMPTY_DATE_NOTES,
   staffing?: ShiftBoardStaffingData,
+  /** 前回スタッフに通知した勤務。読み込み中はundefined、確定前の募集ではnull。 */
+  confirmationBaseline?: ConfirmationBaseline | null,
 ): ShiftBoardPageViewProps => {
   const isDateNotesLoading = dateNotes === "loading";
   const loadedDateNotes = isDateNotesLoading ? EMPTY_DATE_NOTES : dateNotes;
@@ -242,6 +258,8 @@ export const useShiftBoardPageController = (
   const [validationWarnings, setValidationWarnings] = useState<AssignmentWarning[]>([]);
   // 見習いだけの時間帯（確認事項）。スタッフ1人に結び付かないため、スタッフ別の確認事項とは別に持つ。
   const [newcomerOnlyPeriods, setNewcomerOnlyPeriods] = useState<NewcomerOnlyPeriod[]>([]);
+  // 確認事項を数えたときの勤務。確定の前の確認で、希望と勤務を書き、人が足りない時間帯を数えるのに使う。
+  const [checkedShifts, setCheckedShifts] = useState<ShiftData[] | null>(null);
   const hasAttemptedConfirmRef = useRef(false);
 
   const buildSaveAssignments = useCallback(
@@ -249,6 +267,51 @@ export const useShiftBoardPageController = (
       buildAssignments<Id<"staffs">, Id<"positions">>(shifts, shopClosedDateSet, assignmentBuildOptions),
     [assignmentBuildOptions, shopClosedDateSet],
   );
+
+  // 確定後の変更。前回スタッフに通知した勤務と、編集中の勤務を比べる。
+  // 前回通知した勤務を読み込む前と、記録が1件もない募集では比べず、通知の前の確認はこれまでの表示にする。
+  const canCompareWithNotified = isConfirmed && !!confirmationBaseline && confirmationBaseline.staffs.length > 0;
+  // 通知の対象は、店舗に在籍しているシフト対象のスタッフである。外した人は、シフト表に残っていても比べない。
+  const notifiedStaffIds = useMemo(
+    () => data.staffs.filter((staff) => !staff.isRemoved).map((staff) => staff._id),
+    [data.staffs],
+  );
+  // 「シフト」に入っている勤務は、画面ではポジションなしで持ち、保存で既定のポジションへ入る。
+  // 「シフト」は画面のポジションの一覧にないため、保存で入れる先は、前回通知した勤務と一緒に受け取る。
+  const defaultPositionId = confirmationBaseline?.defaultPositionId ?? undefined;
+  // 通知した直後は、前回通知した内容の記録が追いつくまで、送った勤務も比べる相手にする。
+  const sentAssignmentsRef = useRef<CurrentAssignment[] | null>(null);
+  const computeConfirmationChangesFor = useCallback(
+    (shifts: ShiftData[]): ConfirmationChanges => {
+      if (!canCompareWithNotified || !confirmationBaseline) return EMPTY_CONFIRMATION_CHANGES;
+      const params = {
+        staffIds: notifiedStaffIds,
+        currentAssignments: buildSaveAssignments(shifts),
+        submissionPatternKind: data.submissionPattern.kind,
+        defaultPositionId,
+      };
+      const changes = computeConfirmationChanges({ ...params, baseline: confirmationBaseline });
+      const sentAssignments = sentAssignmentsRef.current;
+      if (!sentAssignments) return changes;
+      const sentBaseline = buildBaselineFromSentAssignments(notifiedStaffIds, sentAssignments, defaultPositionId);
+      return intersectConfirmationChanges(changes, computeConfirmationChanges({ ...params, baseline: sentBaseline }));
+    },
+    [
+      buildSaveAssignments,
+      canCompareWithNotified,
+      confirmationBaseline,
+      data.submissionPattern.kind,
+      defaultPositionId,
+      notifiedStaffIds,
+    ],
+  );
+  const [confirmationChanges, setConfirmationChanges] = useState<ConfirmationChanges>(() =>
+    computeConfirmationChangesFor(initialShifts),
+  );
+  // 前回通知した勤務が届いたり変わったりしたら、編集中の勤務と比べ直す。
+  useEffect(() => {
+    setConfirmationChanges(computeConfirmationChangesFor(shiftsRef.current));
+  }, [computeConfirmationChangesFor]);
 
   const validateCurrentShifts = useCallback(
     (shifts: ShiftData[]) =>
@@ -289,66 +352,123 @@ export const useShiftBoardPageController = (
         closedDateSet: shopClosedDateSet,
         buildAssignmentsOptions: assignmentBuildOptions,
         isConfirmed,
+        // 前回通知した内容と比べられるときは、開き直しても消えないよう、通知した内容から変わった勤務に出す。
+        ...(canCompareWithNotified
+          ? { changedStaffIdsByDate: computeConfirmationChangesFor(shifts).changedStaffIdsByDate }
+          : {}),
       }),
-    [assignmentBuildOptions, computeCurrentWarnings, isConfirmed, shopClosedDateSet],
+    [
+      assignmentBuildOptions,
+      canCompareWithNotified,
+      computeConfirmationChangesFor,
+      computeCurrentWarnings,
+      isConfirmed,
+      shopClosedDateSet,
+    ],
   );
 
-  // 見習いだけの時間帯を数える。数えるのは、いま在籍しているシフト対象のスタッフの勤務だけで、定休日は含めない。
-  const computeVisibleNewcomerOnlyPeriods = useCallback(
+  // 見習いだけの時間帯と人が足りない時間帯を数える範囲。数えるのは、いま在籍しているシフト対象のスタッフの勤務だけで、定休日は含めない。
+  const staffingPeriodPattern = useMemo<StaffingPeriodPattern>(() => {
+    const pattern = data.submissionPattern;
+    return pattern.kind === "time"
+      ? {
+          kind: "time",
+          startMinutes: getEditableStartMinutes(data.timeRange),
+          endMinutes: getEditableEndMinutes(data.timeRange),
+        }
+      : pattern.kind === "shiftType"
+        ? { kind: "shiftType", optionIds: pattern.options.map((option) => option.id) }
+        : { kind: "dateOnly" };
+  }, [data.submissionPattern, data.timeRange]);
+  const buildStaffingPeriodInput = useCallback(
     (shifts: ShiftData[]) => {
       const activeStaffIds = new Set(staffs.filter((staff) => !staff.isRemoved).map((staff) => staff.id));
-      const pattern = data.submissionPattern;
-      const periods = listNewcomerOnlyPeriods({
+      return {
         // 「シフト」に入っている勤務は、1つ目のポジションの勤務として数える。
         shifts: toDisplayShifts(shifts, positions).filter((shift) => activeStaffIds.has(shift.staffId)),
         dates: dates.filter((date) => !shopClosedDateSet.has(date)),
         // 削除したあとも勤務が使っているポジションは、人数に数えない。
         positionIds: filterActivePositions(positions).map((position) => position.id),
-        newcomerStaffIdsByPositionId: collectNewcomerStaffIdsByPositionId(staffs),
-        pattern:
-          pattern.kind === "time"
-            ? {
-                kind: "time",
-                startMinutes: getEditableStartMinutes(data.timeRange),
-                endMinutes: getEditableEndMinutes(data.timeRange),
-              }
-            : pattern.kind === "shiftType"
-              ? { kind: "shiftType", optionIds: pattern.options.map((option) => option.id) }
-              : { kind: "dateOnly" },
-      });
-      return visibleNewcomerOnlyPeriods({
+        pattern: staffingPeriodPattern,
+      };
+    },
+    [dates, positions, shopClosedDateSet, staffingPeriodPattern, staffs],
+  );
+  // 確定済みのシフトでは、スタッフ別の確認事項と同じく、勤務を変えた日のものだけを出す。
+  const visibleOnChangedDates = useCallback(
+    <T extends { date: string }>(periods: T[], shifts: ShiftData[]): T[] =>
+      visibleStaffingPeriods({
         periods,
         currentShifts: shifts,
         baselineShifts: confirmedWarningBaselineRef.current,
         closedDateSet: shopClosedDateSet,
         buildAssignmentsOptions: assignmentBuildOptions,
         isConfirmed,
-      });
-    },
-    [
-      assignmentBuildOptions,
-      data.submissionPattern,
-      data.timeRange,
-      dates,
-      isConfirmed,
-      positions,
-      shopClosedDateSet,
-      staffs,
-    ],
+        ...(canCompareWithNotified
+          ? { changedStaffIdsByDate: computeConfirmationChangesFor(shifts).changedStaffIdsByDate }
+          : {}),
+      }),
+    [assignmentBuildOptions, canCompareWithNotified, computeConfirmationChangesFor, isConfirmed, shopClosedDateSet],
+  );
+
+  const computeVisibleNewcomerOnlyPeriods = useCallback(
+    (shifts: ShiftData[]) =>
+      visibleOnChangedDates(
+        listNewcomerOnlyPeriods({
+          ...buildStaffingPeriodInput(shifts),
+          newcomerStaffIdsByPositionId: collectNewcomerStaffIdsByPositionId(staffs),
+        }),
+        shifts,
+      ),
+    [buildStaffingPeriodInput, staffs, visibleOnChangedDates],
+  );
+
+  // 人が足りない時間帯は、必要人数を使う「くわしく」でだけ数える。
+  const staffingRequirementByDate = useMemo(
+    () =>
+      new Map(
+        (shiftFormStaffing?.days ?? []).flatMap((day) => {
+          const requirement = toDayStaffingRequirement(day.requirements);
+          return requirement ? [[day.date, requirement] as const] : [];
+        }),
+      ),
+    [shiftFormStaffing],
+  );
+  const computeVisibleShortagePeriods = useCallback(
+    (shifts: ShiftData[]) =>
+      initialDetailMode
+        ? visibleOnChangedDates(
+            listShortagePeriods({ ...buildStaffingPeriodInput(shifts), requirementByDate: staffingRequirementByDate }),
+            shifts,
+          )
+        : [],
+    [buildStaffingPeriodInput, initialDetailMode, staffingRequirementByDate, visibleOnChangedDates],
   );
 
   // 確認事項（スタッフ別と、見習いだけの時間帯）を再評価し、表内のバッジとアイコン、確定の確認へ反映する。
+  // 確定の前の確認で使うため、数えたときの勤務も残す。
   const refreshWarnings = useCallback(
     (shifts: ShiftData[]) => {
       setValidationWarnings(computeVisibleWarnings(shifts));
       setNewcomerOnlyPeriods(computeVisibleNewcomerOnlyPeriods(shifts));
+      setCheckedShifts(shifts);
     },
     [computeVisibleWarnings, computeVisibleNewcomerOnlyPeriods],
   );
 
+  // 開いたときに確定済みだった募集で、前回通知した勤務があとから届いたときは、確認事項も通知した内容と比べ直す。
+  // シフト表は前回通知した勤務を待たずに出すため、届く前に出した確認事項は、開いた時点からの変更しか見ていない。
+  // この画面で初めて確定した募集は、確認した確認事項を残すため比べ直さない。
+  const wasConfirmedAtOpenRef = useRef(isConfirmed);
+  useEffect(() => {
+    if (!canCompareWithNotified || !wasConfirmedAtOpenRef.current || !isFormInitializedRef.current) return;
+    refreshWarnings(shiftsRef.current);
+  }, [canCompareWithNotified, refreshWarnings]);
+
   const clearWarnings = useCallback(() => {
     setValidationWarnings([]);
     setNewcomerOnlyPeriods([]);
+    setCheckedShifts(null);
   }, []);
 
   // エラー（確定不可）と確認事項（助言）をまとめて再評価し、一覧・バッジ・ハイライトに反映する。
@@ -366,11 +486,12 @@ export const useShiftBoardPageController = (
   const handleShiftsChange = useCallback(
     (shifts: ShiftData[]) => {
       shiftsRef.current = shifts;
+      setConfirmationChanges(computeConfirmationChangesFor(shifts));
       // ShiftFormはマウント時にatom初期値([])→initialShiftsの順で通知してくる。
       // initialShifts（参照一致）を受け取って初めてユーザー編集を検知できる状態になる
       if (shifts === baselineShiftsRef.current) {
         isFormInitializedRef.current = true;
-        // 確定シフトを開き直しただけなら、過去の確認事項を編集面に再掲しない。
+        // 確定シフトを開き直しただけなら、前回の通知（比べられないときは開いた時点）から変わっていない勤務の確認事項は出さない。
         refreshWarnings(shifts);
         if (!hasAttemptedConfirmRef.current) return;
       }
@@ -382,24 +503,13 @@ export const useShiftBoardPageController = (
         refreshWarnings(shifts);
       }
     },
-    [refreshWarnings, revalidate],
+    [computeConfirmationChangesFor, refreshWarnings, revalidate],
   );
 
   const dismissValidationIssues = useCallback(() => {
     hasAttemptedConfirmRef.current = false;
     setValidationIssues([]);
   }, []);
-
-  const displayWarnings = useMemo(() => toDisplayIssues(validationWarnings, staffs), [validationWarnings, staffs]);
-  const newcomerOnlyItems = useMemo(
-    () =>
-      buildNewcomerOnlyItems({
-        periods: newcomerOnlyPeriods,
-        positions,
-        options: data.submissionPattern.kind === "shiftType" ? data.submissionPattern.options : undefined,
-      }),
-    [newcomerOnlyPeriods, positions, data.submissionPattern],
-  );
 
   // サーバー側バリデーションエラー（二重防御）をエラー一覧UIへマップする。
   // 構造化エラーでなければ従来通りtoastにフォールバックする
@@ -424,10 +534,134 @@ export const useShiftBoardPageController = (
   const confirmModal = useDialog();
   const unsubmittedDialog = useDialog();
 
+  // 前回の確定通知が届いていない人。読む件数が多いため、通知の前の確認を開いている間だけ読む。
+  const undelivered = useShopQuery(
+    api.shiftBoard.queries.getShiftConfirmationUndelivered,
+    canCompareWithNotified && confirmModal.isOpen ? { recruitmentId } : "skip",
+  );
+  const staffNameById = useMemo(
+    () => new Map(data.staffs.map((staff) => [staff._id, staff.name] as const)),
+    [data.staffs],
+  );
+  // 変更前と変更後は、スタッフに届く確定通知と同じ書き方にする。保存すると開いている表示が募集に記録されるため、開いた表示で決める。
+  const confirmationLabelContext = useMemo<ConfirmationLabelContext>(() => {
+    const detailPositions = filterDetailPositions(data.positions);
+    const pattern = data.submissionPattern;
+    return {
+      pattern:
+        pattern.kind === "shiftType"
+          ? { kind: "shiftType", options: pattern.options }
+          : pattern.kind === "dateOnly"
+            ? { kind: "dateOnly" }
+            : { kind: "time" },
+      positionNameById:
+        initialDetailMode && detailPositions.length >= 2
+          ? new Map(detailPositions.map((position) => [position._id, position.name] as const))
+          : null,
+      defaultPositionName: detailPositions.find((position) => position.isDefault)?.name,
+    };
+  }, [data.positions, data.submissionPattern, initialDetailMode]);
+  const confirmationChangeList = useMemo(
+    () => buildConfirmationChangeList(confirmationChanges, staffNameById, confirmationLabelContext),
+    [confirmationChanges, confirmationLabelContext, staffNameById],
+  );
+  // シフトは変わっていないが、前回の通知が届いていないか記録がないため、もう一度通知が届く人がいるか。
+  const hasResendOnlyStaff = useMemo(() => {
+    const changedStaffIds = new Set(confirmationChanges.staffChanges.map((change) => change.staffId));
+    const resendStaffIds = new Set([...(undelivered?.staffIds ?? []), ...confirmationChanges.unrecordedStaffIds]);
+    return notifiedStaffIds.some((staffId) => resendStaffIds.has(staffId) && !changedStaffIds.has(staffId));
+  }, [confirmationChanges, notifiedStaffIds, undelivered?.staffIds]);
+  // シフトが変わった人がいないときは、届いていない人を読み終えるまで、送るものがあるか分からない。
+  const isCheckingResendTargets =
+    canCompareWithNotified && undelivered === undefined && confirmationChangeList.length === 0;
+  const hasNothingToNotify =
+    canCompareWithNotified && undelivered !== undefined && confirmationChangeList.length === 0 && !hasResendOnlyStaff;
+  // 本文の最初の1行。初回の確定では、届く期間と届け方を書く。
+  // 再通知は「シフトが変わったスタッフ」の一覧から始め、一覧に出す人がいないのに通知が届くときだけ書く。
+  const confirmDescription = !isConfirmed
+    ? `スタッフに、${periodLabel}がメール・LINEで届きます`
+    : !canCompareWithNotified
+      ? "前回の通知からシフトが変わったスタッフに、新しいシフトがメール・LINEで届きます"
+      : confirmationChangeList.length === 0 && hasResendOnlyStaff
+        ? "前回の通知が届いていないスタッフに、同じシフトがもう一度届きます"
+        : null;
   const unsubmittedNames = useMemo(
     () => data.staffs.filter((staff) => !staff.isSubmitted).map((staff) => staff.name),
     [data.staffs],
   );
+  // 確定の前の確認に出す、希望と違う勤務と、時間帯人数とポジション。確認を開いている間だけ作る。
+  const requestMismatchList = useMemo(
+    () =>
+      confirmModal.isOpen && checkedShifts
+        ? buildRequestMismatchList({
+            warnings: validationWarnings,
+            shifts: checkedShifts,
+            assignments: buildSaveAssignments(checkedShifts),
+            staffNameById,
+            labelContext: confirmationLabelContext,
+            defaultPositionId,
+          })
+        : [],
+    [
+      buildSaveAssignments,
+      checkedShifts,
+      confirmModal.isOpen,
+      confirmationLabelContext,
+      defaultPositionId,
+      staffNameById,
+      validationWarnings,
+    ],
+  );
+  const staffingCheckList = useMemo(
+    () =>
+      confirmModal.isOpen && checkedShifts
+        ? buildStaffingCheckList({
+            shortagePeriods: computeVisibleShortagePeriods(checkedShifts),
+            newcomerOnlyPeriods,
+            warnings: validationWarnings,
+            positions,
+            options: data.submissionPattern.kind === "shiftType" ? data.submissionPattern.options : undefined,
+            staffNameById,
+          })
+        : [],
+    [
+      checkedShifts,
+      computeVisibleShortagePeriods,
+      confirmModal.isOpen,
+      data.submissionPattern,
+      newcomerOnlyPeriods,
+      positions,
+      staffNameById,
+      validationWarnings,
+    ],
+  );
+  // 閉じる動きの間は、開いていたときの内容を出し続ける。通知したあと、閉じきる前に「通知する変更はありません」へ変わって見えないようにする。
+  const confirmContent = {
+    hasNothingToNotify,
+    isCheckingResendTargets,
+    description: confirmDescription,
+    // 確定したあとは提出の受付が閉じているため、再通知では未提出の人を出さない。
+    unsubmittedNames: isConfirmed ? [] : unsubmittedNames,
+    changes: confirmationChangeList,
+    requestMismatches: requestMismatchList,
+    staffingItems: staffingCheckList,
+  };
+  const confirmContentWhileOpenRef = useRef(confirmContent);
+  if (confirmModal.isOpen) confirmContentWhileOpenRef.current = confirmContent;
+  const shownConfirmContent = confirmModal.isOpen ? confirmContent : confirmContentWhileOpenRef.current;
+  const confirmationMarks = useMemo<ShiftFormConfirmationMarks | null>(
+    () =>
+      canCompareWithNotified
+        ? {
+            changedStaffCount: confirmationChanges.staffChanges.length,
+            changedStaffIdsByDate: confirmationChanges.changedStaffIdsByDate,
+          }
+        : null,
+    [canCompareWithNotified, confirmationChanges],
+  );
+  // 確定の前の確認の行から、その日を開き（日付選択のPCはその日を含む週）、人に結び付く行ならその人の行へ移る。
+  const focusCellRef = useRef<((date: string, staffId?: string) => void) | null>(null);
+
   const isReminderScheduleActive = useDeadlineActive(data.recruitment.reminderScheduledAt);
   const reminderStatus = useMemo<ReminderStatus>(
     () =>
@@ -524,6 +758,9 @@ export const useShiftBoardPageController = (
         expectedEditVersion,
         intent: isConfirmed ? "resend" : "confirm",
       });
+      // 送った勤務を、前回通知した内容の記録が追いつくまでの比べる相手にする。
+      sentAssignmentsRef.current = buildSaveAssignments(shiftsAtSave);
+      setConfirmationChanges(computeConfirmationChangesFor(shiftsRef.current));
       // 初回確定では直前に確認したwarningを残す。再通知では通知済みになるため編集面のwarningをリセットする
       dismissValidationIssues();
       if (isConfirmed) {
@@ -729,17 +966,28 @@ export const useShiftBoardPageController = (
         canSwitchDetailMode,
         detailActions,
         applyShiftsRef,
+        confirmationMarks,
+        focusCellRef,
       },
       detailModeSwitchDialog,
       confirmDialog: {
         isOpen: confirmModal.isOpen,
-        title: isConfirmed ? "変更をスタッフに通知しますか？" : "シフトを確定しますか？",
+        title: isConfirmed
+          ? shownConfirmContent.hasNothingToNotify
+            ? "通知する変更はありません"
+            : "変更したスタッフに通知しますか？"
+          : "シフトを確定しますか？",
         submitLabel: isConfirmed ? "通知する" : "確定する",
-        staffCount: staffs.length,
-        warnings: displayWarnings,
-        newcomerOnlyItems,
-        unsubmittedNames,
-        hasUnsubmittedManager: hasUnsubmittedManager(data.staffs),
+        hasSubmit: !shownConfirmContent.hasNothingToNotify,
+        noChangesMessage: shownConfirmContent.hasNothingToNotify
+          ? "前回の通知からシフトが変わったスタッフはいません"
+          : null,
+        isCheckingResendTargets: shownConfirmContent.isCheckingResendTargets,
+        description: shownConfirmContent.description,
+        unsubmittedNames: shownConfirmContent.unsubmittedNames,
+        changes: shownConfirmContent.changes,
+        requestMismatches: shownConfirmContent.requestMismatches,
+        staffingItems: shownConfirmContent.staffingItems,
       },
       unsubmittedDialog: {
         isOpen: unsubmittedDialog.isOpen,
@@ -768,6 +1016,10 @@ export const useShiftBoardPageController = (
       onConfirmDialogOpenChange: confirmModal.onOpenChange,
       onConfirmDialogSubmit: handleConfirm,
       onCloseConfirmDialog: confirmModal.close,
+      onSelectConfirmationItem: ({ date, staffId }: ConfirmSelectTarget) => {
+        confirmModal.close();
+        focusCellRef.current?.(date, staffId);
+      },
       onUnsubmittedDialogOpenChange: unsubmittedDialog.onOpenChange,
       onCloseUnsubmittedDialog: unsubmittedDialog.close,
       onStay: () => blocker.reset?.(),

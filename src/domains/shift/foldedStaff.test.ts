@@ -14,6 +14,7 @@ describe("isFoldedStaff", () => {
     ["割り当てがある", { hasAssignment: true }],
     ["連絡事項がある", { hasNote: true }],
     ["未提出である", { isSubmitted: false }],
+    ["前回の通知からシフトが変わった", { isChanged: true }],
   ])("%s人は、たたまない", (_label, override) => {
     expect(isFoldedStaff({ ...empty, ...override })).toBe(false);
   });

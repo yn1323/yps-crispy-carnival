@@ -105,6 +105,7 @@ export function buildShiftTypeDailyPresentation({
   usesPositionColors = false,
   positions,
   hasNote = () => false,
+  changedStaffIds,
 }: {
   submissionPattern: ShiftSubmissionPattern;
   shifts: ShiftData[];
@@ -118,6 +119,8 @@ export function buildShiftTypeDailyPresentation({
   positions: readonly AssignmentPillPosition[];
   /** その日の連絡事項がある人か。連絡事項のある休み希望の人は、まとめずに通常の行へ出す。 */
   hasNote?: (staffId: string) => boolean;
+  /** その日に、前回スタッフに通知した内容からシフトが変わった人。休み希望でも、まとめずに通常の行へ出す。 */
+  changedStaffIds?: ReadonlySet<string>;
 }): ShiftTypeDailyPresentation {
   const options = getOrderedShiftTypeOptions(submissionPattern);
   const countsByOptionId = countShiftTypeAssignments(
@@ -151,7 +154,12 @@ export function buildShiftTypeDailyPresentation({
 
   const isRest = (staff: StaffType): boolean =>
     !isConfirmedDisplay &&
-    isShiftTypeRestRequestWithoutWork({ shift: shiftByStaffId.get(staff.id), staff, hasNote: hasNote(staff.id) });
+    isShiftTypeRestRequestWithoutWork({
+      shift: shiftByStaffId.get(staff.id),
+      staff,
+      hasNote: hasNote(staff.id),
+      isChanged: changedStaffIds?.has(staff.id),
+    });
   const restStaffs = staffs.filter(isRest);
 
   return {

@@ -32,6 +32,7 @@
 
 | 計画 | 状態 | 未完了条件 | 現在の正本 |
 |---|---|---|---|
+| [確定後の変更の見せ方](2026-12-04_確定後の変更の見せ方_実装計画.md) | `implemented locally` | 実装とローカルの検証は完了。依頼者が画面で確かめ、Pull Requestで見た目の差分（VRT）を確認する | [シフト表](../features/shift-board.md)の「前回の通知からの変更」 |
 | [ユーザー単位の確認用データ投入（/seed、/seed-max）](2026-11-22_ユーザー単位の確認用データ投入_実装計画.md) | `repository implemented` | `/seed`は、実装、Convex Function Test、ローカルでの通しの実行まで完了。`/seed-max`は、実装、Convex Function Test、ローカルでの通しの実行まで完了し、画面での確認が残る。どちらも、PR環境とdevelopでの実行が残る | [開発用seed](../manual/development-seed.md) |
 | [パターン選択の表示と操作を整理](2026-11-22_パターン選択の表示と操作を整理.md) | `implemented locally` | 実装とローカルの検証は完了。依頼者が画面で確かめ、Pull Requestで見た目の差分（VRT）を確認する | [シフト表](../features/shift-board.md)の「パターン選択の日別」 |
 | [日付選択の表示と操作を整理](2026-11-22_日付選択の表示と操作を整理.md) | `implemented locally` | 実装とローカルの検証は完了。依頼者が画面で確かめ、Pull Requestで見た目の差分（VRT）を確認する | [シフト表](../features/shift-board.md)の「日付選択の表」 |

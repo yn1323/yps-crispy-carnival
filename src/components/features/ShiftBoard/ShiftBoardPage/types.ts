@@ -4,11 +4,17 @@ import type { ShiftSubmissionPattern } from "@/convex/shop/schemas";
 import type {
   ReminderStatus,
   ShiftDateNote,
+  ShiftFormConfirmationMarks,
   ShiftFormDetailActions,
   ShiftFormHeader,
   ShiftFormStaffing,
 } from "@/src/components/features/Shift/ShiftForm";
-import type { DisplayIssue } from "@/src/domains/shift/assignmentIssues";
+import type {
+  ConfirmRequestMismatchItem,
+  ConfirmSelectTarget,
+  ConfirmShiftChangeItem,
+  ConfirmStaffingItem,
+} from "@/src/components/shared/ShiftConfirmationContent";
 import type { AssignmentWarning } from "@/src/domains/shift/assignmentWarnings";
 import type { NewcomerOnlyPeriod } from "@/src/domains/shift/staffing";
 import type { PositionType, ShiftData, StaffSortMode, StaffType, TimeRange } from "@/src/domains/shift/types";
@@ -46,17 +52,29 @@ export type ShiftBoardPageViewModel = {
     canSwitchDetailMode: boolean;
     detailActions: ShiftFormDetailActions;
     applyShiftsRef: MutableRefObject<((update: (current: ShiftData[]) => ShiftData[]) => void) | null>;
+    /** 確定後に、前回スタッフに通知した内容から変わった人と日。比べられない募集ではnull。 */
+    confirmationMarks: ShiftFormConfirmationMarks | null;
+    /** 確定の前の確認の行から、その日を開くための受け口。staffIdを渡すと、その人の行まで移る。 */
+    focusCellRef: MutableRefObject<((date: string, staffId?: string) => void) | null>;
   };
   confirmDialog: {
     isOpen: boolean;
     title: string;
     submitLabel: string;
-    staffCount: number;
-    warnings: DisplayIssue[];
-    /** 見習いだけの時間帯。日、ポジション、時間帯の単位で出す。 */
-    newcomerOnlyItems: Array<{ key: string; label: string }>;
+    /** 送るものがないときはfalse。ボタンを「閉じる」だけにする。 */
+    hasSubmit: boolean;
+    /** 送るものがないときの本文。それ以外はnull。 */
+    noChangesMessage: string | null;
+    /** 再通知で、シフトが変わった人がいないときに、送るものがあるかを読み込んでいる間はtrue。 */
+    isCheckingResendTargets: boolean;
+    /** 本文の最初の1行。出さないときはnull。 */
+    description: string | null;
+    /** 確定すると希望シフトを提出できなくなる人。再通知では空にする。 */
     unsubmittedNames: string[];
-    hasUnsubmittedManager: boolean;
+    /** 前回通知した内容と比べられる再通知で、シフトが変わった人ごとの一覧。 */
+    changes: ConfirmShiftChangeItem[];
+    requestMismatches: ConfirmRequestMismatchItem[];
+    staffingItems: ConfirmStaffingItem[];
   };
   unsubmittedDialog: {
     isOpen: boolean;
@@ -88,6 +106,8 @@ export type ShiftBoardPageIntents = {
   onConfirmDialogOpenChange: (details: { open: boolean }) => void;
   onConfirmDialogSubmit: () => void;
   onCloseConfirmDialog: () => void;
+  /** 確定の前の確認の行を押したとき。確認を閉じて、シフト表のその日を開く。 */
+  onSelectConfirmationItem: (target: ConfirmSelectTarget) => void;
   onUnsubmittedDialogOpenChange: (details: { open: boolean }) => void;
   onCloseUnsubmittedDialog: () => void;
   onStay: () => void;

@@ -39,6 +39,8 @@ type StaffRowProps = {
   breakResize: { from: MinuteRange; to: MinuteRange } | null;
   dataTour?: string;
   hasError?: boolean;
+  /** 確定後に、この日のシフトを前回の通知から変えた人。頭文字の丸に点を出す。 */
+  isChanged?: boolean;
   warningMessages?: string[];
   /** 募集にメモがあるときだけ渡す。メモがない人も列を空けて行をそろえる。 */
   noteColumnWidth?: number;
@@ -71,6 +73,7 @@ export const StaffRow = memo(function StaffRow({
   breakResize,
   dataTour,
   hasError = false,
+  isChanged = false,
   warningMessages = [],
   noteColumnWidth,
   note,
@@ -115,7 +118,7 @@ export const StaffRow = memo(function StaffRow({
         whiteSpace="nowrap"
       >
         {tone && <IssueDot tone={tone} />}
-        <Avatar staff={staff} size={24} />
+        <Avatar staff={staff} size={24} isChanged={isChanged} />
         <Flex
           align="center"
           gap={2}

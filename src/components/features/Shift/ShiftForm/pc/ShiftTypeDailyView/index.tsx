@@ -18,6 +18,7 @@ import {
   activePositionsAtom,
   assignShiftTypeAtom,
   changeShiftTypePositionAtom,
+  confirmationMarksAtom,
   isPositionSelectableAtom,
   issueCountByDateAtom,
   removeShiftTypeAssignmentAtom,
@@ -87,7 +88,14 @@ export const ShiftTypeDailyView = () => {
   );
 
   const renderRow = (row: ShiftTypeDailyRowPresentation) => (
-    <Box as="tr" key={row.key} h={ROW_HEIGHT} borderTopWidth="1px" borderColor="gray.100">
+    <Box
+      as="tr"
+      key={row.key}
+      data-tour={`shift-row-${row.staff.id}`}
+      h={ROW_HEIGHT}
+      borderTopWidth="1px"
+      borderColor="gray.100"
+    >
       <StaffCell
         row={row}
         note={allDateNotes.getNote(row.staff.id, selectedDate)}
@@ -255,27 +263,31 @@ const StaffCell = ({
   note?: string;
   date: string;
   hasNoteColumn: boolean;
-}) => (
-  <Box as="td" px={4} py={0}>
-    <Flex align="center" gap={3} minW={0}>
-      <Avatar staff={row.staff} size={24} />
-      <Flex direction="column" justify="center" gap="2px" flex={1} minW={0}>
-        <Text textStyle="sm" fontWeight={500} color={row.isNameMuted ? "gray.500" : "gray.800"} truncate>
-          {row.staffName}
-        </Text>
+}) => {
+  // 確定後に、この日のシフトを前回の通知から変えた人。頭文字の丸に点を出す。
+  const isChanged = useAtomValue(confirmationMarksAtom)?.changedStaffIdsByDate.get(date)?.has(row.staff.id) ?? false;
+  return (
+    <Box as="td" px={4} py={0}>
+      <Flex align="center" gap={3} minW={0}>
+        <Avatar staff={row.staff} size={24} isChanged={isChanged} />
+        <Flex direction="column" justify="center" gap="2px" flex={1} minW={0}>
+          <Text textStyle="sm" fontWeight={500} color={row.isNameMuted ? "gray.500" : "gray.800"} truncate>
+            {row.staffName}
+          </Text>
+        </Flex>
+        {row.isUnsubmitted && (
+          <Text textStyle="2xs" fontWeight={600} flexShrink={0} style={{ color: "#b45309" }}>
+            未提出
+          </Text>
+        )}
+        {/* セルの右上の点と同じ確認事項を、名前の右でもまとめて知らせる。 */}
+        <StaffWarningIcon messages={toShiftTypeWarningMessages(row)} />
+        {/* 連絡事項の列を表示設定で隠したときだけ、名前の横のアイコンで知らせる。 */}
+        {note && <ShiftStaffNoteIcon notes={[{ date, note }]} hasNoteColumn={hasNoteColumn} />}
       </Flex>
-      {row.isUnsubmitted && (
-        <Text textStyle="2xs" fontWeight={600} flexShrink={0} style={{ color: "#b45309" }}>
-          未提出
-        </Text>
-      )}
-      {/* セルの右上の点と同じ確認事項を、名前の右でもまとめて知らせる。 */}
-      <StaffWarningIcon messages={toShiftTypeWarningMessages(row)} />
-      {/* 連絡事項の列を表示設定で隠したときだけ、名前の横のアイコンで知らせる。 */}
-      {note && <ShiftStaffNoteIcon notes={[{ date, note }]} hasNoteColumn={hasNoteColumn} />}
-    </Flex>
-  </Box>
-);
+    </Box>
+  );
+};
 
 /** 選んだ日の連絡事項。行数は制限せず、全文を出す。 */
 const NoteCell = ({ note }: { note?: string }) => (

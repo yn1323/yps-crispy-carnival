@@ -1,249 +1,217 @@
-import { Box } from "@chakra-ui/react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, within } from "storybook/test";
+import type { ComponentProps } from "react";
+import { expect, userEvent, waitFor, within } from "storybook/test";
 import { Dialog } from "@/src/components/ui/Dialog";
 import { ConfirmShiftContent } from ".";
+
+// 確定と再通知の確認は、シフト表と同じダイアログ（スマートフォンは全画面）で出す。
+const renderInDialog = (title: string, submitLabel: string) =>
+  function Render(args: ComponentProps<typeof ConfirmShiftContent>) {
+    return (
+      <Dialog
+        title={title}
+        isOpen
+        onOpenChange={() => {}}
+        onClose={() => {}}
+        onSubmit={() => {}}
+        submitLabel={submitLabel}
+        mobileFullScreen
+        maxW={{ md: "560px" }}
+        maxH={{ md: "85dvh" }}
+        focusContentOnOpen
+      >
+        <ConfirmShiftContent {...args} />
+      </Dialog>
+    );
+  };
 
 const meta = {
   title: "Shared/ShiftConfirmationContent",
   component: ConfirmShiftContent,
-  decorators: [
-    (Story) => (
-      <Box maxW="480px" mx="auto" mt={8} p={6} borderWidth="1px" borderColor="gray.200" borderRadius="lg">
-        <Story />
-      </Box>
-    ),
-  ],
+  parameters: {
+    layout: "fullscreen",
+  },
+  render: renderInDialog("シフトを確定しますか？", "確定する"),
 } satisfies Meta<typeof ConfirmShiftContent>;
 
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-const baseArgs = {
-  staffCount: 8,
-  periodLabel: "1/21(水)〜1/27(火)",
-};
+const mobileGlobals = { viewport: { value: "mobile2", isRotated: false } };
 
-const warnings = [
+const description = "スタッフに、12/25(金)〜12/31(木)のシフトがメール・LINEで届きます";
+
+const unsubmittedNames = ["石川 誠", "岡田 修", "鈴木 美咲"];
+
+const requestMismatches = [
   {
-    key: "staff1-2026-01-21-OFF_REQUEST",
-    code: "OFF_REQUEST",
-    date: "2026-01-21",
-    staffId: "staff1",
-    label: "1/21(水) 鈴木太郎：休み希望日に勤務あり",
+    staffId: "tanaka",
+    staffName: "田中 花子",
+    rows: [
+      { date: "2026-12-26", dateLabel: "12/26(土)", requestLabel: "休み", workLabel: "10:00-15:00" },
+      { date: "2026-12-28", dateLabel: "12/28(月)", requestLabel: "13:00-22:00", workLabel: "09:00-17:00" },
+    ],
   },
   {
-    key: "staff2-2026-01-22-NOT_SUBMITTED",
-    code: "NOT_SUBMITTED",
-    date: "2026-01-22",
-    staffId: "staff2",
-    label: "1/22(木) 佐藤花子：未提出",
+    staffId: "ishikawa",
+    staffName: "石川 誠",
+    rows: [
+      { date: "2026-12-25", dateLabel: "12/25(金)", requestLabel: "未提出", workLabel: "10:00-15:00" },
+      { date: "2026-12-30", dateLabel: "12/30(水)", requestLabel: "未提出", workLabel: "10:00-15:00" },
+    ],
   },
   {
-    key: "staff3-2026-01-23-OUTSIDE_REQUESTED_TIME",
-    code: "OUTSIDE_REQUESTED_TIME",
-    date: "2026-01-23",
-    staffId: "staff3",
-    label: "1/23(金) 田中一郎：希望時間外に勤務あり",
+    staffId: "sato",
+    staffName: "佐藤 健太",
+    rows: [{ date: "2026-12-27", dateLabel: "12/27(日)", requestLabel: "17:00-21:00", workLabel: "17:00-22:00" }],
   },
   {
-    key: "staff4-2026-01-24-OUTSIDE_REQUESTED_TIME",
-    code: "OUTSIDE_REQUESTED_TIME",
-    date: "2026-01-24",
-    staffId: "staff4",
-    label: "1/24(土) 山田一郎：希望時間外に勤務あり",
+    staffId: "mori",
+    staffName: "森 莉子",
+    rows: [{ date: "2026-12-29", dateLabel: "12/29(火)", requestLabel: "休み", workLabel: "18:00-22:00" }],
+  },
+  {
+    staffId: "takahashi",
+    staffName: "高橋 陽菜",
+    rows: [
+      {
+        date: "2026-12-31",
+        dateLabel: "12/31(木)",
+        requestLabel: "09:00-12:00 / 17:00-21:00",
+        workLabel: "09:00-15:00 キッチン",
+      },
+    ],
   },
 ];
 
-const newcomerOnlyItems = [
-  { key: "2026-01-21-hall-17:00", label: "1/21(水) ホール 17:00〜22:00" },
-  { key: "2026-01-21-kitchen-18:00", label: "1/21(水) キッチン 18:00〜22:00" },
-  { key: "2026-01-24-hall-09:00", label: "1/24(土) ホール 09:00〜11:30" },
+const staffingItems = [
+  { key: "1", date: "2026-12-26", dateLabel: "12/26(土)", label: "18:00〜20:00 キッチンが1人足りない" },
+  { key: "2", date: "2026-12-27", dateLabel: "12/27(日)", label: "09:00〜11:00 ホールが見習いだけ" },
+  {
+    key: "3",
+    date: "2026-12-29",
+    dateLabel: "12/29(火)",
+    label: "高橋 陽菜がキッチン（担当外）",
+    staffId: "takahashi",
+  },
+  { key: "4", date: "2026-12-30", dateLabel: "12/30(水)", label: "11:00〜14:00 ホールが2人足りない" },
+  { key: "5", date: "2026-12-30", dateLabel: "12/30(水)", label: "18:00〜22:00 キッチンが1人足りない" },
+  { key: "6", date: "2026-12-31", dateLabel: "12/31(木)", label: "09:00〜10:00 ホールが見習いだけ" },
+  { key: "7", date: "2026-12-31", dateLabel: "12/31(木)", label: "12:00〜13:00 キッチンが1人足りない" },
+  { key: "8", date: "2026-12-31", dateLabel: "12/31(木)", label: "17:00〜18:00 ホールが1人足りない" },
+  { key: "9", date: "2026-12-31", dateLabel: "12/31(木)", label: "森 莉子がホール・レジ（担当外）", staffId: "mori" },
 ];
 
-// 募集期間の毎日に見習いだけの時間帯がある場合。一覧の中でスクロールする。
-const manyNewcomerOnlyItems = Array.from({ length: 14 }, (_, index) => ({
-  key: `2026-01-${21 + (index % 7)}-${index}`,
-  label: `1/${21 + (index % 7)} ${index % 2 === 0 ? "ホール 17:00〜22:00" : "キッチン 18:00〜22:00"}`,
-}));
+const changes = [
+  {
+    staffId: "tanaka",
+    staffName: "田中 花子",
+    rows: [
+      { date: "2026-12-26", dateLabel: "12/26(土)", beforeLabel: "10:00-15:00", afterLabel: "休み" },
+      { date: "2026-12-28", dateLabel: "12/28(月)", beforeLabel: "休み", afterLabel: "17:00-22:00" },
+    ],
+  },
+  {
+    staffId: "sato",
+    staffName: "佐藤 健太",
+    rows: [{ date: "2026-12-27", dateLabel: "12/27(日)", beforeLabel: "17:00-22:00", afterLabel: "18:00-22:00" }],
+  },
+  {
+    staffId: "mori",
+    staffName: "森 莉子",
+    rows: [{ date: "2026-12-29", dateLabel: "12/29(火)", beforeLabel: "休み", afterLabel: "18:00-22:00" }],
+  },
+  {
+    staffId: "suzuki",
+    staffName: "鈴木 一郎",
+    rows: [{ date: "2026-12-30", dateLabel: "12/30(水)", beforeLabel: "09:00-13:00", afterLabel: "09:00-15:00" }],
+  },
+  {
+    staffId: "kobayashi",
+    staffName: "小林 悠斗",
+    rows: [{ date: "2026-12-31", dateLabel: "12/31(木)", beforeLabel: "17:00-22:00", afterLabel: "休み" }],
+  },
+  {
+    staffId: "ishikawa",
+    staffName: "石川 誠",
+    rows: [{ date: "2026-12-25", dateLabel: "12/25(金)", beforeLabel: "休み", afterLabel: "10:00-15:00" }],
+  },
+];
 
-const unsubmittedNames = ["山田太郎", "佐藤花子"];
+const resendRequestMismatches = [
+  {
+    staffId: "mori",
+    staffName: "森 莉子",
+    rows: [{ date: "2026-12-29", dateLabel: "12/29(火)", requestLabel: "休み", workLabel: "18:00-22:00" }],
+  },
+];
 
-const manyUnsubmittedNames = ["山田太郎", "佐藤花子", "田中次郎", "小林大輔", "高橋健太", "中村真理", "渡辺優子"];
-
-export const Default: Story = {
-  args: baseArgs,
+/** 初回の確定。未提出の人、希望と違う勤務、時間帯人数とポジションを、この順に並べる。一覧は3件まで出す。 */
+export const Confirm: Story = {
+  args: { description, unsubmittedNames, requestMismatches, staffingItems },
 };
 
-export const WithUnsubmitted: Story = {
-  args: {
-    ...baseArgs,
-    unsubmittedNames,
-  },
-};
-
-export const WithUnsubmittedManager: Story = {
-  args: {
-    ...baseArgs,
-    unsubmittedNames,
-    hasUnsubmittedManager: true,
-  },
-  play: async ({ canvasElement }) => {
-    const link = within(canvasElement).getByRole("link", {
-      name: "スタッフ・管理者をシフトに表示しない（別タブで開きます）",
-    });
-
-    await expect(link).toHaveAttribute("href", "/help/exclude-from-shift");
-    await expect(link).toHaveAttribute("target", "_blank");
-  },
-};
-
-export const WithManyUnsubmitted: Story = {
-  args: {
-    ...baseArgs,
-    unsubmittedNames: manyUnsubmittedNames,
-  },
-};
-
-// 確定後は提出リンクが閉じているため、未提出者の注意を出さない。
-export const ResendWithUnsubmitted: Story = {
-  args: {
-    ...baseArgs,
-    isResend: true,
-    unsubmittedNames,
-  },
-};
-
-export const WithWarnings: Story = {
-  args: {
-    ...baseArgs,
-    warnings,
-  },
-};
-
-/** 見習いだけの時間帯は、日、ポジション、時間帯の単位で一覧に出す。 */
-export const WithNewcomerOnly: Story = {
-  name: "With Newcomer Only",
-  args: {
-    ...baseArgs,
-    newcomerOnlyItems,
-  },
-};
-
-/** スタッフ別の確認事項と、見習いだけの時間帯を、同じ見出しの下に並べる。 */
-export const WithWarningsAndNewcomerOnly: Story = {
-  name: "With Warnings And Newcomer Only",
-  args: {
-    ...baseArgs,
-    warnings,
-    newcomerOnlyItems,
-  },
-};
-
-export const Resend: Story = {
-  args: {
-    ...baseArgs,
-    isResend: true,
-  },
-};
-
-export const ModalWithWarnings: Story = {
-  name: "Modal With Warnings",
-  args: {
-    ...baseArgs,
-    warnings,
-  },
-  parameters: {
-    layout: "fullscreen",
-  },
-  render: (args) => (
-    <Dialog
-      title="シフトを確定しますか？"
-      isOpen
-      onOpenChange={() => {}}
-      onClose={() => {}}
-      onSubmit={() => {}}
-      submitLabel="確定する"
-    >
-      <ConfirmShiftContent {...args} />
-    </Dialog>
-  ),
-};
-
-export const ModalWithUnsubmittedAndWarnings: Story = {
-  name: "Modal With Unsubmitted And Warnings",
-  args: {
-    ...baseArgs,
-    warnings,
-    unsubmittedNames,
-  },
-  parameters: {
-    layout: "fullscreen",
-  },
-  render: (args) => (
-    <Dialog
-      title="シフトを確定しますか？"
-      isOpen
-      onOpenChange={() => {}}
-      onClose={() => {}}
-      onSubmit={() => {}}
-      submitLabel="確定する"
-    >
-      <ConfirmShiftContent {...args} />
-    </Dialog>
-  ),
-};
-
-export const SPModalWithWarnings: Story = {
-  name: "SP Modal With Warnings",
+export const ConfirmSP: Story = {
+  name: "Confirm SP",
   tags: ["vrt-mobile2"],
-  args: {
-    ...baseArgs,
-    warnings,
-    unsubmittedNames,
-  },
-  parameters: {
-    layout: "fullscreen",
-  },
-  globals: {
-    viewport: { value: "mobile2", isRotated: false },
-  },
-  render: (args) => (
-    <Dialog
-      title="シフトを確定しますか？"
-      isOpen
-      onOpenChange={() => {}}
-      onClose={() => {}}
-      onSubmit={() => {}}
-      submitLabel="確定する"
-    >
-      <ConfirmShiftContent {...args} />
-    </Dialog>
-  ),
+  args: Confirm.args,
+  globals: mobileGlobals,
 };
 
-/** 見習いだけの時間帯が多くても、確定の操作が画面の外へ出ないよう、一覧の中でスクロールする。 */
-export const ModalWithManyNewcomerOnly: Story = {
-  name: "Modal With Many Newcomer Only",
-  args: {
-    ...baseArgs,
-    warnings,
-    unsubmittedNames,
-    newcomerOnlyItems: manyNewcomerOnlyItems,
+/** 確かめることがない確定。届く期間と届け方の1行だけを出す。 */
+export const ConfirmWithoutChecks: Story = {
+  args: { description },
+};
+
+/** 確定後の再通知。シフトが変わった人の一覧から始め、変わった日の希望と違う勤務を続ける。 */
+export const Resend: Story = {
+  args: { changes, requestMismatches: resendRequestMismatches },
+  render: renderInDialog("変更したスタッフに通知しますか？", "通知する"),
+};
+
+export const ResendSP: Story = {
+  name: "Resend SP",
+  tags: ["vrt-mobile2"],
+  args: Resend.args,
+  globals: mobileGlobals,
+  render: renderInDialog("変更したスタッフに通知しますか？", "通知する"),
+};
+
+/** シフトが変わった人はいないが、前回の通知が届いていない人にもう一度届く再通知。一覧の代わりに理由を書く。 */
+export const ResendUndeliveredOnly: Story = {
+  args: { description: "前回の通知が届いていないスタッフに、同じシフトがもう一度届きます" },
+  render: renderInDialog("変更したスタッフに通知しますか？", "通知する"),
+};
+
+/** 開いたときは、一覧の行ではなく確認全体へフォーカスを置く。読み上げを先頭から始め、Enterで行を押さないようにする。 */
+export const FocusesDialogOnOpen: Story = {
+  args: Confirm.args,
+  parameters: { screenshot: { skip: true } },
+  play: async ({ canvasElement }) => {
+    const screen = within(canvasElement.ownerDocument.body);
+    const dialog = await screen.findByRole("dialog", { name: "シフトを確定しますか？" });
+
+    await waitFor(() => expect(dialog).toHaveFocus());
   },
-  parameters: {
-    layout: "fullscreen",
+};
+
+/** 「ほか○名を見る」を押すと、残りの人を同じ確認の中に出し、出した最初の行へフォーカスを移す。 */
+export const ExpandHiddenStaff: Story = {
+  args: Confirm.args,
+  parameters: { screenshot: { skip: true } },
+  play: async ({ canvasElement }) => {
+    const screen = within(canvasElement.ownerDocument.body);
+    const list = await screen.findByRole("list", { name: "希望と違う勤務" });
+    await expect(within(list).getAllByRole("listitem")).toHaveLength(3);
+
+    await userEvent.click(screen.getByRole("button", { name: "ほか2名を見る" }));
+
+    await waitFor(() => expect(within(list).getAllByRole("listitem")).toHaveLength(5));
+    await expect(screen.queryByRole("button", { name: "ほか2名を見る" })).not.toBeInTheDocument();
+    await expect(
+      screen.getByRole("button", { name: /^森 莉子 12\/29\(火\) 希望は休み、勤務は18:00-22:00/ }),
+    ).toHaveFocus();
+    // ほかの一覧は閉じたままにする。
+    await expect(screen.getByRole("button", { name: "ほか6件を見る" })).toBeInTheDocument();
   },
-  render: (args) => (
-    <Dialog
-      title="シフトを確定しますか？"
-      isOpen
-      onOpenChange={() => {}}
-      onClose={() => {}}
-      onSubmit={() => {}}
-      submitLabel="確定する"
-    >
-      <ConfirmShiftContent {...args} />
-    </Dialog>
-  ),
 };

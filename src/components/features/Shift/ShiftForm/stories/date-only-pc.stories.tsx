@@ -3,6 +3,7 @@ import { expect, userEvent, waitFor, within } from "storybook/test";
 import { ShiftForm } from "..";
 import { dateOnlyBoardSimpleArgs } from "./dateOnlyBoardFixtures";
 import {
+  confirmationMarksOf,
   dateOnlyArgs,
   dateOnlyDateNotesArgs,
   dateOnlyValidationWarningArgs,
@@ -29,10 +30,52 @@ export const Basic: Story = {
 
 // 確認事項（ワーニング）: 週のレールのバッジの表示確認。セルには、割り当てのピルの橙の点で示す。
 // （日付選択は時間・勤務パターンの概念がないため NOT_SUBMITTED / OFF_REQUEST のみ）
-/** 依頼の画像と同じ週のシンプル表示。「○」のピル、希望の輪、連絡事項の列、たたんだ「希望なし」を1画面で確かめる。 */
+/** 依頼の画像と同じ週のシンプル表示。「○」のピル、希望の輪、連絡事項の列、たたんだ「休み希望」を1画面で確かめる。 */
 export const Board: Story = {
   args: dateOnlyBoardSimpleArgs,
   globals: desktopGlobals,
+};
+
+/** 確定後に変えた日と人。週の一覧と日付の見出しの左上、その週に変えた人の頭文字の丸の右上に緑の点を出す。 */
+export const ConfirmedWithChanges: Story = {
+  args: {
+    ...dateOnlyBoardSimpleArgs,
+    isConfirmed: true,
+    confirmationMarks: confirmationMarksOf({
+      "2026-12-01": ["kobayashi"],
+      "2026-12-02": ["kato"],
+      "2026-12-04": ["sato"],
+    }),
+  },
+  globals: desktopGlobals,
+};
+
+// 通知の前の確認の行が、シフト表の外から日を開くときに使う受け口。
+const focusCellRef: { current: ((date: string, staffId?: string) => void) | null } = { current: null };
+
+/** シフト表の外からある日を開くと、その日を含む週を出す。週の一覧でほかの週へ移ったあとに、同じ日を開き直したときも戻す。 */
+export const FocusDateSwitchesWeek: Story = {
+  args: { ...dateOnlyArgs, focusCellRef },
+  globals: desktopGlobals,
+  parameters: {
+    screenshot: { skip: true },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findAllByText("6/1-7")).toHaveLength(2);
+    await userEvent.click(await canvas.findByRole("button", { name: "6/8-14を表示" }));
+    await waitFor(() => expect(canvas.getAllByText("6/8-14")).toHaveLength(2));
+
+    focusCellRef.current?.("2026-06-02", "staff1");
+    // 週の一覧にも同じ期間があるため、表の上の期間が変わるまで待つ。
+    await waitFor(() => expect(canvas.getAllByText("6/1-7")).toHaveLength(2));
+
+    // 選んでいる日（6/2）は変えずに週だけを移してから、同じ日を開き直す。
+    await userEvent.click(await canvas.findByRole("button", { name: "6/8-14を表示" }));
+    await waitFor(() => expect(canvas.getAllByText("6/8-14")).toHaveLength(2));
+    focusCellRef.current?.("2026-06-02", "staff1");
+    await waitFor(() => expect(canvas.getAllByText("6/1-7")).toHaveLength(2));
+  },
 };
 
 export const WithValidationWarnings: Story = {
@@ -90,9 +133,9 @@ export const Interactive: Story = {
     // 勤務を外しても、行は動かない。
     await expect(getStaffRowTexts()).toEqual(initialOrder);
 
-    // 2週目は6/8だけが期間内で、その日に希望のない田中さんは「希望なし」にたたまれている。開いてから入れる。
+    // 2週目は6/8だけが期間内で、その日に希望のない田中さんは「休み希望」にたたまれている。開いてから入れる。
     await userEvent.click(await canvas.findByRole("button", { name: "6/8-14を表示" }));
-    await userEvent.click(await canvas.findByRole("button", { name: /^希望なし \d+人/ }));
+    await userEvent.click(await canvas.findByRole("button", { name: /^休み希望 \d+人/ }));
     await userEvent.click(await canvas.findByRole("button", { name: "田中 太郎 6/8(月) 勤務なし" }));
     await expect(await canvas.findByRole("button", { name: "田中 太郎 6/8(月) 勤務あり" })).toBeInTheDocument();
     await expect(canvas.queryByRole("button", { name: /^田中 太郎 6\/9\(火\)/ })).not.toBeInTheDocument();
@@ -148,7 +191,7 @@ export const ToggleInteractive: Story = {
   },
 };
 
-/** 「希望なし」の人は、最初はたたまれている。開くと通常の行になり、勤務を入れると上の行へ移る。 */
+/** 「休み希望」の人は、最初はたたまれている。開くと通常の行になり、勤務を入れると上の行へ移る。 */
 export const FoldedGroupInteractive: Story = {
   name: "Folded Group Interactive",
   args: dateOnlyBoardSimpleArgs,
@@ -156,11 +199,11 @@ export const FoldedGroupInteractive: Story = {
   parameters: { screenshot: { skip: true } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    const toggle = await canvas.findByRole("button", { name: /^希望なし 2人/ });
+    const toggle = await canvas.findByRole("button", { name: /^休み希望 2人/ });
     await expect(toggle).toHaveAttribute("aria-expanded", "false");
     await expect(toggle).toHaveTextContent("中村・高橋");
     await expect(canvas.queryByRole("button", { name: /^中村 蓮 / })).not.toBeInTheDocument();
-    // 未提出の人は「希望なし」に入れず、「未提出」を添えて通常の行に出す。
+    // 未提出の人は「休み希望」に入れず、「未提出」を添えて通常の行に出す。
     await expect(await canvas.findByRole("button", { name: "伊藤 大輔 12/1(火) 勤務なし" })).toBeInTheDocument();
 
     await userEvent.click(toggle);
@@ -168,16 +211,16 @@ export const FoldedGroupInteractive: Story = {
     await userEvent.click(await canvas.findByRole("button", { name: "中村 蓮 12/2(水) 勤務なし" }));
 
     // 勤務を入れた中村さんは通常の行へ移り、まとまりは1人になる。
-    await expect(await canvas.findByRole("button", { name: /^希望なし 1人/ })).toBeInTheDocument();
+    await expect(await canvas.findByRole("button", { name: /^休み希望 1人/ })).toBeInTheDocument();
     const assigned = await canvas.findByRole("button", { name: "中村 蓮 12/2(水) 勤務あり" });
-    const toggleRow = (await canvas.findByRole("button", { name: /^希望なし 1人/ })).closest("tr") as HTMLElement;
+    const toggleRow = (await canvas.findByRole("button", { name: /^休み希望 1人/ })).closest("tr") as HTMLElement;
     await expect(
       (assigned.closest("tr") as HTMLElement).compareDocumentPosition(toggleRow) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
 
     // 週を変えると、まとまりは閉じた状態に戻る。
     await userEvent.click(await canvas.findByRole("button", { name: "12/7-13を表示" }));
-    await expect(await canvas.findByRole("button", { name: /^希望なし \d+人/ })).toHaveAttribute(
+    await expect(await canvas.findByRole("button", { name: /^休み希望 \d+人/ })).toHaveAttribute(
       "aria-expanded",
       "false",
     );

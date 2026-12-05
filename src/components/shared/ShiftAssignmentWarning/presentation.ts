@@ -1,6 +1,6 @@
-import type { WarningSummaryCategoryCode } from "@/src/domains/shift/assignmentWarningSummary";
+import type { AssignmentWarningCode } from "@/src/domains/shift/assignmentWarnings";
 
-export const ASSIGNMENT_WARNING_SUMMARY_TITLE = "確認が必要なシフトがあります";
+type AssignmentWarningTextCode = AssignmentWarningCode | "OTHER";
 
 export const ASSIGNMENT_WARNING_TEXTS = {
   OFF_REQUEST: "休み希望の日にシフトを設定",
@@ -8,11 +8,11 @@ export const ASSIGNMENT_WARNING_TEXTS = {
   NOT_SUBMITTED: "未提出のスタッフにシフトを設定",
   POSITION_UNAVAILABLE: "担当外のポジションにシフトを設定",
   OTHER: "その他の確認事項",
-} as const satisfies Record<WarningSummaryCategoryCode, string>;
+} as const satisfies Record<AssignmentWarningTextCode, string>;
 
 export const getAssignmentWarningSettingText = (code: string): string => {
   if (code in ASSIGNMENT_WARNING_TEXTS) {
-    return ASSIGNMENT_WARNING_TEXTS[code as WarningSummaryCategoryCode];
+    return ASSIGNMENT_WARNING_TEXTS[code as AssignmentWarningTextCode];
   }
   return ASSIGNMENT_WARNING_TEXTS.OTHER;
 };
