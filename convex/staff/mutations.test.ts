@@ -1826,7 +1826,7 @@ describe("staff/mutations", () => {
     });
   });
 
-  describe("addOrganizationPersonToShop", () => {
+  describe("addOrganizationPeopleToShop", () => {
     beforeEach(() => {
       vi.useFakeTimers();
     });
@@ -1888,13 +1888,15 @@ describe("staff/mutations", () => {
       const args = {
         expectedOrganizationId: await getTestOrganizationId(t, seeded.targetShopId),
         shopId: seeded.targetShopId,
-        personId: seeded.targetPersonId,
+        personIds: [seeded.targetPersonId],
         requestId: "organization-person-add",
       };
       const asManager = t.withIdentity({ subject: "organization_person_add_manager" });
 
-      const result = await asManager.mutation(api.staff.mutations.addOrganizationPersonToShop, args);
-      await expect(asManager.mutation(api.staff.mutations.addOrganizationPersonToShop, args)).resolves.toEqual(result);
+      const result = await asManager.mutation(api.staff.mutations.addOrganizationPeopleToShop, args);
+      await expect(asManager.mutation(api.staff.mutations.addOrganizationPeopleToShop, args)).resolves.toEqual(result);
+      const [addedStaffId] = result.staffIds;
+      if (!addedStaffId) throw new Error("追加されたスタッフがありません");
 
       const state = await t.run(async (ctx) => ({
         audits: (await ctx.db.query("organizationAuditEvents").collect()).filter(
@@ -1913,7 +1915,7 @@ describe("staff/mutations", () => {
           .collect(),
         scheduled: await ctx.db.system.query("_scheduled_functions").collect(),
         sourceStaff: await ctx.db.get(seeded.sourceStaffId),
-        targetStaff: await ctx.db.get(result.staffId),
+        targetStaff: await ctx.db.get(addedStaffId),
         targetStaffs: await ctx.db
           .query("staffs")
           .withIndex("by_organizationId_and_organizationPersonId", (q) =>
@@ -1924,7 +1926,7 @@ describe("staff/mutations", () => {
       expect(state.people).toHaveLength(2);
       expect(state.memberships).toEqual([]);
       expect(state.targetStaff).toMatchObject({
-        _id: result.staffId,
+        _id: addedStaffId,
         shopId: seeded.targetShopId,
         organizationId: seeded.organizationId,
         organizationPersonId: seeded.targetPersonId,
@@ -1951,11 +1953,11 @@ describe("staff/mutations", () => {
         [
           {
             name: "legal/actions:sendStaffConsentEmail",
-            args: [{ staffId: result.staffId, organizationBillingVersionAtOrigin: 1 }],
+            args: [{ staffId: addedStaffId, organizationBillingVersionAtOrigin: 1 }],
           },
           {
             name: "notification/actions:sendOpenRecruitmentNotificationEmailsForStaff",
-            args: [{ staffId: result.staffId, organizationBillingVersionAtOrigin: 1 }],
+            args: [{ staffId: addedStaffId, organizationBillingVersionAtOrigin: 1 }],
           },
         ].sort((left, right) => left.name.localeCompare(right.name)),
       );
@@ -1963,7 +1965,7 @@ describe("staff/mutations", () => {
       expect(state.audits[0]).toMatchObject({
         action: "organization.staff_added",
         targetKind: "staff",
-        targetId: result.staffId,
+        targetId: addedStaffId,
       });
     });
 
@@ -1993,12 +1995,14 @@ describe("staff/mutations", () => {
       });
       const result = await t
         .withIdentity({ subject: "organization_person_same_shop_readd_manager" })
-        .mutation(api.staff.mutations.addOrganizationPersonToShop, {
+        .mutation(api.staff.mutations.addOrganizationPeopleToShop, {
           expectedOrganizationId: await getTestOrganizationId(t, ids.shopId),
           shopId: ids.shopId,
-          personId: ids.personId,
+          personIds: [ids.personId],
           requestId: "organization-person-same-shop-readd",
         });
+      const [addedStaffId] = result.staffIds;
+      if (!addedStaffId) throw new Error("追加されたスタッフがありません");
 
       const staffs = await t.run(async (ctx) =>
         (
@@ -2015,7 +2019,7 @@ describe("staff/mutations", () => {
       expect(staffs).toEqual(
         [
           { _id: ids.removedStaffId, shopId: ids.shopId, isDeleted: true },
-          { _id: result.staffId, shopId: ids.shopId, isDeleted: false },
+          { _id: addedStaffId, shopId: ids.shopId, isDeleted: false },
         ].sort((left, right) => left._id.localeCompare(right._id)),
       );
     });
@@ -2174,10 +2178,10 @@ describe("staff/mutations", () => {
       await expect(
         t
           .withIdentity({ subject: "organization_person_idor_owner" })
-          .mutation(api.staff.mutations.addOrganizationPersonToShop, {
+          .mutation(api.staff.mutations.addOrganizationPeopleToShop, {
             expectedOrganizationId: await getTestOrganizationId(t, seeded.owner.shopId),
             shopId: seeded.owner.shopId,
-            personId: seeded.foreignPersonId,
+            personIds: [seeded.foreignPersonId],
             requestId: "organization-person-idor",
           }),
       ).rejects.toThrow("Not found");
@@ -2218,10 +2222,10 @@ describe("staff/mutations", () => {
       await expect(
         t
           .withIdentity({ subject: "organization_person_invalid_email_manager" })
-          .mutation(api.staff.mutations.addOrganizationPersonToShop, {
+          .mutation(api.staff.mutations.addOrganizationPeopleToShop, {
             expectedOrganizationId: await getTestOrganizationId(t, seeded.shopId),
             shopId: seeded.shopId,
-            personId: seeded.targetPersonId,
+            personIds: [seeded.targetPersonId],
             requestId: "organization-person-invalid-email",
           }),
       ).rejects.toThrow("Not found");
@@ -2242,6 +2246,132 @@ describe("staff/mutations", () => {
       expect(state.audits).toEqual([]);
       expect(state.scheduled).toEqual([]);
       expect(state.staffs).toEqual([]);
+    });
+
+    it("選んだ複数の人物を1回でまとめて追加する", async () => {
+      const t = convexTest(schema, modules);
+      const seeded = await t.run(async (ctx) => {
+        const base = await seedOrganizationManagerShop(ctx, {
+          subject: "organization_people_batch_manager",
+          plan: "standard",
+        });
+        const firstPersonId = await seedMembershipChangePerson(ctx, {
+          organizationId: base.organizationId,
+          name: "まとめて追加1",
+          email: "batch-first@example.com",
+        });
+        const secondPersonId = await seedMembershipChangePerson(ctx, {
+          organizationId: base.organizationId,
+          name: "まとめて追加2",
+          email: "batch-second@example.com",
+        });
+        return { ...base, firstPersonId, secondPersonId };
+      });
+
+      const result = await t
+        .withIdentity({ subject: "organization_people_batch_manager" })
+        .mutation(api.staff.mutations.addOrganizationPeopleToShop, {
+          expectedOrganizationId: await getTestOrganizationId(t, seeded.shopId),
+          shopId: seeded.shopId,
+          personIds: [seeded.firstPersonId, seeded.secondPersonId],
+          requestId: "organization-people-batch",
+        });
+
+      const state = await t.run(async (ctx) => ({
+        audits: (await ctx.db.query("organizationAuditEvents").collect()).filter(
+          (audit) => audit.action === "organization.staff_added",
+        ),
+        staffs: await Promise.all(result.staffIds.map((staffId) => ctx.db.get(staffId))),
+      }));
+      expect(result.staffIds).toHaveLength(2);
+      expect(state.staffs.map((staff) => ({ shopId: staff?.shopId, personId: staff?.organizationPersonId }))).toEqual([
+        { shopId: seeded.shopId, personId: seeded.firstPersonId },
+        { shopId: seeded.shopId, personId: seeded.secondPersonId },
+      ]);
+      expect(state.audits.map((audit) => audit.targetId).sort()).toEqual([...result.staffIds].sort());
+    });
+
+    it("別組織の人物IDが1件でも混ざると、誰も追加しない", async () => {
+      const t = convexTest(schema, modules);
+      const seeded = await t.run(async (ctx) => {
+        const owner = await seedOrganizationManagerShop(ctx, {
+          subject: "organization_people_batch_idor_owner",
+          plan: "standard",
+        });
+        const foreign = await seedOrganizationManagerShop(ctx, {
+          subject: "organization_people_batch_idor_foreign",
+          plan: "standard",
+        });
+        const ownPersonId = await seedMembershipChangePerson(ctx, {
+          organizationId: owner.organizationId,
+          email: "batch-own@example.com",
+        });
+        return { foreignPersonId: foreign.personId, owner, ownPersonId };
+      });
+
+      await expect(
+        t
+          .withIdentity({ subject: "organization_people_batch_idor_owner" })
+          .mutation(api.staff.mutations.addOrganizationPeopleToShop, {
+            expectedOrganizationId: await getTestOrganizationId(t, seeded.owner.shopId),
+            shopId: seeded.owner.shopId,
+            personIds: [seeded.ownPersonId, seeded.foreignPersonId],
+            requestId: "organization-people-batch-idor",
+          }),
+      ).rejects.toThrow("Not found");
+
+      const state = await t.run(async (ctx) => ({
+        audits: (await ctx.db.query("organizationAuditEvents").collect()).filter(
+          (audit) => audit.organizationId === seeded.owner.organizationId,
+        ),
+        scheduled: await ctx.db.system.query("_scheduled_functions").collect(),
+        staffs: await ctx.db
+          .query("staffs")
+          .withIndex("by_shopId", (q) => q.eq("shopId", seeded.owner.shopId))
+          .collect(),
+      }));
+      expect(state).toEqual({ audits: [], scheduled: [], staffs: [] });
+    });
+
+    it.each([
+      [
+        "空",
+        (_personId: Id<"organizationPeople">) => [] as Id<"organizationPeople">[],
+        "追加するスタッフを選んでください。",
+      ],
+      ["重複", (personId: Id<"organizationPeople">) => [personId, personId], "同じスタッフが複数選ばれています。"],
+    ])("選んだ人物が%sなら追加しない", async (_label, buildPersonIds, message) => {
+      const t = convexTest(schema, modules);
+      const seeded = await t.run(async (ctx) => {
+        const base = await seedOrganizationManagerShop(ctx, {
+          subject: "organization_people_batch_invalid_manager",
+          plan: "standard",
+        });
+        const personId = await seedMembershipChangePerson(ctx, {
+          organizationId: base.organizationId,
+          email: "batch-invalid@example.com",
+        });
+        return { ...base, personId };
+      });
+
+      await expect(
+        t
+          .withIdentity({ subject: "organization_people_batch_invalid_manager" })
+          .mutation(api.staff.mutations.addOrganizationPeopleToShop, {
+            expectedOrganizationId: await getTestOrganizationId(t, seeded.shopId),
+            shopId: seeded.shopId,
+            personIds: buildPersonIds(seeded.personId),
+            requestId: "organization-people-batch-invalid",
+          }),
+      ).rejects.toThrow(message);
+
+      const staffs = await t.run(async (ctx) =>
+        ctx.db
+          .query("staffs")
+          .withIndex("by_shopId", (q) => q.eq("shopId", seeded.shopId))
+          .collect(),
+      );
+      expect(staffs).toEqual([]);
     });
   });
 

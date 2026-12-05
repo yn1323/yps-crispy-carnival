@@ -1,14 +1,17 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, waitFor, within } from "storybook/test";
 import { ShiftForm } from "..";
+import { mockDates, mockShifts, mockStaffs } from "./fixtures";
 import {
   allPatternsArgs,
+  confirmationMarksOf,
   emptyOrAllUnsubmittedArgs,
   fullscreenParameters,
   halfHourBusinessHoursArgs,
   overnightArgs,
   shiftFormDecorators,
   timeDateNotesArgs,
+  timeRestFoldArgs,
   validationErrorAndWarningArgs,
   validationErrorArgs,
   validationWarningArgs,
@@ -27,6 +30,26 @@ type Story = StoryObj<typeof meta>;
 export const TimeBasic: Story = {
   name: "Basic",
   args: allPatternsArgs,
+};
+
+/** 見出しの店舗名が長いときは、店舗名だけを省略し、期間は全部を出す。 */
+export const TimeLongShopName: Story = {
+  name: "Long Shop Name",
+  args: {
+    ...allPatternsArgs,
+    header: {
+      shopName: "上限の文字数で表示を確かめるための長い店舗名です".repeat(4),
+      periodTitle: "1/23 〜 2/5",
+      backLabel: "前の画面へ戻る",
+      backAriaLabel: "前の画面へ戻る",
+    },
+  },
+};
+
+/** 下書きを保存している間は、ボタンの幅を変えずに中身をローディングにする。 */
+export const TimeSavingDraft: Story = {
+  name: "Saving Draft",
+  args: { ...allPatternsArgs, isSavingDraft: true },
 };
 
 export const TimeHalfHourBusinessHours: Story = {
@@ -52,6 +75,23 @@ export const TimeReadOnly: Story = {
 export const TimeConfirmed: Story = {
   name: "Confirmed",
   args: { ...allPatternsArgs, isConfirmed: true },
+};
+
+/** 確定後に変えた日と人。「変更を通知」の右に人数、日付の左上と頭文字の丸の右上に緑の点を出す。 */
+export const TimeConfirmedWithChanges: Story = {
+  name: "Confirmed With Changes",
+  args: {
+    ...allPatternsArgs,
+    // Fさんは1/21の休み希望で、前回の通知のあとに勤務を外した。変わった人なので、「休み希望」にたたまずに出す。
+    staffs: [...mockStaffs, { id: "staff6", name: "Fさん", isSubmitted: true }],
+    dates: mockDates,
+    initialShifts: mockShifts,
+    isConfirmed: true,
+    confirmationMarks: confirmationMarksOf({
+      "2026-01-21": ["staff1", "staff2", "staff6"],
+      "2026-01-23": ["staff4"],
+    }),
+  },
 };
 
 // 確定前バリデーションエラー: パネル＋DateRailバッジ＋該当行ハイライトの統合表示
@@ -150,5 +190,41 @@ export const WithoutDateNotesHidesNoteColumn: Story = {
   parameters: { screenshot: { skip: true } },
   play: async ({ canvasElement }) => {
     await expect(within(canvasElement).queryByText("連絡事項", { exact: true })).not.toBeInTheDocument();
+  },
+};
+
+/** 休み希望の人は、表の下に「休み希望 2人」としてたたむ。連絡事項のある人と未提出の人は、たたまない。 */
+export const TimeRestFolded: Story = {
+  name: "Rest Folded",
+  args: timeRestFoldArgs,
+};
+
+/** たたんだ休み希望の人は、開くと通常の行として並び、勤務を入れられる。 */
+export const RestFoldInteractive: Story = {
+  args: timeRestFoldArgs,
+  parameters: { screenshot: { skip: true } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const findRow = (staffId: string) => canvasElement.querySelector(`[data-tour="shift-row-${staffId}"]`);
+    const toggle = await canvas.findByRole("button", { name: /^休み希望 2人/ });
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await expect(toggle).toHaveTextContent("中村・高橋");
+    await expect(findRow("rest1")).toBeNull();
+    await expect(findRow("rest2")).toBeNull();
+    // 連絡事項のある休み希望の人（伊藤さん）と、未提出の人（Cさん）は、たたまない。
+    await expect(findRow("rest3")).not.toBeNull();
+    await expect(findRow("staff3")).not.toBeNull();
+
+    await userEvent.click(toggle);
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+    await waitFor(() => expect(findRow("rest1")).not.toBeNull());
+    await expect(findRow("rest2")).not.toBeNull();
+    // 開いた行は、まとまりの見出しより下に並ぶ。
+    await expect(
+      toggle.compareDocumentPosition(findRow("rest1") as Element) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+
+    await userEvent.click(toggle);
+    await waitFor(() => expect(findRow("rest1")).toBeNull());
   },
 };

@@ -7,12 +7,19 @@ import { ConfirmShiftContent } from "@/src/components/shared/ShiftConfirmationCo
 import { HEADER_HEIGHT } from "@/src/components/templates/Header";
 import { Button } from "@/src/components/ui/Button";
 import { Dialog } from "@/src/components/ui/Dialog";
+import { ShiftoriLoading } from "@/src/components/ui/ShiftoriLoading";
 import { RemindUnsubmittedContent } from "../RemindUnsubmittedContent";
 import { UnsavedChangesDialog } from "../UnsavedChangesDialog";
 import type { ShiftBoardPageViewProps } from "./types";
 
-export const ShiftBoardPageView = ({ viewModel, intents, layout = "legacy", header }: ShiftBoardPageViewProps) => {
-  const { shiftForm, confirmDialog, unsubmittedDialog, unsavedChangesDialog } = viewModel;
+export const ShiftBoardPageView = ({
+  viewModel,
+  intents,
+  layout = "legacy",
+  header,
+  onChromeHiddenChange,
+}: ShiftBoardPageViewProps) => {
+  const { shiftForm, confirmDialog, unsubmittedDialog, unsavedChangesDialog, detailModeSwitchDialog } = viewModel;
   if (viewModel.isRecruitmentChanged) {
     return <RecruitmentChangedNotice onReload={intents.onReload ?? (() => window.location.reload())} />;
   }
@@ -137,7 +144,18 @@ export const ShiftBoardPageView = ({ viewModel, intents, layout = "legacy", head
           onOpenUnsubmittedDetails={intents.onOpenUnsubmittedDetails}
           validationIssues={shiftForm.validationIssues}
           validationWarnings={shiftForm.validationWarnings}
+          newcomerOnlyPeriods={shiftForm.newcomerOnlyPeriods}
           dateNotes={shiftForm.dateNotes}
+          staffing={shiftForm.staffing}
+          initialDetailMode={shiftForm.initialDetailMode}
+          staffSortMode={shiftForm.staffSortMode}
+          // 切り替えを出さない画面（確定済み、変更できない画面）では、表示の通知を渡さない。
+          onDetailModeChange={shiftForm.canSwitchDetailMode ? intents.onDetailModeChange : undefined}
+          detailActions={shiftForm.detailActions}
+          applyShiftsRef={shiftForm.applyShiftsRef}
+          confirmationMarks={shiftForm.confirmationMarks}
+          focusCellRef={shiftForm.focusCellRef}
+          onChromeHiddenChange={onChromeHiddenChange}
           onDismissValidationIssues={intents.onDismissValidationIssues}
           header={layout === "app" ? header : undefined}
           exportAction={
@@ -152,20 +170,37 @@ export const ShiftBoardPageView = ({ viewModel, intents, layout = "legacy", head
         title={confirmDialog.title}
         isOpen={confirmDialog.isOpen}
         onOpenChange={intents.onConfirmDialogOpenChange}
-        onSubmit={intents.onConfirmDialogSubmit}
+        // 送るものがないときは、「閉じる」だけにする。
+        onSubmit={confirmDialog.hasSubmit ? intents.onConfirmDialogSubmit : undefined}
         submitLabel={confirmDialog.submitLabel}
         onClose={intents.onCloseConfirmDialog}
         isLoading={shiftForm.isConfirming}
-        isSubmitDisabled={viewModel.isReadOnly || shiftForm.isConfirming}
+        isSubmitDisabled={viewModel.isReadOnly || shiftForm.isConfirming || confirmDialog.isCheckingResendTargets}
+        // 一覧が長くなっても確定の操作が画面の外へ出ないよう、本文だけをスクロールさせる。
+        mobileFullScreen
+        maxW={{ md: "560px" }}
+        maxH={{ md: "85dvh" }}
+        // 「ほか○名を見る」で開いた一覧は、開き直したときに閉じた形へ戻す。
+        unmountOnExit
+        // 本文の先頭から押せる行が並ぶため、開いたときは行ではなく確認全体へフォーカスを置く。
+        focusContentOnOpen
       >
-        <ConfirmShiftContent
-          staffCount={confirmDialog.staffCount}
-          periodLabel={viewModel.periodLabel}
-          warnings={confirmDialog.warnings}
-          unsubmittedNames={confirmDialog.unsubmittedNames}
-          hasUnsubmittedManager={confirmDialog.hasUnsubmittedManager}
-          isResend={viewModel.isConfirmed}
-        />
+        {confirmDialog.noChangesMessage !== null ? (
+          <Text fontSize="sm" lineHeight="tall">
+            {confirmDialog.noChangesMessage}
+          </Text>
+        ) : confirmDialog.isCheckingResendTargets ? (
+          <ShiftoriLoading variant="compact" />
+        ) : (
+          <ConfirmShiftContent
+            description={confirmDialog.description ?? undefined}
+            unsubmittedNames={confirmDialog.unsubmittedNames}
+            changes={confirmDialog.changes}
+            requestMismatches={confirmDialog.requestMismatches}
+            staffingItems={confirmDialog.staffingItems}
+            onSelect={intents.onSelectConfirmationItem}
+          />
+        )}
       </Dialog>
 
       <Dialog
@@ -179,6 +214,29 @@ export const ShiftBoardPageView = ({ viewModel, intents, layout = "legacy", head
         maxH={{ md: "85dvh" }}
       >
         <RemindUnsubmittedContent unsubmittedNames={unsubmittedDialog.names} deadline={unsubmittedDialog.deadline} />
+      </Dialog>
+
+      <Dialog
+        title="表示を切り替えますか？"
+        isOpen={detailModeSwitchDialog.isOpen}
+        onOpenChange={({ open }) => {
+          if (!open) intents.onCancelDetailModeSwitch();
+        }}
+        role="alertdialog"
+        onSubmit={intents.onConfirmDetailModeSwitch}
+        submitLabel="切り替える"
+        submitColorPalette="red"
+        onClose={intents.onCancelDetailModeSwitch}
+        isLoading={detailModeSwitchDialog.isSwitching}
+        preventClose={detailModeSwitchDialog.isSwitching}
+      >
+        <Text fontSize="sm" lineHeight="tall">
+          下書き、現在の状態が消えてしまいます。
+          <br />
+          よろしいですか？
+          <br />
+          （スタッフが提出した希望は残ります）
+        </Text>
       </Dialog>
 
       <UnsavedChangesDialog

@@ -1,12 +1,95 @@
-import { DEFAULT_POSITION } from "./constants";
+import { BREAK_POSITION, DEFAULT_POSITION, UNASSIGNED_POSITION_ID } from "./constants";
 import { minutesToTime, timeToMinutes } from "./time";
 import type { LinkedResizeTarget, PositionSegment, PositionType, ShiftData } from "./types";
 
 // このファイルは ShiftForm の純粋操作だけを扱う。
 // requestedTime はスタッフ提出の原本なので、シフト担当者の編集操作では positions だけを更新する。
 
-export const resolveDefaultPosition = (positions: readonly PositionType[]): PositionType =>
-  positions.find((position) => position.isDefault) ?? DEFAULT_POSITION;
+/** 有効なポジションだけを返す。削除したあとも勤務が使っているポジションは、新しい勤務の選択肢と人数に使わない。 */
+export const filterActivePositions = <Position extends Pick<PositionType, "isDeleted">>(
+  positions: readonly Position[],
+): Position[] => positions.filter((position) => !position.isDeleted);
+
+/**
+ * 「シフト」に入っている勤務を、表示と集計でどのポジションの勤務として扱うかを返す。
+ * サーバーは、「シンプル」表示だけが使う既定の「シフト」を一覧に入れずに返す。その勤務は、画面では仮のID（DEFAULT_POSITION.id）の区間として持つ。
+ * 扱う先は、「くわしく」表示で使う有効なポジションの先頭である。仮のポジションと休憩は選ばない。1件もない店舗（「シフト」だけの店舗）ではnullを返す。
+ */
+export const resolveUnassignedTargetPosition = <Position extends Pick<PositionType, "id" | "isDeleted">>(
+  positions: readonly Position[],
+): Position | null =>
+  filterActivePositions(positions).find(
+    (position) => position.id !== DEFAULT_POSITION.id && position.id !== BREAK_POSITION.id,
+  ) ?? null;
+
+/**
+ * ポジションを選ばずに入れる勤務の入れ先（「シンプル」表示の勤務と、希望から作る候補）を返す。
+ * 名前を付けたポジションが既定の店舗では、その既定のポジション。
+ * それ以外では仮のポジションを返し、保存ではポジションを付けずに送る。サーバーが「シフト」へ入れる。
+ * 仮のポジションの名前と色は、表示で扱う先のポジションのものにする。「シフト」という名前を画面に出さないためである。
+ */
+export const resolveDefaultPosition = (positions: readonly PositionType[]): PositionType => {
+  const explicit = positions.find((position) => position.isDefault);
+  if (explicit) return explicit;
+  const target = resolveUnassignedTargetPosition(positions);
+  return target ? { ...DEFAULT_POSITION, name: target.name, color: target.color } : DEFAULT_POSITION;
+};
+
+/**
+ * 表示と集計に使う勤務を返す。仮のIDの区間を、扱う先のポジションのIDへ引き直す。
+ * 人数、充足、担当外と見習いの判定、選ばれているポジションの表示に使う。保存には使わない（保存では、仮のIDのまま送る）。
+ */
+export const toDisplayShifts = (
+  shifts: readonly ShiftData[],
+  positions: readonly Pick<PositionType, "id" | "isDeleted">[],
+): ShiftData[] => {
+  const target = resolveUnassignedTargetPosition(positions);
+  if (
+    !target ||
+    !shifts.some((shift) => shift.positions.some((segment) => segment.positionId === DEFAULT_POSITION.id))
+  ) {
+    return shifts as ShiftData[];
+  }
+  return shifts.map((shift) =>
+    shift.positions.some((segment) => segment.positionId === DEFAULT_POSITION.id)
+      ? {
+          ...shift,
+          positions: shift.positions.map((segment) =>
+            segment.positionId === DEFAULT_POSITION.id ? { ...segment, positionId: target.id } : segment,
+          ),
+        }
+      : shift,
+  );
+};
+
+/**
+ * ポジションを決めていない勤務の区間かを返す。スタッフ向けの確定シフトだけが持つ。
+ * 名前を出さず、色は「シンプル」と同じにする。
+ */
+export const isUnassignedPositionSegment = (segment: { positionId?: string }): boolean =>
+  segment.positionId === UNASSIGNED_POSITION_ID;
+
+/**
+ * 店舗を作ったときにできる最初のポジションで、名前をまだ付けていないかを返す。
+ * 「シフト」は、ポジションを分けていない店舗の勤務を入れておくための仮の名前で、利用者が付けた名前として扱わない。
+ */
+export const isUnnamedDefaultPosition = (position: { name: string; isDefault: boolean }): boolean =>
+  position.isDefault && position.name === DEFAULT_POSITION.name;
+
+/** ポジションを分けていない店舗かを返す。ポジションがないか、名前を付けていない最初のポジションだけの店舗。 */
+export const isPositionsUnsplit = (positions: ReadonlyArray<{ name: string; isDefault: boolean }>): boolean =>
+  positions.length === 0 || (positions.length === 1 && isUnnamedDefaultPosition(positions[0]));
+
+/** ポジションを分けていない店舗で、ポジションの名前の代わりに出す言葉。 */
+export const UNSPLIT_POSITION_LABEL = "全体";
+
+/** 人数の表示に使うポジション。分けていない店舗では、仮の名前を見せず、店全体の人数として出す。 */
+export const toStaffingDisplayPositions = <Position extends { name: string; isDefault: boolean }>(
+  positions: readonly Position[],
+): Position[] =>
+  isPositionsUnsplit(positions)
+    ? positions.map((position) => ({ ...position, name: UNSPLIT_POSITION_LABEL }))
+    : [...positions];
 
 // === シフト検索ユーティリティ ===
 

@@ -3,12 +3,12 @@ import viteReact from "@vitejs/plugin-react";
 import { configDotenv } from "dotenv";
 import { defineConfig, loadEnv } from "vite";
 import pkg from "./package.json" with { type: "json" };
-import { loadStripePublicPlanPrices } from "./scripts/loadStripePublicPlanPrices";
-import { collectPublicRoutes, STATIC_404_BUILD_PATH } from "./scripts/staticSite";
-import { getLineOfficialAccountUrl } from "./src/configs/lineOfficialAccount";
+import { loadStripePublicPlanPrices } from "./scripts/loadStripePublicPlanPrices.ts";
+import { collectPublicRoutes, STATIC_404_BUILD_PATH } from "./scripts/staticSite.ts";
+import { getLineOfficialAccountUrl } from "./src/configs/lineOfficialAccount.ts";
 import type { PublicPlanPriceCatalog } from "./src/domains/publicPricing";
-import { PUBLIC_PLAN_PRICE_FIXTURE } from "./src/domains/publicPricing/fixture";
-import { mdxPlugin } from "./vite/mdxPlugin";
+import { PUBLIC_PLAN_PRICE_FIXTURE } from "./src/domains/publicPricing/fixture.ts";
+import { mdxPlugin } from "./vite/mdxPlugin.ts";
 
 const buildDateJst = new Intl.DateTimeFormat("sv-SE", {
   timeZone: "Asia/Tokyo",

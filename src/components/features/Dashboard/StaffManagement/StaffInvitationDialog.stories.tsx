@@ -57,8 +57,8 @@ function createInvitation(
     isConfirmingRegistrationLinkRotation: false,
     isRotatingRegistrationLink: false,
     isAddingStaffs: false,
-    addingOrganizationPersonId: null,
-    isAddingOrganizationPerson: false,
+    selectedOrganizationPersonIds: [],
+    isAddingOrganizationPeople: false,
     onOpen: noop,
     onClose: noop,
     onSelectMethod: noop,
@@ -68,13 +68,20 @@ function createInvitation(
     onCancelRegistrationLinkRotation: noop,
     onRotateRegistrationLink: noop,
     onAddStaffs: noop,
-    onAddOrganizationPerson: noop,
+    onToggleOrganizationPerson: noop,
+    onSyncOrganizationPersonCandidates: noop,
+    onAddOrganizationPeople: noop,
     ...overrides,
   };
 }
 
 const candidateList = (
-  <OrganizationPeopleCandidateListView candidates={candidates} addingPersonId={null} isAdding={false} onAdd={noop} />
+  <OrganizationPeopleCandidateListView
+    candidates={candidates}
+    selectedPersonIds={[]}
+    isAdding={false}
+    onToggle={noop}
+  />
 );
 
 const meta = {
@@ -177,15 +184,34 @@ export const OrganizationPeople: Story = {
   },
 };
 
-export const OrganizationPersonAdding: Story = {
+const selectedPersonIds = [personId("person-1"), personId("person-3")];
+
+export const OrganizationPeopleSelected: Story = {
   args: {
-    invitation: createInvitation("organization"),
+    invitation: createInvitation("organization", { selectedOrganizationPersonIds: selectedPersonIds }),
     organizationPeopleContent: (
       <OrganizationPeopleCandidateListView
         candidates={candidates}
-        addingPersonId={personId("person-1")}
+        selectedPersonIds={selectedPersonIds}
+        isAdding={false}
+        onToggle={noop}
+      />
+    ),
+  },
+};
+
+export const OrganizationPeopleAdding: Story = {
+  args: {
+    invitation: createInvitation("organization", {
+      selectedOrganizationPersonIds: selectedPersonIds,
+      isAddingOrganizationPeople: true,
+    }),
+    organizationPeopleContent: (
+      <OrganizationPeopleCandidateListView
+        candidates={candidates}
+        selectedPersonIds={selectedPersonIds}
         isAdding
-        onAdd={noop}
+        onToggle={noop}
       />
     ),
   },
@@ -195,7 +221,7 @@ export const OrganizationPeopleEmpty: Story = {
   args: {
     invitation: createInvitation("organization"),
     organizationPeopleContent: (
-      <OrganizationPeopleCandidateListView candidates={[]} addingPersonId={null} isAdding={false} onAdd={noop} />
+      <OrganizationPeopleCandidateListView candidates={[]} selectedPersonIds={[]} isAdding={false} onToggle={noop} />
     ),
   },
 };
@@ -207,9 +233,9 @@ export const OrganizationPeopleLoading: Story = {
       <OrganizationPeopleCandidateListView
         candidates={[]}
         isLoading
-        addingPersonId={null}
+        selectedPersonIds={[]}
         isAdding={false}
-        onAdd={noop}
+        onToggle={noop}
       />
     ),
   },
@@ -222,9 +248,9 @@ export const OrganizationPeopleError: Story = {
       <OrganizationPeopleCandidateListView
         candidates={[]}
         errorMessage="追加方法に戻って、もう一度お試しください。"
-        addingPersonId={null}
+        selectedPersonIds={[]}
         isAdding={false}
-        onAdd={noop}
+        onToggle={noop}
       />
     ),
   },
@@ -259,25 +285,66 @@ export const ManualRegistrationMobile: Story = {
   },
 };
 
-export const CandidateAdditionClosesDialog: Story = {
+export const CandidateSelectionAddsOnSubmit: Story = {
   parameters: { screenshot: { skip: true } },
-  render: () => <CandidateDialogHarness onAdd={noop} />,
+  render: () => <CandidateDialogHarness />,
   play: async ({ canvasElement }) => {
     const page = within(canvasElement.ownerDocument.body);
+    const dialog = await page.findByRole("dialog", { name: "スタッフを追加" });
+    const submit = within(dialog).getByRole("button", { name: "追加する" });
 
-    await userEvent.click(await page.findByRole("button", { name: "佐藤 真由美をこの店舗に追加" }));
+    expect(within(dialog).queryByRole("button", { name: "戻る" })).not.toBeInTheDocument();
+    expect(submit).toBeDisabled();
+
+    await userEvent.click(within(dialog).getByRole("button", { name: "佐藤 真由美を追加する人に選ぶ" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: "高橋 健太を追加する人に選ぶ" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: "佐藤 真由美を追加する人から外す" }));
+
+    expect(page.getByRole("dialog", { name: "スタッフを追加" })).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "佐藤 真由美を追加する人に選ぶ" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+    expect(within(dialog).getByRole("button", { name: "高橋 健太を追加する人から外す" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(page.queryByText("追加した人: person-2")).not.toBeInTheDocument();
+
+    await userEvent.click(submit);
 
     await waitFor(() => expect(page.queryByRole("dialog", { name: "スタッフを追加" })).not.toBeInTheDocument());
+    expect(await page.findByText("追加した人: person-2")).toBeInTheDocument();
   },
 };
 
-function CandidateDialogHarness({ onAdd }: { onAdd: (personId: Id<"organizationPeople">) => void | Promise<void> }) {
+export const CandidateSelectionCancel: Story = {
+  parameters: { screenshot: { skip: true } },
+  render: () => <CandidateDialogHarness />,
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement.ownerDocument.body);
+    const dialog = await page.findByRole("dialog", { name: "スタッフを追加" });
+
+    await userEvent.click(within(dialog).getByRole("button", { name: "高橋 健太を追加する人に選ぶ" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: "キャンセル" }));
+
+    await waitFor(() => expect(page.queryByRole("dialog", { name: "スタッフを追加" })).not.toBeInTheDocument());
+    expect(await page.findByText("追加した人: なし")).toBeInTheDocument();
+  },
+};
+
+/** 押した人を選ぶだけにし、「追加する」で選んだ人をまとめて渡すまでを再現する。 */
+function CandidateDialogHarness() {
   const [selectedMethod, setSelectedMethod] = useState<StaffInvitationMethod | null>("organization");
   const [isOpen, setIsOpen] = useState(true);
+  const [selectedIds, setSelectedIds] = useState<Id<"organizationPeople">[]>([]);
+  const [addedIds, setAddedIds] = useState<Id<"organizationPeople">[] | null>(null);
 
   const closeDialog = () => {
     setIsOpen(false);
     setSelectedMethod(null);
+    setSelectedIds([]);
+    setAddedIds((current) => current ?? []);
   };
   const invitation = createInvitation(selectedMethod, {
     dialog: {
@@ -291,29 +358,37 @@ function CandidateDialogHarness({ onAdd }: { onAdd: (personId: Id<"organizationP
         closeDialog();
       },
     },
+    selectedOrganizationPersonIds: selectedIds,
     onClose: closeDialog,
     onSelectMethod: setSelectedMethod,
     onBackToMethods: () => setSelectedMethod(null),
-    onAddOrganizationPerson: async (targetPersonId) => {
-      await onAdd(targetPersonId);
+    onToggleOrganizationPerson: (targetPersonId) =>
+      setSelectedIds((current) =>
+        current.includes(targetPersonId) ? current.filter((id) => id !== targetPersonId) : [...current, targetPersonId],
+      ),
+    onAddOrganizationPeople: () => {
+      setAddedIds(selectedIds);
       closeDialog();
     },
   });
 
   return (
-    isOpen && (
-      <StaffInvitationDialogView
-        invitation={invitation}
-        organizationPeopleContent={
-          <OrganizationPeopleCandidateListView
-            candidates={candidates}
-            addingPersonId={null}
-            isAdding={false}
-            onAdd={invitation.onAddOrganizationPerson}
-          />
-        }
-      />
-    )
+    <>
+      {addedIds && <p>追加した人: {addedIds.length > 0 ? addedIds.join("、") : "なし"}</p>}
+      {isOpen && (
+        <StaffInvitationDialogView
+          invitation={invitation}
+          organizationPeopleContent={
+            <OrganizationPeopleCandidateListView
+              candidates={candidates}
+              selectedPersonIds={selectedIds}
+              isAdding={false}
+              onToggle={invitation.onToggleOrganizationPerson}
+            />
+          }
+        />
+      )}
+    </>
   );
 }
 

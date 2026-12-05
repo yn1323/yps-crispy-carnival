@@ -3,12 +3,18 @@ import {
   computeVisualBreaks,
   deletePositionFromShift,
   fillGapsWithBreak,
+  isPositionsUnsplit,
+  isUnassignedPositionSegment,
+  isUnnamedDefaultPosition,
   mergeAdjacentPositions,
   normalizePositions,
   paintPosition,
   resizeLinkedPositions,
   resizePosition,
   resolveDefaultPosition,
+  resolveUnassignedTargetPosition,
+  toDisplayShifts,
+  toStaffingDisplayPositions,
 } from "./operations";
 import type { LinkedResizeTarget, PositionSegment, PositionType, ShiftData } from "./types";
 
@@ -46,7 +52,104 @@ describe("resolveDefaultPosition", () => {
   });
 
   test("ポジションが空なら標準ポジションを返す", () => {
-    expect(resolveDefaultPosition([])).toEqual({ id: "default", name: "シフト", color: "#3b82f6", isDefault: true });
+    expect(resolveDefaultPosition([])).toEqual({ id: "default", name: "シフト", color: "#60a5fa", isDefault: true });
+  });
+
+  test("サーバーが「シフト」を外して返した一覧では、仮のポジションに、有効な先頭のポジションの名前と色を付ける", () => {
+    const positions: PositionType[] = [
+      { id: "position-old", name: "レジ", color: "#a78bfa", isDefault: false, isDeleted: true },
+      { id: "position-work", name: "勤務", color: "#14b8a6", isDefault: false },
+      { id: "position-kitchen", name: "キッチン", color: "#f97316", isDefault: false },
+    ];
+
+    expect(resolveDefaultPosition(positions)).toEqual({
+      id: "default",
+      name: "勤務",
+      color: "#14b8a6",
+      isDefault: true,
+    });
+  });
+});
+
+describe("「シフト」に入っている勤務の扱う先", () => {
+  const work: PositionType = { id: "position-work", name: "勤務", color: "#14b8a6", isDefault: false };
+  const kitchen: PositionType = { id: "position-kitchen", name: "キッチン", color: "#f97316", isDefault: false };
+  const deleted: PositionType = {
+    id: "position-old",
+    name: "レジ",
+    color: "#a78bfa",
+    isDefault: false,
+    isDeleted: true,
+  };
+
+  test("扱う先は、有効なポジションの先頭で、削除済みのポジションと仮のポジションは選ばない", () => {
+    expect(resolveUnassignedTargetPosition([deleted, work, kitchen])).toEqual(work);
+    expect(
+      resolveUnassignedTargetPosition([
+        resolveDefaultPosition([]),
+        { id: "break", name: "休憩", color: "#6b7280", isDefault: false },
+        kitchen,
+      ]),
+    ).toEqual(kitchen);
+    expect(resolveUnassignedTargetPosition([deleted])).toBeNull();
+    expect(resolveUnassignedTargetPosition([])).toBeNull();
+  });
+
+  test("表示と集計に使う勤務では、仮のIDの区間だけを扱う先のIDへ引き直し、ほかの区間と名前と色は変えない", () => {
+    const simple = seg({
+      id: "a",
+      positionId: "default",
+      positionName: "勤務",
+      color: "#14b8a6",
+      start: "10:00",
+      end: "13:00",
+    });
+    const named = seg({ id: "b", positionId: kitchen.id, positionName: "キッチン", start: "13:00", end: "18:00" });
+    const untouched = { ...shift([named]), id: "shift2" };
+
+    expect(toDisplayShifts([shift([simple, named]), untouched], [deleted, work, kitchen])).toEqual([
+      shift([{ ...simple, positionId: work.id }, named]),
+      untouched,
+    ]);
+  });
+
+  test("扱う先のない店舗（「シフト」だけの店舗）では、勤務をそのまま返す", () => {
+    const shifts = [shift([seg({ id: "a", positionId: "default", start: "10:00", end: "13:00" })])];
+
+    expect(toDisplayShifts(shifts, [])).toBe(shifts);
+    expect(toDisplayShifts(shifts, [deleted])).toBe(shifts);
+  });
+
+  test("ポジションを決めていない勤務の区間は、スタッフ向けの確定シフトの印のIDだけで見分ける", () => {
+    expect(isUnassignedPositionSegment({ positionId: "unassigned" })).toBe(true);
+    expect(isUnassignedPositionSegment({ positionId: "default" })).toBe(false);
+    expect(isUnassignedPositionSegment({})).toBe(false);
+  });
+});
+
+describe("名前を付けていない最初のポジション", () => {
+  const unnamed = { id: "default", name: "シフト", color: "#3b82f6", isDefault: true };
+  const hall = { id: "hall", name: "ホール", color: "#3b82f6", isDefault: true };
+  const kitchen = { id: "kitchen", name: "キッチン", color: "#c2410c", isDefault: false };
+
+  test("最初のポジションで、名前が仮の「シフト」のままのものだけを指す", () => {
+    expect(isUnnamedDefaultPosition(unnamed)).toBe(true);
+    expect(isUnnamedDefaultPosition(hall)).toBe(false);
+    // あとから足したポジションに付けた「シフト」は、利用者が付けた名前として扱う。
+    expect(isUnnamedDefaultPosition({ ...kitchen, name: "シフト" })).toBe(false);
+  });
+
+  test("ポジションがないか、名前のない最初のポジションだけの店舗を、分けていない店舗として扱う", () => {
+    expect(isPositionsUnsplit([])).toBe(true);
+    expect(isPositionsUnsplit([unnamed])).toBe(true);
+    expect(isPositionsUnsplit([hall])).toBe(false);
+    expect(isPositionsUnsplit([unnamed, kitchen])).toBe(false);
+  });
+
+  test("人数の表示では、分けていない店舗だけ名前を「全体」に替える", () => {
+    expect(toStaffingDisplayPositions([unnamed])).toEqual([{ ...unnamed, name: "全体" }]);
+    expect(toStaffingDisplayPositions([unnamed, kitchen])).toEqual([unnamed, kitchen]);
+    expect(toStaffingDisplayPositions([hall])).toEqual([hall]);
   });
 });
 

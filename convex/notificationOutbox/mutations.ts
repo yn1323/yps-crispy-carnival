@@ -67,6 +67,7 @@ import {
   getResendDelayedFailureDeadline,
 } from "./resendDelayedFailure";
 import {
+  type ResendBounceReason,
   type ResendProviderEventType,
   type ResendProviderIssueEventType,
   resendProviderDeliveryStatus,
@@ -79,6 +80,7 @@ import {
   notificationHistoryInputValidator,
   notificationPayloadValidator,
   notificationPurposeValidator,
+  resendBounceReasonValidator,
   resendProviderIssueEventTypeValidator,
   NOTIFICATION_OUTBOX_TERMINAL_STATUSES as TERMINAL_STATUSES,
 } from "./schemas";
@@ -481,6 +483,7 @@ export const recordResendProviderIssue = internalMutation({
     outboxIdTag: v.optional(v.string()),
     occurredAt: v.number(),
     errorMessage: v.string(),
+    bounceReason: v.optional(resendBounceReasonValidator),
   },
   handler: async (ctx, args) => {
     const safeArgs = {
@@ -2264,6 +2267,7 @@ type RecordResendProviderIssueArgs = {
   outboxIdTag?: string;
   occurredAt: number;
   errorMessage: string;
+  bounceReason?: ResendBounceReason;
 };
 
 type RecordResendProviderDeliveryUpdateArgs = {
@@ -2371,6 +2375,8 @@ async function patchOutboxResendProviderState(
     resendLastEventType: args.providerEventType,
     resendLastEventAt: args.occurredAt,
     resendDeliveryStatus: resendProviderDeliveryStatus(args.providerEventType),
+    // 理由は最後のeventがbounceのときだけ残し、ほかのeventでは前の値を消す。
+    resendBounceReason: args.providerEventType === "email.bounced" ? args.bounceReason : undefined,
     updatedAt: Date.now(),
   });
 }
@@ -2385,6 +2391,7 @@ async function patchOutboxResendProviderEventAt(
     resendLastEventType: undefined,
     resendLastEventAt: args.occurredAt,
     resendDeliveryStatus: undefined,
+    resendBounceReason: undefined,
     updatedAt: Date.now(),
   });
 }

@@ -31,7 +31,7 @@ describe("管理者セットアップシナリオ", () => {
     vi.unstubAllEnvs();
   });
 
-  it("初回セットアップで店舗・管理者・manager staff・同意・初期positionが揃い、ダッシュボードに反映される", async () => {
+  it("初回セットアップで店舗・管理者・manager staff・同意・「シフト」と「勤務」の初期positionが揃い、ダッシュボードに反映される", async () => {
     const t = convexTest(schema, modules);
     const scenario = createScenario(t);
     const asManager = scenario.manager({
@@ -84,7 +84,14 @@ describe("管理者セットアップシナリオ", () => {
         .collect();
       return { positions, managerStaff, legalEvents };
     });
-    expect(state.positions).toMatchObject([{ name: "シフト", isDefault: true, isDeleted: false }]);
+    expect(
+      state.positions
+        .map(({ name, sortOrder, isDefault, isDeleted }) => ({ name, sortOrder, isDefault, isDeleted }))
+        .sort((left, right) => left.sortOrder - right.sortOrder),
+    ).toEqual([
+      { name: "シフト", sortOrder: 0, isDefault: true, isDeleted: false },
+      { name: "勤務", sortOrder: 1, isDefault: false, isDeleted: false },
+    ]);
     expect(state.legalEvents).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ subjectType: "user", method: "manager_setup" }),

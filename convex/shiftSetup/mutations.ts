@@ -1,0 +1,426 @@
+import { ConvexError, type Infer, v } from "convex/values";
+import type { Doc, Id } from "../_generated/dataModel";
+import type { MutationCtx } from "../_generated/server";
+import { getShiftSetupAssistMode } from "../_lib/config";
+import { expectedConvexError, observedInternalMutation as internalMutation } from "../_lib/errorObservability";
+import { managerMutation, resolveManagerShopAccessByTokenIdentifier } from "../_lib/functions";
+import { rateLimit } from "../_lib/rateLimits";
+import {
+  dayRequirementsValidator,
+  shiftBreakRuleValidator,
+  shiftDayTemplateWeekdayValidator,
+  staffPositionSkillValidator,
+} from "../_lib/shiftSetupValidators";
+import { submissionPatternValidator } from "../_lib/submissionPattern";
+import { isValidIsoDateString } from "../_lib/validation";
+import { POSITION_RESTORE_SCAN_LIMIT, RECRUITMENT_PERIOD_DAYS_MAX, SHIFT_BOARD_STAFF_LIMIT } from "../constants";
+import { ensureDefaultPosition, filterDetailPositions, isSimpleOnlyPosition } from "../position/service";
+import { getActiveRecruitmentInShop } from "../recruitment/service";
+import { getActiveStaffInShop } from "../staff/service";
+import {
+  DAY_TEMPLATE_ISSUE_MESSAGES,
+  type DayRequirements,
+  findDayRequirementsIssue,
+  findDayTemplateIssue,
+  NO_DAY_TEMPLATE,
+  normalizeDayRequirements,
+} from "./dayTemplates";
+import { breakRuleSchema, savePositionsSchema } from "./schemas";
+import { listActivePositions, listDayTemplates, listDetailPositionIds, listDetailPositions } from "./service";
+
+/**
+ * 受け取ったIDが重複せず、すべて同じ店舗の有効なものかを確かめる。
+ * 別店舗・削除済みのIDは、存在を区別せずに拒否する。
+ */
+function requireUniqueKnownIds<T>(ids: readonly T[], knownIds: ReadonlySet<T>): void {
+  if (new Set(ids).size !== ids.length || ids.some((id) => !knownIds.has(id))) throw new ConvexError("Not found");
+}
+
+/**
+ * 店舗の「くわしく」表示で使うポジションを、渡された一覧で置き換える。
+ * 並び順は配列の順。一覧にない既存のポジションは論理削除する。削除したポジションの勤務は消さずに、そのポジションのまま残す。
+ * IDのない行と同じ名前の削除済みのポジションがあれば、新しく作らずに戻す。名前を変えただけの行は戻さない。
+ * 「シンプル」表示だけが使う既定の「シフト」は、画面へ返していないので入力に入らない。入力になくても、既定のまま残す。
+ * 入力は「シフト」を数えずに上限の件数まで受け付ける。
+ * 「シフト」を持たず、名前を付けたポジションが既定の店舗では、既定を一覧から外すと、一覧の先頭を新しい既定にする。
+ * 既定は、ポジションを持たない勤務の入れ先である。
+ * 保存したポジションのIDを、入力と同じ順で返す。画面は、新しく足したポジションのIDをここで受け取り、
+ * そのポジションを指す必要人数と熟練度を続けて保存する。
+ */
+export const savePositions = managerMutation({
+  args: {
+    positions: v.array(v.object({ id: v.optional(v.id("positions")), name: v.string(), color: v.string() })),
+  },
+  returns: v.array(v.id("positions")),
+  handler: async (ctx, args) => {
+    const parsed = savePositionsSchema.safeParse(args);
+    if (!parsed.success) {
+      throw new ConvexError(parsed.error.issues[0]?.message ?? "入力内容を確認してください。");
+    }
+
+    // 既定のポジションをまだ持たない店舗では、ここで「シフト」を作る。
+    const defaultPositionId = await ensureDefaultPosition(ctx, ctx.shop._id);
+    const existing = await listActivePositions(ctx, ctx.shop._id);
+    const simpleOnlyPosition = existing.find(isSimpleOnlyPosition) ?? null;
+
+    // 「シフト」のIDは入力に受け付けない。別店舗・削除済みのIDと同じく、存在を区別せずに拒否する。
+    const inputIds = args.positions.flatMap((position) => (position.id ? [position.id] : []));
+    requireUniqueKnownIds(inputIds, new Set(filterDetailPositions(existing).map((position) => position._id)));
+    const replacesDefault = simpleOnlyPosition === null && !inputIds.includes(defaultPositionId);
+
+    const keptIds = new Set<Id<"positions">>(simpleOnlyPosition ? [...inputIds, simpleOnlyPosition._id] : inputIds);
+    // 「シフト」は並びの先頭（sortOrder: 0）に残すので、入力はそのあとに並べる。
+    const sortOffset = simpleOnlyPosition ? 1 : 0;
+    const removed = existing.filter((position) => !keptIds.has(position._id));
+    // 削除したポジションを読むのは、論理削除を書き込む前にする。この保存で削除するポジションは、別に候補へ足す。
+    const restorableByName = args.positions.some((position) => !position.id)
+      ? await listRestorablePositionsByName(ctx, ctx.shop._id, removed)
+      : new Map<string, Doc<"positions">>();
+    await Promise.all(removed.map((position) => ctx.db.patch(position._id, { isDeleted: true, isDefault: false })));
+    return await Promise.all(
+      parsed.data.positions.map(async (position, index) => {
+        const id = args.positions[index].id;
+        const becomesDefault = replacesDefault && index === 0;
+        if (id) {
+          await ctx.db.patch(id, {
+            name: position.name,
+            color: position.color,
+            sortOrder: index + sortOffset,
+            ...(becomesDefault ? { isDefault: true } : {}),
+          });
+          return id;
+        }
+        const fields = {
+          name: position.name,
+          color: position.color,
+          sortOrder: index + sortOffset,
+          isDefault: becomesDefault,
+          isDeleted: false,
+        };
+        // 同じ名前の削除済みのポジションを戻すと、残っている勤務、必要人数、スキルもまたそのポジションで使われる。
+        const restoring = restorableByName.get(position.name);
+        if (restoring) {
+          await ctx.db.patch(restoring._id, fields);
+          return restoring._id;
+        }
+        return await ctx.db.insert("positions", { shopId: ctx.shop._id, ...fields });
+      }),
+    );
+  },
+});
+
+/**
+ * 同じ名前で足した行のために戻す、削除済みのポジションを、名前ごとに1つ返す。
+ * 同じ名前の削除済みが2つ以上あるときは、作成が新しいものを返す。
+ * この保存で削除するポジションも候補にする。Dialogで行を消して、同じ名前で足し直した場合に当たる。
+ * 以前に削除したポジションは、作成が新しいものから上限の件数まで読む。
+ */
+async function listRestorablePositionsByName(
+  ctx: MutationCtx,
+  shopId: Id<"shops">,
+  removedInThisSave: ReadonlyArray<Doc<"positions">>,
+): Promise<Map<string, Doc<"positions">>> {
+  const deleted = await ctx.db
+    .query("positions")
+    .withIndex("by_shopId_isDeleted", (q) => q.eq("shopId", shopId).eq("isDeleted", true))
+    .order("desc")
+    .take(POSITION_RESTORE_SCAN_LIMIT);
+  const byName = new Map<string, Doc<"positions">>();
+  for (const position of [...removedInThisSave, ...deleted]) {
+    const current = byName.get(position.name);
+    if (!current || position._creationTime > current._creationTime) byName.set(position.name, position);
+  }
+  return byName;
+}
+
+/** 必要人数が指すポジションを返す。同じポジションが複数回出ることがある。 */
+function listRequirementPositionIds(requirements: DayRequirements<Id<"positions">>): Id<"positions">[] {
+  if (requirements.kind === "time") return requirements.bars.map((bar) => bar.positionId);
+  if (requirements.kind === "dateOnly") return requirements.counts.map((entry) => entry.positionId);
+  return requirements.options.flatMap((option) => option.counts.map((entry) => entry.positionId));
+}
+
+/** 必要人数が、店舗の「くわしく」表示で使うポジション以外を指しているかを返す。 */
+function referencesUnknownPosition(
+  requirements: DayRequirements<Id<"positions">>,
+  activePositionIds: ReadonlySet<Id<"positions">>,
+): boolean {
+  return listRequirementPositionIds(requirements).some((positionId) => !activePositionIds.has(positionId));
+}
+
+/**
+ * 店舗の日のテンプレートを、渡された一覧で置き換える。
+ * 既存のテンプレートはidで引き継ぎ、その日だけの指定が指すテンプレートを保つ。一覧にないテンプレートは削除する。
+ * 削除したテンプレートを指す指定は残し、読み取りで無視して曜日と祝日のテンプレートへ戻す。
+ */
+export const saveDayTemplates = managerMutation({
+  args: {
+    templates: v.array(
+      v.object({
+        id: v.optional(v.id("shiftDayTemplates")),
+        name: v.string(),
+        weekdays: v.array(shiftDayTemplateWeekdayValidator),
+        appliesToHolidays: v.boolean(),
+        requirements: dayRequirementsValidator,
+      }),
+    ),
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const pattern = ctx.shop.submissionPattern;
+    const issue = findDayTemplateIssue({ templates: args.templates, pattern });
+    if (issue) throw new ConvexError(DAY_TEMPLATE_ISSUE_MESSAGES[issue]);
+
+    const [existing, activePositionIds] = await Promise.all([
+      listDayTemplates(ctx, ctx.shop._id),
+      listDetailPositionIds(ctx, ctx.shop._id),
+    ]);
+
+    const inputIds = args.templates.flatMap((template) => (template.id ? [template.id] : []));
+    requireUniqueKnownIds(inputIds, new Set(existing.map((template) => template._id)));
+    if (args.templates.some((template) => referencesUnknownPosition(template.requirements, activePositionIds))) {
+      throw new ConvexError("Not found");
+    }
+
+    const keptIds = new Set<Id<"shiftDayTemplates">>(inputIds);
+    await Promise.all(
+      existing.filter((template) => !keptIds.has(template._id)).map((template) => ctx.db.delete(template._id)),
+    );
+    await Promise.all(
+      args.templates.map(async (template, index) => {
+        const document = {
+          name: template.name.trim(),
+          sortOrder: index,
+          weekdays: template.weekdays,
+          appliesToHolidays: template.appliesToHolidays,
+          requirements: normalizeDayRequirements(template.requirements, pattern),
+        };
+        if (template.id) {
+          await ctx.db.patch(template.id, document);
+          return;
+        }
+        await ctx.db.insert("shiftDayTemplates", { shopId: ctx.shop._id, ...document });
+      }),
+    );
+    return null;
+  },
+});
+
+/** 休憩の決まり（何分以上の勤務に何分）を保存する。nullで決まりを消す。 */
+export const saveBreakRule = managerMutation({
+  args: { breakRule: v.union(shiftBreakRuleValidator, v.null()) },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    if (args.breakRule === null) {
+      await ctx.db.patch(ctx.shop._id, { breakRule: undefined });
+      return null;
+    }
+    const parsed = breakRuleSchema.safeParse(args.breakRule);
+    if (!parsed.success) {
+      throw new ConvexError(parsed.error.issues[0]?.message ?? "入力内容を確認してください。");
+    }
+    await ctx.db.patch(ctx.shop._id, { breakRule: parsed.data });
+    return null;
+  },
+});
+
+/**
+ * スタッフごとの、ポジションごとの扱い（担当外、見習い、リーダー）をまとめて保存する。
+ * 渡したスタッフは全置換で、項目のないポジションは「担当できる・熟練度が一人前」に戻る。渡さなかったスタッフは変えない。
+ */
+export const saveStaffShiftProfiles = managerMutation({
+  args: {
+    profiles: v.array(v.object({ staffId: v.id("staffs"), positionSkills: v.array(staffPositionSkillValidator) })),
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    if (args.profiles.length > SHIFT_BOARD_STAFF_LIMIT) {
+      throw new ConvexError("一度に保存できるスタッフ数を超えています");
+    }
+    const staffIds = args.profiles.map((profile) => profile.staffId);
+    if (new Set(staffIds).size !== staffIds.length) throw new ConvexError("Not found");
+
+    const activePositionIds = await listDetailPositionIds(ctx, ctx.shop._id);
+    for (const profile of args.profiles) {
+      requireUniqueKnownIds(
+        profile.positionSkills.map((skill) => skill.positionId),
+        activePositionIds,
+      );
+    }
+    const staffs = await Promise.all(
+      args.profiles.map((profile) => getActiveStaffInShop(ctx, ctx.shop._id, profile.staffId)),
+    );
+    if (staffs.some((staff) => !staff || staff.organizationId !== ctx.shop.organizationId)) {
+      throw new ConvexError("Not found");
+    }
+
+    await Promise.all(
+      args.profiles.map((profile) =>
+        ctx.db.patch(profile.staffId, {
+          positionSkills: profile.positionSkills.length > 0 ? profile.positionSkills : undefined,
+        }),
+      ),
+    );
+    return null;
+  },
+});
+
+const CONFIRMED_RECRUITMENT_STAFFING_ERROR = "確定済みのシフトでは、必要人数を変更できません。";
+
+/**
+ * その日だけの指定を変えられる募集かを確かめる。
+ * 募集はこの店舗の未確定のもの、日付は募集期間の内側で重複なし、件数は募集期間の上限までとする。
+ */
+async function requireStaffingEditableRecruitment(
+  ctx: MutationCtx,
+  shopId: Id<"shops">,
+  recruitmentId: Id<"recruitments">,
+  dates: readonly string[],
+): Promise<Doc<"recruitments">> {
+  const recruitment = await getActiveRecruitmentInShop(ctx, shopId, recruitmentId);
+  if (!recruitment) throw new ConvexError("Not found");
+  if (recruitment.status === "confirmed")
+    throw expectedConvexError("business_rule", CONFIRMED_RECRUITMENT_STAFFING_ERROR);
+
+  if (dates.length > RECRUITMENT_PERIOD_DAYS_MAX) {
+    throw new ConvexError(`一度に変更できるのは${RECRUITMENT_PERIOD_DAYS_MAX}日までです`);
+  }
+  if (new Set(dates).size !== dates.length) throw new ConvexError("同じ日付が重複しています");
+  for (const date of dates) {
+    if (!isValidIsoDateString(date)) throw new ConvexError("日付の形式が正しくありません");
+    if (date < recruitment.periodStart || date > recruitment.periodEnd) {
+      throw new ConvexError("募集期間内の日付を選んでください");
+    }
+  }
+  return recruitment;
+}
+
+/** その日だけの指定を消す。同じ日付の指定は1件だけにするため、残っているものをすべて消す。 */
+async function deleteDayOverrides(ctx: MutationCtx, shopId: Id<"shops">, date: string): Promise<void> {
+  const existing = await ctx.db
+    .query("shiftDayTemplateOverrides")
+    .withIndex("by_shopId_and_date", (q) => q.eq("shopId", shopId).eq("date", date))
+    .take(10);
+  await Promise.all(existing.map((override) => ctx.db.delete(override._id)));
+}
+
+/**
+ * シフト表で選んだ複数の日へ、テンプレートをまとめて当てる。
+ * nullはその日だけの指定を消し、曜日と祝日のテンプレートへ戻す。"none"は、その日にテンプレートを当てない。
+ * 確定済みの募集では受け付けない。
+ */
+export const applyDayTemplateToDates = managerMutation({
+  args: {
+    recruitmentId: v.id("recruitments"),
+    dates: v.array(v.string()),
+    // テンプレートのID、その日だけの指定を消して曜日や祝日の設定へ戻すnull、テンプレートを当てない"none"のどれか。
+    templateId: v.union(v.id("shiftDayTemplates"), v.null(), v.literal(NO_DAY_TEMPLATE)),
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const recruitment = await requireStaffingEditableRecruitment(ctx, ctx.shop._id, args.recruitmentId, args.dates);
+    const templateId = args.templateId;
+    if (templateId !== null && templateId !== NO_DAY_TEMPLATE) {
+      const template = await ctx.db.get(templateId);
+      if (!template || template.shopId !== ctx.shop._id) throw new ConvexError("Not found");
+      if (template.requirements.kind !== recruitment.submissionPattern.kind) {
+        throw new ConvexError("この募集の集め方に合わないテンプレートは当てられません");
+      }
+    }
+
+    for (const date of args.dates) {
+      await deleteDayOverrides(ctx, ctx.shop._id, date);
+      if (templateId === NO_DAY_TEMPLATE) {
+        await ctx.db.insert("shiftDayTemplateOverrides", { shopId: ctx.shop._id, date, kind: "none" });
+      } else if (templateId !== null) {
+        await ctx.db.insert("shiftDayTemplateOverrides", {
+          shopId: ctx.shop._id,
+          date,
+          kind: "template",
+          templateId,
+        });
+      }
+    }
+    return null;
+  },
+});
+
+/**
+ * その日だけの必要人数を保存する。テンプレートは変えない。
+ * 必要人数は募集の集め方に照らして検証する。確定済みの募集では受け付けない。
+ * テンプレートへ戻すときは、applyDayTemplateToDatesへnullを渡す。
+ */
+export const saveDayCustomRequirements = managerMutation({
+  args: {
+    recruitmentId: v.id("recruitments"),
+    date: v.string(),
+    requirements: dayRequirementsValidator,
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const recruitment = await requireStaffingEditableRecruitment(ctx, ctx.shop._id, args.recruitmentId, [args.date]);
+    const pattern = recruitment.submissionPattern;
+    const issue = findDayRequirementsIssue(args.requirements, pattern);
+    if (issue) throw new ConvexError(DAY_TEMPLATE_ISSUE_MESSAGES[issue]);
+
+    // 別店舗・削除済みのポジションは、存在を区別せずに拒否する。
+    const activePositionIds = await listDetailPositionIds(ctx, ctx.shop._id);
+    if (referencesUnknownPosition(args.requirements, activePositionIds)) throw new ConvexError("Not found");
+
+    await deleteDayOverrides(ctx, ctx.shop._id, args.date);
+    await ctx.db.insert("shiftDayTemplateOverrides", {
+      shopId: ctx.shop._id,
+      date: args.date,
+      kind: "custom",
+      requirements: normalizeDayRequirements(args.requirements, pattern),
+    });
+    return null;
+  },
+});
+
+const preparedAssistRequestValidator = v.union(
+  v.object({ status: v.literal("unavailable") }),
+  v.object({ status: v.literal("notFound") }),
+  v.object({ status: v.literal("rateLimited") }),
+  v.object({
+    status: v.literal("ready"),
+    submissionPattern: submissionPatternValidator,
+    regularClosedDays: v.array(shiftDayTemplateWeekdayValidator),
+    positionIds: v.array(v.id("positions")),
+  }),
+);
+export type PreparedAssistRequest = Infer<typeof preparedAssistRequestValidator>;
+
+/**
+ * AIサポートのactionから呼び、権限の確認、rate limit、下書きに使う店舗の情報の取得を1回で行う。
+ * 設定は変えない。書き込むのはrate limitの消費だけである。
+ */
+export const prepareAssistRequest = internalMutation({
+  args: {
+    tokenIdentifier: v.string(),
+    shopId: v.id("shops"),
+    expectedOrganizationId: v.id("organizations"),
+  },
+  returns: preparedAssistRequestValidator,
+  handler: async (ctx, args): Promise<PreparedAssistRequest> => {
+    if (getShiftSetupAssistMode() === "off") return { status: "unavailable" as const };
+
+    const access = await resolveManagerShopAccessByTokenIdentifier(ctx, args);
+    if (!access) return { status: "notFound" as const };
+
+    const consumed = await rateLimit(ctx, {
+      name: "shiftSetupAssistShort",
+      key: `${access.user._id}:${access.shop._id}`,
+    });
+    if (!consumed.ok) return { status: "rateLimited" as const };
+
+    // AIサポートが下書きを作るのは、「くわしく」表示で使うポジションの分だけである。
+    const positions = await listDetailPositions(ctx, access.shop._id);
+    return {
+      status: "ready" as const,
+      submissionPattern: access.shop.submissionPattern,
+      regularClosedDays: access.shop.regularClosedDays,
+      positionIds: positions.map((position) => position._id),
+    };
+  },
+});

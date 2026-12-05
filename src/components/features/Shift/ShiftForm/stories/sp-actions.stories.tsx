@@ -3,7 +3,13 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { type ComponentProps, useState } from "react";
 import { expect, userEvent, waitFor, within } from "storybook/test";
 import { ShiftForm } from "..";
-import { allPatternsArgs, fullscreenParameters, mobileGlobals, shiftFormDecorators } from "./shared";
+import {
+  allPatternsArgs,
+  confirmationMarksOf,
+  fullscreenParameters,
+  mobileGlobals,
+  shiftFormDecorators,
+} from "./shared";
 
 const ActionHarness = (args: ComponentProps<typeof ShiftForm>) => {
   const [operations, setOperations] = useState({ drafts: 0, confirmations: 0, exports: 0 });
@@ -39,7 +45,7 @@ const meta = {
   globals: mobileGlobals,
   args: {
     ...allPatternsArgs,
-    header: { desktopTitle: "店舗：1/23", mobileTitle: "1/23" },
+    header: { shopName: "店舗", periodTitle: "1/23" },
   },
   render: (args) => <ActionHarness {...args} />,
 } satisfies Meta<typeof ShiftForm>;
@@ -87,14 +93,32 @@ export const ResendConfirmedShift: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const screen = within(canvasElement.ownerDocument.body);
-    const trigger = await canvas.findByRole("button", { name: "保存・再送・出力" });
+    const trigger = await canvas.findByRole("button", { name: "保存・変更を通知・出力" });
 
     await userEvent.click(trigger);
-    await userEvent.click(await screen.findByRole("menuitem", { name: "確定シフトを再送" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "変更を通知" }));
     await expect(canvas.getByRole("status", { name: "操作結果" })).toHaveTextContent(
       "下書き保存：0回、確定・再送：1回、出力：0回",
     );
     await waitFor(() => expect(trigger).toHaveAttribute("aria-expanded", "false"));
+  },
+};
+
+/** 確定後に変えた人数は、メニューのボタンには出さず、開いたメニューの「変更を通知」の説明として伝える。 */
+export const ResendShowsChangedStaffCount: Story = {
+  args: {
+    isConfirmed: true,
+    confirmationMarks: confirmationMarksOf({ "2026-01-23": ["staff1", "staff2"] }),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const screen = within(canvasElement.ownerDocument.body);
+
+    await userEvent.click(await canvas.findByRole("button", { name: "保存・変更を通知・出力" }));
+
+    await expect(await screen.findByRole("menuitem", { name: "変更を通知" })).toHaveAccessibleDescription(
+      "編集内容を保存し、対象スタッフへ通知します シフトが変わったスタッフ 2名",
+    );
   },
 };
 

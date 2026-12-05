@@ -175,6 +175,11 @@ export type DialogProps = {
   preventClose?: boolean;
   unmountOnExit?: boolean;
   finalFocusEl?: () => HTMLElement | null;
+  /**
+   * 開いたときに、本文の最初の操作できる要素ではなく、Dialog全体へフォーカスを置く。
+   * 本文の先頭に押せる行が並ぶDialogで、読み上げを先頭から始め、Enterで行を押してしまわないようにする。
+   */
+  focusContentOnOpen?: boolean;
   actionLayout?: DialogActionAreaLayout;
   mobileFullScreen?: boolean;
 };
@@ -208,6 +213,7 @@ export const Dialog = ({
   preventClose = false,
   unmountOnExit = false,
   finalFocusEl,
+  focusContentOnOpen = false,
   actionLayout = "standard",
   mobileFullScreen = false,
 }: DialogProps) => {
@@ -371,7 +377,9 @@ export const Dialog = ({
       onInteractOutside={preventCloseWhenInteractingWithToaster}
       {...(role === "alertdialog"
         ? { initialFocusEl: () => closeTriggerRef.current ?? contentRef.current }
-        : undefined)}
+        : focusContentOnOpen
+          ? { initialFocusEl: () => contentRef.current }
+          : undefined)}
     >
       <Portal>
         <ChakraDialog.Backdrop />

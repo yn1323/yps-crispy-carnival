@@ -1,17 +1,17 @@
-import { Box, Container, Flex, Grid, Heading, Icon, Image, SimpleGrid, Stack, Text, VStack } from "@chakra-ui/react";
+import { Box, Container, Flex, Grid, Heading, Icon, SimpleGrid, Stack, Text, VStack } from "@chakra-ui/react";
 import type { IconType } from "react-icons";
-import { LuBellRing, LuChevronRight, LuMail, LuSendHorizontal, LuSmartphone } from "react-icons/lu";
-import heroPcImage from "@/src/assets/hero-pc.webp";
-import heroSpImage from "@/src/assets/hero-sp.webp";
-import { MeasurementLink } from "@/src/components/shared/MeasurementLink";
+import { LuBellRing, LuMail, LuSendHorizontal, LuSmartphone, LuSparkles } from "react-icons/lu";
+import { ProductHeroVisual } from "@/src/components/shared/ProductHeroVisual";
 import { TrialReassurance } from "@/src/components/shared/TrialReassurance";
-import { Button } from "@/src/components/ui/Button";
+import { DemoButton } from "../DemoButton";
+import { SignupButton } from "../SignupButton";
 
-// 検索から来た人が最初に気にする「スタッフの負担」と「自動になる連絡」だけを並べる。
+// 検索から来た人が最初に気にする「スタッフの負担」「自動になる連絡」「シフトを作る手間」を、毎月の流れの順に並べる。
 const heroBenefits: Array<{ icon: IconType; label: string }> = [
   { icon: LuSmartphone, label: "アプリ不要で提出" },
   { icon: LuMail, label: "LINEなしでも使える" },
   { icon: LuBellRing, label: "未提出者へ自動催促" },
+  { icon: LuSparkles, label: "自動作成とAI手直し" },
   { icon: LuSendHorizontal, label: "確定も自動で共有" },
 ];
 
@@ -31,7 +31,7 @@ export const HeroSection = () => (
         >
           <VStack align={{ base: "center", lg: "start" }} gap={{ base: 4, md: 5 }}>
             <Text color="teal.700" fontSize={{ base: "sm", md: "md" }} fontWeight="bold" lineHeight="1.6">
-              お店・施設のシフト管理ツール
+              らくらくシフト管理
             </Text>
             <Heading
               as="h1"
@@ -41,13 +41,13 @@ export const HeroSection = () => (
             >
               {/* 文節の途中で折り返さないよう、1行目を文節ごとのinline-blockにする。 */}
               <Box as="span" display="inline-block">
-                希望シフトを
+                LINEで集めた
               </Box>
               <Box as="span" display="inline-block">
-                LINEで集めて
+                希望シフトを
               </Box>
               <Box as="span" display="block" color="teal.600">
-                そのままシフト表に
+                そのままシフトに
               </Box>
             </Heading>
 
@@ -58,7 +58,7 @@ export const HeroSection = () => (
               lineHeight="1.9"
               fontWeight="semibold"
             >
-              スタッフは届くリンクから提出するだけです
+              シフトも自動で作成
             </Text>
           </VStack>
 
@@ -70,23 +70,23 @@ export const HeroSection = () => (
               gap={4}
               w={{ base: "full", md: "auto" }}
             >
-              <HeroButton href="/signup" label="無料ではじめる" tone="primary" measurementCtaId="hero_signup" />
-              <HeroButton
-                href="/help/scenarios/shift-management"
-                label="基本の使い方を見る"
-                tone="secondary"
-                measurementCtaId="hero_help"
-              />
+              <SignupButton measurementCtaId="hero_signup" />
+              {/* 使い方を確かめたい人には、読むより早く伝わる体験デモを出す。基本の使い方は下部の登録sectionから開ける。 */}
+              <DemoButton measurementCtaId="hero_demo" />
             </Stack>
             <TrialReassurance />
           </VStack>
         </VStack>
 
-        <HeroVisual />
+        <ProductHeroVisual
+          maxW={{ base: "640px", md: "760px", lg: "none" }}
+          minH={{ base: "360px", md: "500px", lg: "420px", xl: "520px" }}
+          mx={{ base: "auto", lg: 0 }}
+        />
       </Grid>
 
       <SimpleGrid
-        columns={{ base: 2, lg: 4 }}
+        columns={{ base: 2, lg: 5 }}
         gap={{ base: 3, md: 4, lg: 5 }}
         mt={10}
         pt={7}
@@ -98,85 +98,6 @@ export const HeroSection = () => (
         ))}
       </SimpleGrid>
     </Container>
-  </Box>
-);
-
-const HeroButton = ({
-  href,
-  label,
-  measurementCtaId,
-  tone,
-}: {
-  href: string;
-  label: string;
-  measurementCtaId: "hero_signup" | "hero_help";
-  tone: "primary" | "secondary";
-}) => {
-  const isPrimary = tone === "primary";
-
-  return (
-    <Button
-      asChild
-      colorPalette="teal"
-      variant={isPrimary ? "solid" : "outline"}
-      bg={isPrimary ? undefined : "white"}
-      h={{ base: "56px", md: "64px" }}
-      minW="220px"
-      w={{ base: "full", md: "auto" }}
-      px={8}
-      borderRadius="md"
-      fontWeight="bold"
-      fontSize="md"
-    >
-      <MeasurementLink href={href} measurementCtaId={measurementCtaId}>
-        {label}
-        <Icon as={LuChevronRight} boxSize={5} />
-      </MeasurementLink>
-    </Button>
-  );
-};
-
-const HeroVisual = () => (
-  <Box
-    position="relative"
-    w="full"
-    maxW={{ base: "640px", md: "760px", lg: "none" }}
-    minH={{ base: "360px", md: "500px", lg: "420px", xl: "520px" }}
-    mx={{ base: "auto", lg: 0 }}
-  >
-    <Box
-      position="absolute"
-      insetBlockStart="4%"
-      insetInlineStart="8%"
-      insetInlineEnd="-18%"
-      h="86%"
-      bg="#eaf8f6"
-      borderRadius="48px 0 0 48px"
-    />
-    <Box position="absolute" insetInlineStart="0" insetInlineEnd="12%" insetBlockStart="12%">
-      <Image
-        src={heroPcImage}
-        alt="シフトリのPCシフト表画面"
-        w="full"
-        aspectRatio={2048 / 1365}
-        objectFit="contain"
-        fetchPriority="high"
-        decoding="async"
-        filter="drop-shadow(0 24px 32px rgba(15, 23, 42, 0.18))"
-      />
-    </Box>
-    <Box position="absolute" insetInlineEnd="0" insetBlockEnd="1%" w={{ base: "31%", xl: "30%" }} minW="190px">
-      <Image
-        src={heroSpImage}
-        alt="スマホで希望シフトを提出する画面"
-        w="full"
-        aspectRatio={720 / 1280}
-        objectFit="contain"
-        fetchPriority="high"
-        decoding="async"
-        filter="drop-shadow(0 22px 30px rgba(15, 23, 42, 0.22))"
-      />
-    </Box>
   </Box>
 );
 

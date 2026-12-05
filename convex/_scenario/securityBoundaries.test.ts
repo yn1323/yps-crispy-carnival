@@ -282,7 +282,7 @@ describe("セキュリティ境界シナリオ", () => {
     );
   });
 
-  it("シフト下書き保存では別店舗・削除済みのスタッフ/positionを混ぜられない", async () => {
+  it("シフト下書き保存では別店舗のスタッフ/position、削除済みのスタッフ、別店舗の削除済みpositionを混ぜられない", async () => {
     const t = convexTest(schema, modules);
     const scenario = createScenario(t);
     const asManager = scenario.manager(MANAGER_SUBJECT);
@@ -322,10 +322,12 @@ describe("セキュリティ境界シナリオ", () => {
         isDefault: true,
         isDeleted: false,
       });
-      const deletedPositionId = await ctx.db.insert("positions", {
+      // 同じ店舗の削除済みpositionは、確定していない募集では受け付ける（シフト表を開いたまま削除した場合のため）。
+      // 境界として守るのは、別店舗のpositionを、削除済みでも混ぜられないことである。
+      const otherShopDeletedPositionId = await ctx.db.insert("positions", {
         isDefault: false,
-        shopId,
-        name: "削除済みポジション",
+        shopId: otherShopId,
+        name: "別店舗の削除済みポジション",
         color: "#64748b",
         sortOrder: 1,
         isDeleted: true,
@@ -347,7 +349,7 @@ describe("セキュリティ境界シナリオ", () => {
         deletedStaffId,
         targetPositionId,
         otherShopPositionId,
-        deletedPositionId,
+        otherShopDeletedPositionId,
       };
     });
 
@@ -386,7 +388,7 @@ describe("セキュリティ境界シナリオ", () => {
             date: scenarioDate(7),
             startTime: "10:00",
             endTime: "18:00",
-            positionId: ids.deletedPositionId,
+            positionId: ids.otherShopDeletedPositionId,
           },
         ],
       }),
