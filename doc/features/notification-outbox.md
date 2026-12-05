@@ -111,7 +111,7 @@ LINE / メール通知を同期送信せず、Convex の `notificationOutbox` �
 - `DEBUG_MODE=true`かつ`DEBUG_NOTIFICATION_DELIVERY_MODE=dry-run`の場合、メールとLINEをproviderへ送信しない。`force-failure`の場合もproviderを呼ばず、非リトライの失敗にする。設定方法は[デバッグ環境変数の運用](../manual/debug-mode.md)を参照する。
 - `dedupeKey` が同じ active ジョブ（`pending` / `processing`）は重複作成しない。
 - 募集・確定fanoutは対象スタッフを最大50人で固定し、10人ずつ処理する。確定通知の各batchは`targetStaffIds`ごとの`by_recruitmentId_staffId` indexだけを読み、募集全体のassignmentを毎回走査しない。
-- 時間指定の新しい確定通知は、同一スタッフ・同一日・同一ポジションの完全隣接assignmentだけをread-timeで一つの時間帯へ統合する。  正の空白、異なるポジション、option付き割当、overlap、不正値は自動統合しない。  この読み込みで既存`shiftAssignments`は書き換えない。
+- 時間指定の新しい確定通知の文面では、同一スタッフ・同一日の完全隣接assignmentを、ポジションが違ってもread-timeで一つの時間帯へ統合する。  正の空白、option付き割当、overlap、不正値は自動統合しない。  前回の通知と比べるsnapshotは、同一ポジションの完全隣接assignmentだけを統合し、保存したポジションのまま持つ。  この読み込みで既存`shiftAssignments`は書き換えない。
 - 募集・確定のdurable fanoutは `fanoutTargetKey`（semantic operation × staff）でchannelをまたいで同じOutboxを再利用する。`sent` / `failed` / `cancelled`後やemail/LINE選択の変更後にactionが再開しても、outbox ID由来のprovider idempotency keyを変えない。Widen前のrowはemail/LINE両方の旧dedupe keyを照合し、`fanoutTargetKey`と`fanoutOperationId`をlazy付与する。
 - 確定fanoutの新規Outbox作成は、その本文に対応する`shiftConfirmationSnapshots`更新と同じtransactionで行う。通常のdedupe時は現在のsnapshotを上書きせず、先に固定済みのOutbox Aへ再開時のBを誤対応させない。例外としてatomic導入前の現在canonical Outboxにsnapshotだけが欠落した場合は、rolling互換のevidence gateが現在の割当・operation・Outboxの一致を確認できたときだけ修復する。
 - `fanoutOperationId`を持つOutboxはprovider呼び出し直前にoperation、募集、店舗、対象スタッフを再照合する。確定通知は募集の`lastConfirmationNotificationOperationKey`と一致する最新世代だけを許可し、完走済みでも旧世代なら`notification_superseded`でcancelする。
