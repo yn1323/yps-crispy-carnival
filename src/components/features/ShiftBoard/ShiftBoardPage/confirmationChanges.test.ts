@@ -120,6 +120,58 @@ describe("computeConfirmationChanges", () => {
     expect(result.unrecordedStaffIds).toEqual([]);
   });
 
+  it("ポジションだけを変えた日は、確定通知にポジション名を書かないため、変わったとみなさない", () => {
+    const result = computeConfirmationChanges({
+      baseline: { staffs: [record(TANAKA, [work("2026-12-11", "10:00", "15:00")])] },
+      staffIds: [TANAKA],
+      currentAssignments: [current(TANAKA, work("2026-12-11", "10:00", "15:00", { positionId: KITCHEN }))],
+      submissionPatternKind: "time",
+      defaultPositionId: HALL,
+    });
+
+    expect(result.staffChanges).toEqual([]);
+    expect(result.changedStaffIdsByDate.size).toBe(0);
+    expect(result.unrecordedStaffIds).toEqual([]);
+  });
+
+  it("時間指定で、ポジションが違う続いた勤務に分けただけの日は、確定通知の時間が変わらないため、変わったとみなさない", () => {
+    const result = computeConfirmationChanges({
+      baseline: { staffs: [record(TANAKA, [work("2026-12-11", "10:00", "18:00")])] },
+      staffIds: [TANAKA],
+      currentAssignments: [
+        current(TANAKA, work("2026-12-11", "10:00", "14:00")),
+        current(TANAKA, work("2026-12-11", "14:00", "18:00", { positionId: KITCHEN })),
+      ],
+      submissionPatternKind: "time",
+      defaultPositionId: HALL,
+    });
+
+    expect(result.staffChanges).toEqual([]);
+  });
+
+  it("ポジションと時刻を変えた日は、変更前と変更後をポジションを付けたまま出す", () => {
+    const result = computeConfirmationChanges({
+      baseline: { staffs: [record(TANAKA, [work("2026-12-11", "10:00", "15:00")])] },
+      staffIds: [TANAKA],
+      currentAssignments: [current(TANAKA, work("2026-12-11", "10:00", "16:00", { positionId: KITCHEN }))],
+      submissionPatternKind: "time",
+      defaultPositionId: HALL,
+    });
+
+    expect(result.staffChanges).toEqual([
+      {
+        staffId: TANAKA,
+        dates: [
+          {
+            date: "2026-12-11",
+            before: [work("2026-12-11", "10:00", "15:00")],
+            after: [work("2026-12-11", "10:00", "16:00", { positionId: KITCHEN })],
+          },
+        ],
+      },
+    ]);
+  });
+
   it("ポジションのない勤務は、既定のポジションの勤務として比べる", () => {
     const result = computeConfirmationChanges({
       baseline: { staffs: [record(TANAKA, [work("2026-12-11", "10:00", "15:00")])] },
@@ -186,6 +238,10 @@ describe("computeConfirmationChanges", () => {
       [work("2026-12-11", "10:00", "15:00", { breaks: [{ startTime: "13:00", endTime: "13:30" }] }), sent[1], sent[2]],
       [work("2026-12-11", "10:00", "15:00"), sent[1], sent[2]],
       [sent[0], work("2026-12-12", "09:00", "17:00")],
+      [sent[0], work("2026-12-12", "09:00", "17:00", { positionId: KITCHEN })],
+      [sent[0], work("2026-12-12", "09:00", "12:00", { positionId: KITCHEN }), sent[2]],
+      [sent[0], work("2026-12-12", "09:00", "13:00"), work("2026-12-12", "13:00", "17:00", { positionId: KITCHEN })],
+      [sent[0], work("2026-12-12", "09:00", "12:00"), work("2026-12-12", "13:00", "17:00", { positionId: KITCHEN })],
       [sent[1], sent[2]],
       [],
     ];

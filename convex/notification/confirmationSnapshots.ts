@@ -87,24 +87,37 @@ export function hasValidConfirmationSnapshotSignature(args: {
   return args.signature === buildConfirmationSnapshotSignature(args.assignments);
 }
 
-// 休憩はスタッフへの通知に出さないため、休憩だけの違いは変更として扱わない。
-function omitBreaks(assignments: ConfirmationSnapshotAssignment[]): ConfirmationSnapshotAssignment[] {
-  return assignments.map(({ breaks: _breaks, ...assignment }) => assignment);
+// 比べるときだけ使う、ポジションを区別しないための共通の値。保存するsnapshotには使わない。
+const COMPARISON_POSITION_ID = "confirmation-comparison" as Id<"positions">;
+
+/**
+ * 通知の対象を決めるために比べる形へそろえる。
+ * スタッフへの通知の文には休憩もポジション名も出さないため、休憩とポジションを除く。
+ * 時間指定では、ポジションが違う続いた勤務も、通知の文と同じく1つの時間にまとめる。
+ * シフト表の変更の印も、この形で比べてサーバーと同じ結果にする。
+ */
+export function toComparableConfirmationAssignments(
+  assignments: readonly ConfirmationSnapshotAssignment[],
+  canonicalizeTime: boolean,
+): ConfirmationSnapshotAssignment[] {
+  const comparable = assignments.map(({ breaks: _breaks, ...assignment }) => ({
+    ...assignment,
+    positionId: COMPARISON_POSITION_ID,
+  }));
+  return canonicalizeTime
+    ? canonicalizeConfirmationSnapshotAssignments(comparable)
+    : normalizeConfirmationSnapshotAssignments(comparable);
 }
 
-/** raw signatureが正しい保存済みsnapshotだけを、休憩を除いた勤務内容の意味で比較する。 */
+/** raw signatureが正しい保存済みsnapshotだけを、休憩とポジションを除いた勤務の時間の意味で比較する。 */
 export function confirmationSnapshotMatchesAssignments(
   snapshot: { assignments: ConfirmationSnapshotAssignment[]; signature: string },
   currentAssignments: ConfirmationSnapshotAssignment[],
   canonicalizeTime: boolean,
 ): boolean {
   if (!hasValidConfirmationSnapshotSignature(snapshot)) return false;
-  const snapshotAssignments = canonicalizeTime
-    ? canonicalizeConfirmationSnapshotAssignments(omitBreaks(snapshot.assignments))
-    : normalizeConfirmationSnapshotAssignments(omitBreaks(snapshot.assignments));
-  const normalizedCurrentAssignments = canonicalizeTime
-    ? canonicalizeConfirmationSnapshotAssignments(omitBreaks(currentAssignments))
-    : normalizeConfirmationSnapshotAssignments(omitBreaks(currentAssignments));
+  const snapshotAssignments = toComparableConfirmationAssignments(snapshot.assignments, canonicalizeTime);
+  const normalizedCurrentAssignments = toComparableConfirmationAssignments(currentAssignments, canonicalizeTime);
   return canonicalizeTime
     ? JSON.stringify(snapshotAssignments) === JSON.stringify(normalizedCurrentAssignments)
     : buildConfirmationSnapshotSignature(snapshotAssignments) ===

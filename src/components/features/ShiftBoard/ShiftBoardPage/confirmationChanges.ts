@@ -5,6 +5,7 @@ import { buildShiftTimeLabel } from "@/convex/_lib/time";
 import {
   canonicalizeConfirmationSnapshotAssignments,
   normalizeConfirmationSnapshotAssignments,
+  toComparableConfirmationAssignments,
 } from "@/convex/notification/confirmationSnapshots";
 import { formatDateWithWeekday } from "@/src/domains/shift/date";
 
@@ -80,8 +81,8 @@ type ComputeParams = {
 
 /**
  * 保存するときにサーバーが直す形へそろえる。ポジションのない勤務へ既定のポジションを入れる。
- * 休憩は持たない。スタッフへの確定通知に休憩を出さず、通知の対象を決めるときも休憩を除いて比べるためである。
- * 既定のポジションが分からない勤務は、比べると必ず変わったと判定される。
+ * 休憩は持たない。スタッフへの確定通知に休憩を出さないためである。
+ * ポジションは、変更前と変更後の書き方で名前を添えるときに使う。比べるときはポジションを除く。
  */
 const toAssignmentCore = (
   assignment: CurrentAssignment,
@@ -94,8 +95,7 @@ const toAssignmentCore = (
   ...(assignment.optionId !== undefined ? { optionId: assignment.optionId } : {}),
 });
 
-// 通知の対象を決めるサーバーの処理（confirmationSnapshotMatchesAssignments）と同じ形へそろえてから比べる。
-// 休憩を除き、時間指定では、続いた勤務の分け方だけが違うものを同じとみなす。
+// 変更前と変更後を書くための形へそろえる。休憩を除き、時間指定では、同じポジションの続いた勤務をまとめる。
 const canonicalize = (assignments: readonly ShiftAssignmentCore[], kind: SubmissionPatternKind) => {
   const withoutBreaks = assignments.map(({ breaks: _breaks, ...assignment }) => assignment);
   return kind === "time"
@@ -164,11 +164,21 @@ export const computeConfirmationChanges = ({
     const after = groupByDate(currentByStaffId.get(staffId) ?? []);
     const dates = [...new Set([...before.keys(), ...after.keys()])].sort();
     const dateChanges = dates.flatMap((date) => {
-      const beforeOfDate = canonicalize(before.get(date) ?? [], submissionPatternKind);
-      const afterOfDate = canonicalize(after.get(date) ?? [], submissionPatternKind);
-      return JSON.stringify(beforeOfDate) === JSON.stringify(afterOfDate)
+      const beforeOfDate = before.get(date) ?? [];
+      const afterOfDate = after.get(date) ?? [];
+      // 通知の対象を決めるサーバーの処理（confirmationSnapshotMatchesAssignments）と同じ形で比べる。
+      // 休憩だけ、ポジションだけの違いは、通知の文が変わらないため変更として扱わない。
+      const isTimeKind = submissionPatternKind === "time";
+      return JSON.stringify(toComparableConfirmationAssignments(beforeOfDate, isTimeKind)) ===
+        JSON.stringify(toComparableConfirmationAssignments(afterOfDate, isTimeKind))
         ? []
-        : [{ date, before: beforeOfDate, after: afterOfDate }];
+        : [
+            {
+              date,
+              before: canonicalize(beforeOfDate, submissionPatternKind),
+              after: canonicalize(afterOfDate, submissionPatternKind),
+            },
+          ];
     });
     if (dateChanges.length > 0) {
       staffChanges.push({ staffId, dates: dateChanges });

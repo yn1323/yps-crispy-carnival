@@ -3101,6 +3101,85 @@ describe("shiftBoard/mutations", () => {
       expect(resendJobs.map((job) => job.args[0]?.targetStaffIds)).toEqual([[staffId2]]);
     });
 
+    it("ポジションだけを変えて再通知しても、通知の対象にしない。ポジションが違う続いた勤務に分けただけでも対象にせず、勤務の時刻を変えたスタッフだけを対象にする", async () => {
+      const t = convexTest(schema, modules);
+      const { shopId, recruitmentId, staffId1, staffId2 } = await setupTestData(t);
+      const { hallPositionId, kitchenPositionId } = await t.run(async (ctx) => ({
+        hallPositionId: await ctx.db.insert("positions", {
+          shopId,
+          name: "ホール",
+          color: "#3b82f6",
+          sortOrder: 0,
+          isDefault: true,
+          isDeleted: false,
+        }),
+        kitchenPositionId: await ctx.db.insert("positions", {
+          shopId,
+          name: "キッチン",
+          color: "#3b82f6",
+          sortOrder: 1,
+          isDefault: false,
+          isDeleted: false,
+        }),
+      }));
+      const asManager = t.withIdentity({ subject: "user_manager" });
+      const scope = { shopId, expectedOrganizationId: await getExpectedOrganizationId(t, shopId) };
+      const staff1Shift = { staffId: staffId1, date: "2026-01-20", startTime: "10:00", endTime: "18:00" };
+      const staff2Shift = { staffId: staffId2, date: "2026-01-20", startTime: "12:00", endTime: "20:00" };
+      const resend = () =>
+        asManager.mutation(api.shiftBoard.mutations.confirmRecruitment, { ...scope, recruitmentId, intent: "resend" });
+
+      await asManager.mutation(api.shiftBoard.mutations.saveShiftAssignments, {
+        ...scope,
+        recruitmentId,
+        assignments: [
+          { ...staff1Shift, positionId: hallPositionId },
+          { ...staff2Shift, positionId: hallPositionId },
+        ],
+      });
+      await asManager.mutation(api.shiftBoard.mutations.confirmRecruitment, { ...scope, recruitmentId });
+      await seedCurrentConfirmationSnapshots(t, recruitmentId, [staffId1, staffId2]);
+      await seedConfirmationEmailOutboxes(t, recruitmentId, [staffId1, staffId2], "sent");
+
+      // 通知の文にはポジション名を出さないため、ポジションだけを変えても再通知の対象にならない。
+      await asManager.mutation(api.shiftBoard.mutations.saveShiftAssignments, {
+        ...scope,
+        recruitmentId,
+        assignments: [
+          { ...staff1Shift, positionId: kitchenPositionId },
+          { ...staff2Shift, positionId: hallPositionId },
+        ],
+      });
+      await expect(resend()).resolves.toEqual({ status: "no_changes", notifiedStaffCount: 0 });
+
+      // 10:00-14:00 ホールと14:00-18:00 キッチンに分けても、通知の文は「10:00-18:00」のままなので対象にならない。
+      await asManager.mutation(api.shiftBoard.mutations.saveShiftAssignments, {
+        ...scope,
+        recruitmentId,
+        assignments: [
+          { ...staff1Shift, endTime: "14:00", positionId: hallPositionId },
+          { ...staff1Shift, startTime: "14:00", positionId: kitchenPositionId },
+          { ...staff2Shift, positionId: hallPositionId },
+        ],
+      });
+      await expect(resend()).resolves.toEqual({ status: "no_changes", notifiedStaffCount: 0 });
+
+      await asManager.mutation(api.shiftBoard.mutations.saveShiftAssignments, {
+        ...scope,
+        recruitmentId,
+        assignments: [
+          { ...staff1Shift, positionId: kitchenPositionId },
+          { ...staff2Shift, endTime: "21:00", positionId: kitchenPositionId },
+        ],
+      });
+      const result = await resend();
+
+      expect(result).toEqual({ status: "scheduled", notifiedStaffCount: 1 });
+      const scheduled = await t.run(async (ctx) => await ctx.db.system.query("_scheduled_functions").collect());
+      const resendJobs = scheduled.filter((job) => job.name === CONFIRMATION_EMAIL_JOB && job.args[0]?.isResend);
+      expect(resendJobs.map((job) => job.args[0]?.targetStaffIds)).toEqual([[staffId2]]);
+    });
+
     describe("確定した時点の必要人数", () => {
       const bar = (positionId: Id<"positions">, startTime: string, endTime: string) => ({
         positionId,

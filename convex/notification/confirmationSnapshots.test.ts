@@ -183,4 +183,78 @@ describe("confirmationSnapshots", () => {
       ).toBe(true);
     });
   });
+
+  describe("ポジション", () => {
+    const hallPositionId = "hall" as Id<"positions">;
+    const kitchenPositionId = "kitchen" as Id<"positions">;
+    const hallShift = { date: "2026-08-10", startTime: "10:00", endTime: "18:00", positionId: hallPositionId };
+    const snapshotOf = (assignments: Array<typeof hallShift & { optionId?: string }>) => ({
+      assignments,
+      signature: buildConfirmationSnapshotSignature(assignments),
+    });
+
+    it.each([
+      { name: "時間指定", canonicalizeTime: true },
+      { name: "時間指定以外", canonicalizeTime: false },
+    ])("$name: ポジションだけを変えても、snapshotは一致したままである", ({ canonicalizeTime }) => {
+      const kitchenShift = { ...hallShift, positionId: kitchenPositionId };
+
+      // 保存するsnapshotはポジションを持つ。比べるときだけポジションを除く。
+      expect(snapshotOf([hallShift]).signature).not.toBe(snapshotOf([kitchenShift]).signature);
+      expect(confirmationSnapshotMatchesAssignments(snapshotOf([hallShift]), [kitchenShift], canonicalizeTime)).toBe(
+        true,
+      );
+    });
+
+    it.each([
+      { name: "時間指定", canonicalizeTime: true },
+      { name: "時間指定以外", canonicalizeTime: false },
+    ])("$name: ポジションを変えて時刻も変えれば、snapshotは一致しなくなる", ({ canonicalizeTime }) => {
+      expect(
+        confirmationSnapshotMatchesAssignments(
+          snapshotOf([hallShift]),
+          [{ ...hallShift, positionId: kitchenPositionId, endTime: "19:00" }],
+          canonicalizeTime,
+        ),
+      ).toBe(false);
+    });
+
+    it("時間指定では、ポジションが違う続いた勤務に分けても、1つの勤務と同じ内容として比べる", () => {
+      const split = [
+        { ...hallShift, endTime: "14:00" },
+        { ...hallShift, startTime: "14:00", positionId: kitchenPositionId },
+      ];
+
+      expect(confirmationSnapshotMatchesAssignments(snapshotOf([hallShift]), split, true)).toBe(true);
+      expect(confirmationSnapshotMatchesAssignments(snapshotOf(split), [hallShift], true)).toBe(true);
+    });
+
+    it("時間指定では、ポジションが違う勤務の間が空けば、1つの勤務とは別の内容として比べる", () => {
+      const splitWithGap = [
+        { ...hallShift, endTime: "14:00" },
+        { ...hallShift, startTime: "15:00", positionId: kitchenPositionId },
+      ];
+
+      expect(confirmationSnapshotMatchesAssignments(snapshotOf([hallShift]), splitWithGap, true)).toBe(false);
+    });
+
+    it("パターン選択では、同じパターンのままポジションだけを変えても一致し、パターンが変われば一致しなくなる", () => {
+      const early = { ...hallShift, optionId: "early" };
+
+      expect(
+        confirmationSnapshotMatchesAssignments(
+          snapshotOf([early]),
+          [{ ...early, positionId: kitchenPositionId }],
+          false,
+        ),
+      ).toBe(true);
+      expect(
+        confirmationSnapshotMatchesAssignments(
+          snapshotOf([early]),
+          [{ ...early, positionId: kitchenPositionId, optionId: "late" }],
+          false,
+        ),
+      ).toBe(false);
+    });
+  });
 });
