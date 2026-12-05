@@ -118,22 +118,49 @@ export const ConfirmShiftContent = ({
     {staffingItems.length > 0 && (
       <CheckSection
         title="時間帯人数とポジション"
-        items={staffingItems}
-        getKey={(item) => item.key}
-        moreLabel={(count) => `ほか${count}件を見る`}
-        renderItem={(item) => (
+        items={groupStaffingItemsByDate(staffingItems)}
+        getKey={(day) => day.date}
+        moreLabel={(count) => `ほか${count}日分を見る`}
+        renderItem={(day) => (
           <RowButton
-            dateLabel={item.dateLabel}
-            ariaLabel={`${item.dateLabel} ${item.label}。この日へ移動`}
-            onClick={() => onSelect?.(item.staffId ? { date: item.date, staffId: item.staffId } : { date: item.date })}
+            dateLabel={day.dateLabel}
+            ariaLabel={`${day.dateLabel} ${day.items.map((item) => item.label).join("、")}。この日へ移動`}
+            alignDateToFirstLine
+            onClick={() => onSelect?.(selectTargetOfDay(day))}
           >
-            {item.label}
+            {/* 折り返した2行目は字下げして、次の項目と見分けられるようにする。 */}
+            <Stack as="span" gap={1}>
+              {day.items.map((item) => (
+                <Text as="span" key={item.key} ps="1em" textIndent="-1em">
+                  {item.label}
+                </Text>
+              ))}
+            </Stack>
           </RowButton>
         )}
       />
     )}
   </Stack>
 );
+
+/** 「時間帯人数とポジション」の1行。同じ日の項目は押すと同じ日を開くため、日付を1つにまとめる。 */
+type StaffingDay = { date: string; dateLabel: string; items: ConfirmStaffingItem[] };
+
+const groupStaffingItemsByDate = (items: ReadonlyArray<ConfirmStaffingItem>): StaffingDay[] => {
+  const dayByDate = new Map<string, StaffingDay>();
+  for (const item of items) {
+    const day = dayByDate.get(item.date);
+    if (day) day.items.push(item);
+    else dayByDate.set(item.date, { date: item.date, dateLabel: item.dateLabel, items: [item] });
+  }
+  return [...dayByDate.values()];
+};
+
+// 担当外のポジションの1件だけの日は、その人の行へ移る。
+const selectTargetOfDay = ({ date, items }: StaffingDay): ConfirmSelectTarget => {
+  const staffId = items.length === 1 ? items[0]?.staffId : undefined;
+  return staffId ? { date, staffId } : { date };
+};
 
 // 確定すると戻せないことなので、枠と色で目立たせる。名前は省略せずに全員を出す。
 const UnsubmittedNotice = ({ names }: { names: readonly string[] }) => {
@@ -247,11 +274,14 @@ const StaffRows = ({ staffName, children }: { staffName: string; children: React
 const RowButton = ({
   dateLabel,
   ariaLabel,
+  alignDateToFirstLine = false,
   onClick,
   children,
 }: {
   dateLabel: string;
   ariaLabel: string;
+  /** 項目を縦に並べる行で、日付を1行目の高さにそろえる。 */
+  alignDateToFirstLine?: boolean;
   onClick: () => void;
   children: ReactNode;
 }) => (
@@ -276,12 +306,20 @@ const RowButton = ({
     aria-label={ariaLabel}
     onClick={onClick}
   >
-    <Text as="span" w={{ base: "68px", md: "72px" }} flexShrink={0} color="gray.600" fontVariantNumeric="tabular-nums">
-      {dateLabel}
-    </Text>
-    <Box as="span" flex={1} minW={0} color="gray.800" fontVariantNumeric="tabular-nums">
-      {children}
-    </Box>
+    <Flex as="span" flex={1} minW={0} align={alignDateToFirstLine ? "flex-start" : "center"} gap={2}>
+      <Text
+        as="span"
+        w={{ base: "68px", md: "72px" }}
+        flexShrink={0}
+        color="gray.600"
+        fontVariantNumeric="tabular-nums"
+      >
+        {dateLabel}
+      </Text>
+      <Box as="span" flex={1} minW={0} color="gray.800" fontVariantNumeric="tabular-nums">
+        {children}
+      </Box>
+    </Flex>
     <Icon boxSize={4} color="gray.400" flexShrink={0}>
       <LuChevronRight aria-hidden="true" focusable="false" />
     </Icon>

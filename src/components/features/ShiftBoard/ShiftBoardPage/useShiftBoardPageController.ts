@@ -579,7 +579,7 @@ export const useShiftBoardPageController = (
   // 本文の最初の1行。初回の確定では、届く期間と届け方を書く。
   // 再通知は「シフトが変わったスタッフ」の一覧から始め、一覧に出す人がいないのに通知が届くときだけ書く。
   const confirmDescription = !isConfirmed
-    ? `スタッフに、${periodLabel}がメール・LINEで届きます`
+    ? `スタッフに${periodLabel}がメール・LINEで届きます`
     : !canCompareWithNotified
       ? "前回の通知からシフトが変わったスタッフに、新しいシフトがメール・LINEで届きます"
       : confirmationChangeList.length === 0 && hasResendOnlyStaff

@@ -1111,7 +1111,7 @@ describe("確定の前の確認の一覧", () => {
     openConfirm(result);
 
     expect(result.current.viewModel.confirmDialog).toMatchObject({
-      description: "スタッフに、1/20(火)〜1/20(火)のシフトがメール・LINEで届きます",
+      description: "スタッフに1/20(火)〜1/20(火)のシフトがメール・LINEで届きます",
       unsubmittedNames: ["未提出"],
     });
   });

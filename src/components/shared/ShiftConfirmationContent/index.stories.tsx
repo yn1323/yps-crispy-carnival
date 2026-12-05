@@ -39,7 +39,7 @@ type Story = StoryObj<typeof meta>;
 
 const mobileGlobals = { viewport: { value: "mobile2", isRotated: false } };
 
-const description = "スタッフに、12/25(金)〜12/31(木)のシフトがメール・LINEで届きます";
+const description = "スタッフに12/25(金)〜12/31(木)のシフトがメール・LINEで届きます";
 
 const unsubmittedNames = ["石川 誠", "岡田 修", "鈴木 美咲"];
 
@@ -84,21 +84,22 @@ const requestMismatches = [
   },
 ];
 
+// 同じ日の項目は1行にまとめて出す。12/26と12/31は、項目が2つ以上ある日。
 const staffingItems = [
-  { key: "1", date: "2026-12-26", dateLabel: "12/26(土)", label: "18:00〜20:00 キッチンが1人足りない" },
-  { key: "2", date: "2026-12-27", dateLabel: "12/27(日)", label: "09:00〜11:00 ホールが見習いだけ" },
+  { key: "1", date: "2026-12-26", dateLabel: "12/26(土)", label: "11:00〜14:00 ホールが2人足りない" },
+  { key: "2", date: "2026-12-26", dateLabel: "12/26(土)", label: "18:00〜20:00 キッチンが1人足りない" },
+  { key: "3", date: "2026-12-26", dateLabel: "12/26(土)", label: "09:00〜11:00 ホールが見習いだけ" },
+  { key: "4", date: "2026-12-27", dateLabel: "12/27(日)", label: "17:00〜18:00 ホールが1人足りない" },
   {
-    key: "3",
+    key: "5",
     date: "2026-12-29",
     dateLabel: "12/29(火)",
     label: "高橋 陽菜がキッチン（担当外）",
     staffId: "takahashi",
   },
-  { key: "4", date: "2026-12-30", dateLabel: "12/30(水)", label: "11:00〜14:00 ホールが2人足りない" },
-  { key: "5", date: "2026-12-30", dateLabel: "12/30(水)", label: "18:00〜22:00 キッチンが1人足りない" },
-  { key: "6", date: "2026-12-31", dateLabel: "12/31(木)", label: "09:00〜10:00 ホールが見習いだけ" },
+  { key: "6", date: "2026-12-30", dateLabel: "12/30(水)", label: "18:00〜22:00 キッチンが1人足りない" },
   { key: "7", date: "2026-12-31", dateLabel: "12/31(木)", label: "12:00〜13:00 キッチンが1人足りない" },
-  { key: "8", date: "2026-12-31", dateLabel: "12/31(木)", label: "17:00〜18:00 ホールが1人足りない" },
+  { key: "8", date: "2026-12-31", dateLabel: "12/31(木)", label: "09:00〜10:00 ホールが見習いだけ" },
   { key: "9", date: "2026-12-31", dateLabel: "12/31(木)", label: "森 莉子がホール・レジ（担当外）", staffId: "mori" },
 ];
 
@@ -146,7 +147,10 @@ const resendRequestMismatches = [
   },
 ];
 
-/** 初回の確定。未提出の人、希望と違う勤務、時間帯人数とポジションを、この順に並べる。一覧は3件まで出す。 */
+/**
+ * 初回の確定。未提出の人、希望と違う勤務、時間帯人数とポジションを、この順に並べる。
+ * 人の一覧は3名まで、時間帯人数とポジションは同じ日を1行にまとめて3日分まで出す。
+ */
 export const Confirm: Story = {
   args: { description, unsubmittedNames, requestMismatches, staffingItems },
 };
@@ -212,6 +216,6 @@ export const ExpandHiddenStaff: Story = {
       screen.getByRole("button", { name: /^森 莉子 12\/29\(火\) 希望は休み、勤務は18:00-22:00/ }),
     ).toHaveFocus();
     // ほかの一覧は閉じたままにする。
-    await expect(screen.getByRole("button", { name: "ほか6件を見る" })).toBeInTheDocument();
+    await expect(screen.getByRole("button", { name: "ほか2日分を見る" })).toBeInTheDocument();
   },
 };

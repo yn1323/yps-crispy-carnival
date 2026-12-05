@@ -248,7 +248,7 @@ const newcomerOnlyStaffing: ShiftBoardStaffingData = {
   days: [],
 };
 
-/** 確定の前の確認に、見習いだけの時間帯が、日と時間帯の単位で出る。確定は止めない。 */
+/** 確定の前の確認に、見習いだけの時間帯が、日と時間帯の単位で出る。同じ日の時間帯は1行にまとめる。確定は止めない。 */
 export const PCNewcomerOnlyConfirm: Story = {
   name: "PC Newcomer Only Confirm",
   args: {
@@ -264,12 +264,12 @@ export const PCNewcomerOnlyConfirm: Story = {
 
     const dialog = within(await screen.findByRole("dialog", { name: "シフトを確定しますか？" }));
     const list = await dialog.findByRole("list", { name: "時間帯人数とポジション" });
-    // ポジションが1つの店舗では、ポジション名を省く。
+    // ポジションが1つの店舗では、ポジション名を省く。同じ日の時間帯は、押すと同じ日を開くため1つの行にまとめる。
     await expect(
       within(list)
         .getAllByRole("button")
         .map((item) => item.getAttribute("aria-label")),
-    ).toEqual(["1/21(水) 10:00〜11:00 見習いだけ。この日へ移動", "1/21(水) 14:00〜18:00 見習いだけ。この日へ移動"]);
+    ).toEqual(["1/21(水) 10:00〜11:00 見習いだけ、14:00〜18:00 見習いだけ。この日へ移動"]);
     await expect(dialog.getByRole("button", { name: "確定する" })).toBeEnabled();
   },
 };

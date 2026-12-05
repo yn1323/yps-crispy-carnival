@@ -23,7 +23,7 @@ type Story = StoryObj<typeof meta>;
 
 export const ConfirmShift: Story = {
   args: {
-    description: "スタッフに、1/20(月)〜1/26(日)のシフトがメール・LINEで届きます",
+    description: "スタッフに1/20(月)〜1/26(日)のシフトがメール・LINEで届きます",
     unsubmittedNames: ["山田太郎", "佐藤花子"],
   },
 };
