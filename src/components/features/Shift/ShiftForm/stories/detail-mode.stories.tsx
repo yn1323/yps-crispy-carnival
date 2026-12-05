@@ -200,13 +200,9 @@ export const InitialDetailDoesNotNotifyOnMobile: Story = {
 };
 
 // スタッフ向けの閲覧では`onDetailModeChange`を渡さない。
-const readOnlyArgs = {
-  ...allPatternsArgs,
-  isReadOnly: true,
-  currentStaffId: "staff1",
-  displayMode: "confirmed",
-  initialDetailMode: true,
-} satisfies ShiftFormArgs;
+// 切り替えを受け付けない置き方（確定済みの募集のシフト表など）。勤務は編集できる。
+// 閲覧だけの表は「表示設定」ごと出さないため、スタッフ向けの確定シフトのStoryで確かめる。
+const noToggleArgs = { ...allPatternsArgs, initialDetailMode: true } satisfies ShiftFormArgs;
 
 const expectNoToggleInDisplaySettings = async (canvasElement: HTMLElement) => {
   const canvas = within(canvasElement);
@@ -216,22 +212,21 @@ const expectNoToggleInDisplaySettings = async (canvasElement: HTMLElement) => {
   await userEvent.click(await canvas.findByRole("button", { name: "表示設定" }));
   await expect(await body.findByRole("menuitemcheckbox", { name: "連絡事項を表示" })).toBeInTheDocument();
   await expect(body.queryByRole("menuitemradio", { name: "シンプル" })).not.toBeInTheDocument();
-  await expect(canvas.queryByRole("radiogroup", { name: "ドラッグで設定する内容" })).not.toBeInTheDocument();
   await expect(await findNotification(canvasElement)).toHaveTextContent(/^通知：0回$/);
 };
 
-/** `onDetailModeChange`を渡さない閲覧では、PCの「表示設定」に切り替えを出さない。「ドラッグで設定する内容」も出さない。 */
+/** `onDetailModeChange`を渡さない置き方では、PCの「表示設定」に切り替えを出さない。 */
 export const NoToggleWithoutCallbackOnDesktop: Story = {
   name: "No Toggle Without Callback On Desktop",
-  args: readOnlyArgs,
+  args: noToggleArgs,
   globals: desktopGlobals,
   play: async ({ canvasElement }) => expectNoToggleInDisplaySettings(canvasElement),
 };
 
-/** `onDetailModeChange`を渡さない閲覧では、スマートフォンの「表示設定」にも切り替えを出さない。 */
+/** `onDetailModeChange`を渡さない置き方では、スマートフォンの「表示設定」にも切り替えを出さない。 */
 export const NoToggleWithoutCallbackOnMobile: Story = {
   name: "No Toggle Without Callback On Mobile",
-  args: readOnlyArgs,
+  args: noToggleArgs,
   globals: mobileGlobals,
   tags: ["vrt-mobile2"],
   play: async ({ canvasElement }) => expectNoToggleInDisplaySettings(canvasElement),

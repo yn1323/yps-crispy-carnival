@@ -124,10 +124,13 @@ export const HiddenOnDateOnly: Story = {
   play: async ({ canvasElement }) => expectNoStaffSortInDisplaySettings(canvasElement),
 };
 
-/** 並び替えを受け付けない置き方（スタッフ向けの確定シフトなど）では、「スタッフ並び替え」を出さない。 */
+/**
+ * 並び替えを受け付けない置き方（`requestStaffSortModeChange`を渡さない場合）では、「スタッフ並び替え」を出さない。
+ * 閲覧だけの表は「表示設定」ごと出さないため、スタッフ向けの確定シフトのStoryで確かめる。
+ */
 export const HiddenWithoutHandler: Story = {
   name: "Hidden Without Handler",
-  args: { ...allPatternsArgs, isReadOnly: true, currentStaffId: "staff1", displayMode: "confirmed" },
+  args: allPatternsArgs,
   globals: desktopGlobals,
   play: async ({ canvasElement }) => expectNoStaffSortInDisplaySettings(canvasElement),
 };
