@@ -24,7 +24,6 @@ import {
 } from "../constants";
 import { resolveCanonicalStaffScope, resolveStaffLineRecipient } from "../line/service";
 import { type NotificationLineRecipient, toNotificationLineRecipient } from "../notificationOutbox/types";
-import { listRecruitmentDetailPositions, projectAssignmentsOntoSoleDetailPosition } from "../shiftSetup/service";
 import { isShiftTargetStaff } from "../staff/service";
 import {
   buildConfirmationSnapshotSignature,
@@ -38,8 +37,10 @@ type AssignmentTime = {
   startTime: string;
   endTime: string;
   optionId?: string;
-  positionName?: string;
 };
+
+/** 通知の文に使う勤務を、ポジションを区別せずにまとめるための共通の値。保存はしない。 */
+const NOTIFICATION_TEXT_POSITION_KEY = "notification-text";
 
 type ConfirmationStaffEntry = {
   staffId: Id<"staffs">;
@@ -115,26 +116,17 @@ async function buildConfirmationStaffEntries(
   const dates = generateDateRange(recruitment.periodStart, recruitment.periodEnd);
   const shopClosedDateSet = new Set(recruitment.shopClosedDates);
   const submissionPattern = recruitment.submissionPattern;
-  // ポジション名は、「くわしく」で作ったシフト（募集の記録が「くわしく」）で、「くわしく」表示で使うポジションが2つ以上あるときだけ伝える。
-  // 数には、削除したあとも勤務が使っているポジションを含める。「シンプル」表示だけが使う「シフト」は数えず、名前も伝えない。
-  // それ以外は、従来どおり時刻だけを伝える。
-  // 確定済みの募集の再送と再確定では、確定した時点のポジションの名前で伝える。
-  // 確定した時点で削除していたポジションの勤務も、写しにある元の名前で伝える。スタッフには削除済みの印を見せない。
-  const positions = await listRecruitmentDetailPositions(ctx, recruitment);
-  // 「くわしく」表示で使うポジションが1件の間は、「シフト」の勤務をその1件の勤務として扱い、続いた勤務を1つの時間にまとめる。
-  // 置き換えるのは文面に使う勤務だけで、前回の通知と比べるための記録には、保存してあるポジションのまま使う。
-  const detailAssignments = projectAssignmentsOntoSoleDetailPosition(assignments, positions);
+  // 通知の文は、休憩もポジション名も添えず、時刻だけを伝える。
+  // 名前を出さないため、時間指定では、ポジションが違っても続いている勤務を1つの時間にまとめる。
+  // まとめるのは文に使う勤務だけで、前回の通知と比べるための記録には、保存してあるポジションのまま使う。
   const displayAssignments =
-    submissionPattern.kind === "time" ? normalizeExactAdjacentTimeAssignments(detailAssignments) : detailAssignments;
+    submissionPattern.kind === "time"
+      ? normalizeExactAdjacentTimeAssignments(
+          assignments.map((assignment) => ({ ...assignment, positionId: NOTIFICATION_TEXT_POSITION_KEY })),
+        )
+      : assignments;
   const projectedAssignments =
     submissionPattern.kind === "time" ? normalizeExactAdjacentTimeAssignments(assignments) : assignments;
-  const positionNameById =
-    recruitment.shiftDetailMode === true && positions.length >= 2
-      ? new Map(positions.map((position) => [position._id, position.name]))
-      : null;
-  // 一覧にないポジションの勤務は、名前を付けたポジションが既定の店舗に限り、シフト表と同じく既定のポジションとして伝える。
-  // 既定が「シフト」の店舗では、「シフト」に入っている勤務は時刻だけを伝える。
-  const defaultPositionName = positions.find((position) => position.isDefault)?.name;
 
   const entries = await Promise.all(
     staffs.map(async (staff) => {
@@ -148,14 +140,10 @@ async function buildConfirmationStaffEntries(
       const assignmentsByDate = new Map<string, AssignmentTime[]>();
       for (const assignment of displayAssignments.filter((a) => a.staffId === staff._id)) {
         const items = assignmentsByDate.get(assignment.date) ?? [];
-        const positionName = positionNameById
-          ? (positionNameById.get(assignment.positionId) ?? defaultPositionName)
-          : undefined;
         items.push({
           startTime: assignment.startTime,
           endTime: assignment.endTime,
           ...(assignment.optionId ? { optionId: assignment.optionId } : {}),
-          ...(positionName ? { positionName } : {}),
         });
         assignmentsByDate.set(assignment.date, items);
       }
