@@ -72,7 +72,7 @@ ApplicationがdataLayerへ追加するイベントは次に限定する。  `web
 | `recruitment_create` | シフト募集の作成に成功したとき | なし。`shop_id`は一覧の絞り込みではなく作成した店舗にする |
 | `shift_confirm` | シフトの確定、または変更の再通知に成功したとき（変更なしの再通知は除く） | `intent`（`confirm`、`resend`）、`detail_mode`（「くわしく」の表示で確定したか）、`used_auto_create`（自動作成した下書きから確定したか。ほかの端末やほかの管理者が自動作成して保存した下書きも含む。表示を切り替えて下書きを消したあとは数えない。再通知では常に`false`） |
 | `shift_confirm_blocked` | 確定前の検証で確定を止めたとき | `reason`（最初の検証エラーのcode）、`count`（エラー件数） |
-| `shift_export` | シフト表のPDFまたはExcelを生成して保存を始めたとき | `format`（`pdf`、`xlsx`） |
+| `shift_export` | シフト表のPDF、Excel、CSVのどれかを生成して保存を始めたとき | `format`（`pdf`、`xlsx`、`csv`） |
 | `shift_auto_create_open` | シフト表で自動作成のダイアログを開いたとき | `reason`（募集期間に必要人数を決めた日が1日もなく、作れる勤務がないなら`requirement_missing`、それ以外は`none`）、`submission_pattern` |
 | `shift_auto_create` | 自動作成が終わったとき（成功、作れるシフトなし、失敗のどれでも1回） | `method`（`rule`、`ai`）、`result`（`created`、`empty`、`failed`）、`reason`（失敗の理由。成功と作れるシフトなしは`none`）、`includes_breaks`（`true`、`false`）、`submission_pattern`、`ai_called`（AIを呼んだか。希望シフトから作った場合と、メモのない募集などで決まった手順の下書きのままにした場合は`false`）、`changed_count`（AIが変えた勤務の件数。一から作る作り方では、AIが作った勤務の件数）、`count`（作った勤務の件数） |
 | `shift_setup_save` | 必要人数設定の保存に成功したとき | `sections`（保存した部分）、`position_count`（保存後の店舗のポジションの数。「シンプル」表示だけが使う「シフト」は数えない） |

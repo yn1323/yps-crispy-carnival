@@ -70,6 +70,10 @@ test.describe("シフト表出力", { tag: ["@e2e-core", "@shift-export"] }, () 
             await expect(exportTab.getByRole("cell", { name: "○", exact: true })).toHaveCount(1);
             await exportPage.download("xlsx");
           });
+          await test.step("CSVを選んでCSVをダウンロードする", async () => {
+            await exportPage.selectCsv();
+            await exportPage.download("csv");
+          });
         },
         cleanup: () => exportTab.close(),
       });

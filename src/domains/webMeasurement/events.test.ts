@@ -76,6 +76,11 @@ describe("Web計測event serializer", () => {
       expected: { format: "xlsx", route_area: "manager" },
     },
     {
+      name: "shift_export",
+      event: { kind: "shift_export", format: "csv", routeFamily: "shift_export" },
+      expected: { format: "csv", route_area: "manager" },
+    },
+    {
       name: "help_search",
       event: { kind: "help_search", hasResults: false, routeFamily: "help_index" },
       expected: { has_results: "false", route_area: "public" },

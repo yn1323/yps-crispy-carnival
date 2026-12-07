@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { buildShiftCsvRows } from "./csv";
 import { buildExportSchedule } from "./script";
 import type { ExportView, ShiftExportData } from "./types";
 import { useExportDownload } from "./useExportDownload";
@@ -13,12 +14,20 @@ export function ShiftExportPage({ data }: { data: ShiftExportData }) {
     () => buildExportSchedule(data, splitPeriod, includeNotes, view),
     [data, splitPeriod, includeNotes, view],
   );
-  const download = useExportDownload(schedule);
+  // 「CSV」は帳票の形（view）に入れない。選んでも帳票の形とチェックの状態を残し、ほかの形へ戻すと元のまま出す。
+  const [isCsvSelected, setIsCsvSelected] = useState(false);
+  const csvRows = useMemo(() => (isCsvSelected ? buildShiftCsvRows(data) : null), [data, isCsvSelected]);
+  const download = useExportDownload(schedule, csvRows);
   return (
     <ShiftExportView
       schedule={schedule}
       download={download}
-      onViewChange={setView}
+      csvRows={csvRows}
+      onCsvSelect={() => setIsCsvSelected(true)}
+      onViewChange={(nextView) => {
+        setIsCsvSelected(false);
+        setView(nextView);
+      }}
       onSplitPeriodChange={setSplitPeriod}
       includeNotes={includeNotes}
       onIncludeNotesChange={setIncludeNotes}

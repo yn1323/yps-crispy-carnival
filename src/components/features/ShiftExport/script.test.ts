@@ -138,6 +138,8 @@ describe("buildExportSchedule", () => {
       expect(result.bodyLineCount).toBe(2);
       expect(getExportFileName(result, "pdf")).toBe("シフトリ駅前店_シフト表_ポジション_2026-08-01_2026-08-31.pdf");
       expect(getExportFileName(result, "xlsx")).toBe("シフトリ駅前店_シフト表_ポジション_2026-08-01_2026-08-31.xlsx");
+      // CSVは形によらず同じ中身なので、形の名前を付けない。
+      expect(getExportFileName(result, "csv")).toBe("シフトリ駅前店_シフト表_2026-08-01_2026-08-31.csv");
     });
 
     it("「ポジション」は、くわしく表示でポジションが2つ以上ある日付選択の募集でだけ選べ、ほかでは一覧にする", () => {
@@ -208,6 +210,7 @@ describe("buildExportSchedule", () => {
     // Excelは日別を選んでいても一覧を出す。
     expect(getExportFileName(daily, "xlsx")).toBe("シフトリ駅前店_シフト表_2026-08-01_2026-08-31.xlsx");
     expect(getExportFileName(overview, "pdf")).toBe("シフトリ駅前店_シフト表_2026-08-01_2026-08-31.pdf");
+    expect(getExportFileName(daily, "csv")).toBe("シフトリ駅前店_シフト表_2026-08-01_2026-08-31.csv");
   });
   it.each([
     ["同じ", "2026-08-01", "2026-08-31", "2026/08/01~08/31 シフトリ駅前店"],

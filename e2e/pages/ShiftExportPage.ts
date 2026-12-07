@@ -14,16 +14,17 @@ export class ShiftExportPage {
     await expect(this.page.getByRole("button", { name: "Excel", exact: true })).toBeEnabled();
   }
 
-  async download(format: "pdf" | "xlsx") {
-    const name = format === "pdf" ? "PDF" : "Excel";
-    const [download] = await Promise.all([
-      this.page.waitForEvent("download"),
-      this.page.getByRole("button", { name, exact: true }).click(),
-    ]);
+  async download(format: "pdf" | "xlsx" | "csv") {
+    const name = { pdf: "PDF", xlsx: "Excel", csv: "CSV" }[format];
+    // 「CSV」を選んでいる間は、形の切り替えと保存の両方に「CSV」のボタンがあるため、切り替えの外のボタンを押す。
+    const button = this.page
+      .getByRole("button", { name, exact: true })
+      .and(this.page.locator('button:not([role="group"][aria-label="出力する形"] button)'));
+    const [download] = await Promise.all([this.page.waitForEvent("download"), button.click()]);
 
     try {
       expect(await download.failure()).toBeNull();
-      expect(download.suggestedFilename()).toMatch(format === "pdf" ? /\.pdf$/ : /\.xlsx$/);
+      expect(download.suggestedFilename()).toMatch(new RegExp(`\\.${format}$`));
       const stream = await download.createReadStream();
       let receivedBytes = 0;
       for await (const chunk of stream) receivedBytes += chunk.length;
@@ -48,6 +49,16 @@ export class ShiftExportPage {
       await expect(row).toContainText(dateText);
       await expect(row).toContainText(staffName);
     }
+  }
+
+  /** 形の切り替えで「CSV」を選ぶと、プレビューがCSVの中身の表になり、保存のボタンが「CSV」だけになる。 */
+  async selectCsv() {
+    await this.page
+      .getByRole("group", { name: "出力する形" })
+      .getByRole("button", { name: "CSV", exact: true })
+      .click();
+    await expect(this.page.getByRole("table", { name: "CSVの中身" })).toBeVisible();
+    await expect(this.page.getByRole("button", { name: "PDF", exact: true })).toHaveCount(0);
   }
 
   async expectHidden() {

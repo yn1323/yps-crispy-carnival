@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, waitFor, within } from "storybook/test";
+import { buildShiftCsvRows } from "./csv";
 import { createDailyExportFixture, createExportFixture } from "./fixtures";
 import { ShiftExportPage } from "./index";
 import { buildExportSchedule } from "./script";
@@ -194,7 +195,7 @@ export const Generating: Story = {
   },
 };
 
-let requestedFormat: "pdf" | "xlsx" | null = null;
+let requestedFormat: "pdf" | "xlsx" | "csv" | null = null;
 export const RetryAfterFailure: Story = {
   parameters: { screenshot: { skip: true } },
   beforeEach: () => {
@@ -222,7 +223,7 @@ export const SaveLink: Story = {
   args: {
     download: {
       ...download,
-      download: { schedule, url: "blob:story-export", fileName: "シフト表.pdf", format: "pdf" },
+      download: { schedule, csvRows: null, url: "blob:story-export", fileName: "シフト表.pdf", format: "pdf" },
     },
   },
   play: async ({ canvasElement }) => {
@@ -415,7 +416,7 @@ export const DateOnlyToggleView: Story = {
       within(group)
         .getAllByRole("button")
         .map((button) => button.textContent),
-    ).toEqual(["一覧", "ポジション"]);
+    ).toEqual(["一覧", "ポジション", "CSV"]);
     await expect(canvas.queryByRole("cell", { name: "キッチン" })).not.toBeInTheDocument();
 
     await userEvent.click(within(group).getByRole("button", { name: "ポジション" }));
@@ -427,15 +428,33 @@ export const DateOnlyToggleView: Story = {
   },
 };
 
-/** シンプル表示か、ポジションが1つ以下の日付選択の募集は、○だけなので、形の切り替えを出さない。 */
-export const DateOnlyHidesViewToggle: Story = {
+/**
+ * シンプル表示か、ポジションが1つ以下の日付選択の募集は、帳票の形が「一覧」だけになる。
+ * 「CSV」はどの募集でも選べるため、「一覧」と「CSV」の切り替えを出す。
+ */
+export const DateOnlyShowsCsvToggle: Story = {
   parameters: { screenshot: { skip: true } },
   render: () => <ShiftExportPage data={dateOnly} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.queryByRole("group", { name: "出力する形" })).not.toBeInTheDocument();
+    const group = canvas.getByRole("group", { name: "出力する形" });
+    await expect(
+      within(group)
+        .getAllByRole("button")
+        .map((button) => button.textContent),
+    ).toEqual(["一覧", "CSV"]);
     await expect(canvas.getByRole("button", { name: "PDF" })).toBeVisible();
     await expect(canvas.getByRole("button", { name: "Excel" })).toBeVisible();
+
+    await userEvent.click(within(group).getByRole("button", { name: "CSV" }));
+
+    const csv = await canvas.findByRole("table", { name: "CSVの中身" });
+    await expect(
+      within(csv)
+        .getAllByRole("row")
+        .slice(1)
+        .map((row) => within(row).getAllByRole("cell")[1].textContent),
+    ).toEqual(["スタッフ 3"]);
   },
 };
 
@@ -446,5 +465,114 @@ export const DailyWithoutWork: Story = {
     await expect(canvas.getByText("勤務が入っている日がありません")).toBeVisible();
     await expect(canvas.getByRole("button", { name: "PDF" })).toBeDisabled();
     await expect(canvas.queryByRole("table")).not.toBeInTheDocument();
+  },
+};
+
+/** ボタンのうち、形の切り替えの外にある保存のボタン。「CSV」という名前のボタンが、切り替えと保存の2つになるためである。 */
+const getSaveButtons = (canvasElement: HTMLElement) => {
+  const group = within(canvasElement).getByRole("group", { name: "出力する形" });
+  return within(canvasElement)
+    .getAllByRole("button")
+    .filter((button) => !group.contains(button));
+};
+
+const csvData = createDailyExportFixture({
+  dateNotes: [{ staffId: "staff-1", date: "2026-08-01", note: "17時以降なら入れます" }],
+});
+
+/** 「CSV」を選んでいる間は、プレビューをCSVの中身の表にし、ボタンを「CSV」だけにし、チェックの項目を出さない。 */
+export const CsvPreview: Story = {
+  args: { schedule: buildExportSchedule(csvData), csvRows: buildShiftCsvRows(csvData) },
+};
+
+export const MobileCsvPreview: Story = {
+  ...CsvPreview,
+  tags: ["vrt-mobile1"],
+  globals: { viewport: { value: "mobile1", isRotated: false } },
+};
+
+/** 勤務が1件もない募集でも、項目名だけのCSVを保存できる。 */
+export const CsvWithoutWork: Story = {
+  args: { schedule: buildExportSchedule(createExportFixture({ assignments: [] })), csvRows: [] },
+  play: async ({ canvasElement }) => {
+    await expect(getSaveButtons(canvasElement).map((button) => button.textContent)).toEqual(["CSV"]);
+    await expect(getSaveButtons(canvasElement)[0]).toBeEnabled();
+  },
+};
+
+export const CsvGenerating: Story = {
+  args: {
+    ...CsvPreview.args,
+    download: { ...download, isGenerating: true, generatingFormat: "csv" },
+  },
+  play: async ({ canvasElement }) => {
+    for (const button of within(canvasElement).getAllByRole("button")) await expect(button).toBeDisabled();
+  },
+};
+
+let requestedCsv = false;
+export const SaveCsv: Story = {
+  parameters: { screenshot: { skip: true } },
+  beforeEach: () => {
+    requestedCsv = false;
+  },
+  args: {
+    ...CsvPreview.args,
+    download: {
+      ...download,
+      generate: async (format) => {
+        requestedCsv = format === "csv";
+      },
+    },
+  },
+  play: async ({ canvasElement }) => {
+    await userEvent.click(getSaveButtons(canvasElement)[0]);
+    await expect(requestedCsv).toBe(true);
+  },
+};
+
+export const ToggleCsv: Story = {
+  parameters: { screenshot: { skip: true } },
+  render: () => <ShiftExportPage data={csvData} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const group = canvas.getByRole("group", { name: "出力する形" });
+    await expect(
+      within(group)
+        .getAllByRole("button")
+        .map((button) => button.textContent),
+    ).toEqual(["一覧", "日別", "CSV"]);
+    await userEvent.click(within(group).getByRole("button", { name: "日別" }));
+    await userEvent.click(canvas.getByRole("checkbox", { name: "連絡事項も出力する" }));
+
+    await userEvent.click(within(group).getByRole("button", { name: "CSV" }));
+
+    await expect(within(group).getByRole("button", { name: "CSV" })).toHaveAttribute("aria-pressed", "true");
+    await expect(within(group).getByRole("button", { name: "日別" })).toHaveAttribute("aria-pressed", "false");
+    const csv = await canvas.findByRole("table", { name: "CSVの中身" });
+    await expect(
+      within(csv)
+        .getAllByRole("row")
+        .map((row) => row.textContent),
+    ).toEqual([
+      "日付スタッフ名開始終了休憩",
+      "2026/08/01田中 花子17:0022:00",
+      "2026/08/01伊藤 健17:0022:00",
+      "2026/08/01高橋 美咲11:0020:0016:00-16:30",
+      "2026/08/01鈴木 太郎10:0015:00",
+      "2026/08/01佐藤 一郎09:0017:0012:00-13:00",
+      "2026/08/03山本 さくら10:0018:00",
+    ]);
+    await expect(canvas.queryByRole("region", { name: "シフト表プレビュー" })).not.toBeInTheDocument();
+    await expect(getSaveButtons(canvasElement).map((button) => button.textContent)).toEqual(["CSV"]);
+    await expect(canvas.queryByRole("checkbox")).not.toBeInTheDocument();
+
+    // ほかの形へ戻すと、選んでいた形とチェックの状態のまま出す。
+    await userEvent.click(within(group).getByRole("button", { name: "日別" }));
+
+    await waitFor(() => expect(canvas.getAllByRole("table", { name: "勤務" })).toHaveLength(2));
+    await expect(canvas.getByRole("checkbox", { name: "連絡事項も出力する" })).toBeChecked();
+    await expect(canvas.getByRole("table", { name: "連絡事項" })).toBeVisible();
+    await expect(getSaveButtons(canvasElement).map((button) => button.textContent)).toEqual(["PDF"]);
   },
 };

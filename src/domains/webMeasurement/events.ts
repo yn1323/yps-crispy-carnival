@@ -36,7 +36,7 @@ export type ViewportClass = "mobile" | "desktop";
 export type SetupKind = "first" | "additional";
 export type SubmissionPatternKind = "time" | "dateOnly" | "shiftType";
 export type MeasuredPageSection = "pricing";
-export type ShiftExportFormat = "pdf" | "xlsx";
+export type ShiftExportFormat = "pdf" | "xlsx" | "csv";
 export type CheckoutPlan = "standard" | "pro";
 export const securityCheckIssueReasons = [
   "stalled",

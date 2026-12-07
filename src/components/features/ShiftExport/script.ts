@@ -181,15 +181,22 @@ export function getExportNotesTitle(schedule: ExportSchedule): string {
   return `${getExportTitle(schedule)} 連絡事項`;
 }
 
-export function getExportFileName(schedule: ExportSchedule, format: "pdf" | "xlsx"): string {
+export function getExportFileName(schedule: ExportSchedule, format: "pdf" | "xlsx" | "csv"): string {
   const shopName =
     schedule.shopName
       .replace(/[\\/:*?"<>|\p{Cc}\p{Cf}]/gu, "_")
       .trim()
       .slice(0, 60) || "店舗";
   // Excelは日別を出さないため、日別の名前はPDFにだけ付ける。ポジションはPDFとExcelの両方に付ける。
+  // CSVは形によらず同じ中身なので、前に選んでいた形の名前を付けない。
   const view =
-    schedule.view === "daily" && format === "pdf" ? "_日別" : schedule.view === "positions" ? "_ポジション" : "";
+    format === "csv"
+      ? ""
+      : schedule.view === "daily" && format === "pdf"
+        ? "_日別"
+        : schedule.view === "positions"
+          ? "_ポジション"
+          : "";
   return `${shopName}_シフト表${view}_${schedule.periodStart}_${schedule.periodEnd}.${format}`;
 }
 
