@@ -54,7 +54,7 @@ export const ConfirmShiftContent = ({
   staffingItems = [],
   onSelect,
 }: Props) => (
-  <Stack gap={4}>
+  <Stack gap={5}>
     {description && (
       <Text fontSize="sm" lineHeight="tall" color="gray.600">
         {description}
@@ -64,6 +64,7 @@ export const ConfirmShiftContent = ({
     {changes.length > 0 && (
       <CheckSection
         title="シフトが変わったスタッフ"
+        tone="change"
         countLabel={`${changes.length}名`}
         items={changes}
         getKey={(item) => item.staffId}
@@ -95,6 +96,7 @@ export const ConfirmShiftContent = ({
     {requestMismatches.length > 0 && (
       <CheckSection
         title="希望外の勤務"
+        tone="requestMismatch"
         countLabel={`${requestMismatches.length}名`}
         items={requestMismatches}
         getKey={(item) => item.staffId}
@@ -118,6 +120,7 @@ export const ConfirmShiftContent = ({
     {staffingItems.length > 0 && (
       <CheckSection
         title="時間帯人数とポジション"
+        tone="staffing"
         items={groupStaffingItemsByDate(staffingItems)}
         getKey={(day) => day.date}
         moreLabel={(count) => `ほか${count}日分を見る`}
@@ -189,8 +192,16 @@ const UnsubmittedNotice = ({ names }: { names: readonly string[] }) => {
 // 初めに出す件数。残りは「ほか○名を見る」で同じ確認の中に開く。
 const INITIAL_VISIBLE_COUNT = 3;
 
+// 見出しの帯の地と文字の色。シフト表の印と同じ系統にする（変更は緑、希望外は橙、人が足りない時間帯は赤）。
+const SECTION_TONE_STYLES = {
+  change: { bg: "teal.50", color: "teal.800" },
+  requestMismatch: { bg: "orange.50", color: "orange.800" },
+  staffing: { bg: "red.50", color: "red.800" },
+} as const;
+
 const CheckSection = <T,>({
   title,
+  tone,
   countLabel,
   items,
   getKey,
@@ -198,6 +209,7 @@ const CheckSection = <T,>({
   renderItem,
 }: {
   title: string;
+  tone: keyof typeof SECTION_TONE_STYLES;
   countLabel?: string;
   items: readonly T[];
   getKey: (item: T) => string;
@@ -218,8 +230,9 @@ const CheckSection = <T,>({
 
   return (
     <Box as="section" aria-labelledby={titleId}>
-      <Flex align="baseline" gap={2} mb={1.5}>
-        <Text as="h3" id={titleId} fontSize="sm" fontWeight={800} color="gray.800">
+      {/* まとまりの始まりが分かるよう、見出しを薄い地の帯にし、ダイアログの本文の左右の余白まで伸ばす。行の幅は変えない。 */}
+      <Flex align="baseline" gap={2} mx={-6} px={6} py={2} bg={SECTION_TONE_STYLES[tone].bg}>
+        <Text as="h3" id={titleId} fontSize="sm" fontWeight={800} color={SECTION_TONE_STYLES[tone].color}>
           {title}
         </Text>
         {countLabel && (
@@ -228,14 +241,7 @@ const CheckSection = <T,>({
           </Text>
         )}
       </Flex>
-      <Box
-        ref={listRef}
-        as="ul"
-        aria-labelledby={titleId}
-        listStyleType="none"
-        borderTopWidth="1px"
-        borderColor="gray.200"
-      >
+      <Box ref={listRef} as="ul" aria-labelledby={titleId} listStyleType="none">
         {visibleItems.map((item) => (
           <Box as="li" key={getKey(item)} borderBottomWidth="1px" borderColor="gray.200">
             {renderItem(item)}

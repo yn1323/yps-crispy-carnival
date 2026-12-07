@@ -10,8 +10,9 @@ const meta = {
     layout: "padded",
   },
   decorators: [
+    // ダイアログの本文と同じ左右の余白にし、見出しの帯を枠の端まで伸ばす。
     (Story) => (
-      <Box bg="white" borderWidth="1px" borderColor="border.muted" borderRadius="lg" p={4} maxW="480px">
+      <Box bg="white" borderWidth="1px" borderColor="border.muted" borderRadius="lg" px={6} py={4} maxW="480px">
         <Story />
       </Box>
     ),
