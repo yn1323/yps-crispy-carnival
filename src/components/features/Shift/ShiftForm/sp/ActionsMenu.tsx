@@ -33,7 +33,8 @@ export function ActionsMenu({
   const isBusy = isSavingDraft || isConfirming;
   const triggerRef = useRef<HTMLButtonElement>(null);
   const returnExportFocus = useRef(false);
-  const label = `保存・${isConfirmed ? "変更を通知" : "確定"}${exportAction ? "・出力" : ""}`;
+  // エクスポートはボタンの名前に入れず、開いたメニューの項目にだけ置く。幅の狭い画面で上の行が折れないようにするためである。
+  const label = `保存・${isConfirmed ? "変更を通知" : "確定"}`;
   const confirmLabel = isConfirmed ? "変更を通知" : "シフトを確定";
 
   return (
@@ -154,7 +155,7 @@ export function ActionsMenu({
                 <Menu.Separator />
                 <Menu.Item
                   value="export"
-                  aria-label="PDF・Excel出力"
+                  aria-label="エクスポート"
                   aria-describedby={`${descriptionId}-export`}
                   disabled={isBusy || exportAction.isDisabled}
                   onClick={
@@ -172,7 +173,7 @@ export function ActionsMenu({
                 >
                   <LuFileDown aria-hidden />
                   <Stack gap={1} minW={0}>
-                    <Menu.ItemText fontWeight="semibold">PDF・Excel出力</Menu.ItemText>
+                    <Menu.ItemText fontWeight="semibold">エクスポート</Menu.ItemText>
                     <Text id={`${descriptionId}-export`} fontSize="xs" color="fg.muted" whiteSpace="normal">
                       表示中のシフトの出力画面を別タブで開きます
                     </Text>

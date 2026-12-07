@@ -367,7 +367,7 @@ export const AppOrganizationScopedActionsOpen: Story = {
     const canvas = within(canvasElement);
     const screen = within(canvasElement.ownerDocument.body);
 
-    await userEvent.click(await canvas.findByRole("button", { name: "保存・確定・出力" }));
+    await userEvent.click(await canvas.findByRole("button", { name: "保存・確定" }));
     const menu = await screen.findByRole("menu");
     await waitFor(() => expect(menu).toBeVisible());
   },
@@ -379,13 +379,13 @@ export const AppOrganizationScopedDesktop: Story = {
   render: renderAppShiftBoard,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    const exportButton = await canvas.findByRole("button", { name: "PDF・Excel（別タブで開きます）" });
+    const exportButton = await canvas.findByRole("button", { name: "エクスポート（別タブで開きます）" });
     const saveButton = await canvas.findByRole("button", { name: "下書き保存" });
 
     await expect(exportButton).toBeEnabled();
-    // 下書き保存のすぐ右に、PDF・Excelを置く。
+    // 下書き保存のすぐ右に、エクスポートを置く。
     await expect(saveButton.nextElementSibling).toBe(exportButton);
-    await expect(within(exportButton).getByText("PDF・Excel")).toBeVisible();
+    await expect(within(exportButton).getByText("エクスポート")).toBeVisible();
   },
 };
 
@@ -685,7 +685,7 @@ export const AppConfirmDialogMobile: Story = {
     const canvas = within(canvasElement);
     const screen = within(canvasElement.ownerDocument.body);
 
-    await userEvent.click(await canvas.findByRole("button", { name: "保存・確定・出力" }));
+    await userEvent.click(await canvas.findByRole("button", { name: "保存・確定" }));
     await userEvent.click(await screen.findByRole("menuitem", { name: "シフトを確定" }));
 
     await expect(await screen.findByRole("dialog", { name: "シフトを確定しますか？" })).toBeInTheDocument();

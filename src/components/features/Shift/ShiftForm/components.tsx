@@ -599,7 +599,7 @@ export const ExportButton = ({ onClick, isDisabled }: ShiftFormExportAction) => 
     variant="outline"
     onClick={onClick}
     disabled={isDisabled}
-    aria-label="PDF・Excel（別タブで開きます）"
+    aria-label="エクスポート（別タブで開きます）"
     h={{ base: "28px", lg: "32px" }}
     minW={{ base: "28px", lg: "auto" }}
     px={{ base: 2, lg: 3 }}
@@ -608,7 +608,7 @@ export const ExportButton = ({ onClick, isDisabled }: ShiftFormExportAction) => 
       <LuFileDown focusable="false" />
     </Icon>
     <Text as="span" display={{ base: "none", lg: "inline" }}>
-      PDF・Excel
+      エクスポート
     </Text>
   </Button>
 );

@@ -52,7 +52,7 @@ export function DisplaySettingsMenu({
   return (
     <Menu.Root positioning={{ placement: "bottom-end", gutter: 8 }}>
       <Menu.Trigger asChild>
-        {/* 文字と高さはヘッダーの「PDF・Excel」ボタンにそろえる。 */}
+        {/* 文字と高さはヘッダーの「エクスポート」ボタンにそろえる。 */}
         <Button
           type="button"
           size="sm"

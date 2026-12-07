@@ -95,13 +95,13 @@ export const HiddenWhenConfirmed: Story = {
   },
 };
 
-/** 閲覧専用では、PDF・Excelのボタンだけを出し、自動作成のボタンを出さない。 */
+/** 閲覧専用では、エクスポートのボタンだけを出し、自動作成のボタンを出さない。 */
 export const HiddenWhenReadOnly: Story = {
   args: { initialShifts: emptyShifts, isReadOnly: true, exportAction: { onClick: () => {}, isDisabled: false } },
   globals: desktopGlobals,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(await canvas.findByRole("button", { name: /^PDF・Excel/ })).toBeInTheDocument();
+    await expect(await canvas.findByRole("button", { name: /^エクスポート/ })).toBeInTheDocument();
     await expect(canvas.queryByRole("button", { name: "自動作成" })).not.toBeInTheDocument();
   },
 };

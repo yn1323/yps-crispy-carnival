@@ -22,15 +22,15 @@ export class ShiftBoardPage {
     await expect(this.page.getByRole("button", { name: /変更を通知/ })).toBeVisible();
   }
 
-  /** スマートフォンのシフト表は、保存と確定を「保存・確定・出力」メニューへまとめている。 */
+  /** スマートフォンのシフト表は、保存と確定とエクスポートを「保存・確定」メニューへまとめている。 */
   async confirmFromMobileMenu() {
-    await this.page.getByRole("button", { name: "保存・確定・出力", exact: true }).click();
+    await this.page.getByRole("button", { name: "保存・確定", exact: true }).click();
     await this.page.getByRole("menuitem", { name: "シフトを確定", exact: true }).click();
     const dialog = this.page.getByRole("dialog", { name: "シフトを確定しますか？" });
     await expect(dialog).toBeVisible();
     await dialog.getByRole("button", { name: "確定する", exact: true }).click();
     await expect(this.page.getByText("シフトを確定しました")).toBeVisible();
-    await expect(this.page.getByRole("button", { name: "保存・変更を通知・出力", exact: true })).toBeVisible();
+    await expect(this.page.getByRole("button", { name: "保存・変更を通知", exact: true })).toBeVisible();
   }
 
   /** 日付選択の週表で、スタッフの行の連絡事項列に、その日付と提出されたメモが並ぶことを確認する。 */

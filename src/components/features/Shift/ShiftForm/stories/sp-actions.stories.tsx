@@ -57,7 +57,7 @@ export const SelectActions: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const screen = within(canvasElement.ownerDocument.body);
-    const trigger = await canvas.findByRole("button", { name: "保存・確定・出力" });
+    const trigger = await canvas.findByRole("button", { name: "保存・確定" });
     const result = canvas.getByRole("status", { name: "操作結果" });
 
     await expect(canvas.getByRole("heading", { level: 1, name: "1/23" })).toBeInTheDocument();
@@ -82,7 +82,7 @@ export const SelectActions: Story = {
     await waitFor(() => expect(trigger).toHaveAttribute("aria-expanded", "false"));
 
     await userEvent.click(trigger);
-    await userEvent.click(await screen.findByRole("menuitem", { name: "PDF・Excel出力" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "エクスポート" }));
     await expect(result).toHaveTextContent("下書き保存：1回、確定・再送：1回、出力：1回");
     await waitFor(() => expect(trigger).toHaveAttribute("aria-expanded", "false"));
   },
@@ -93,7 +93,7 @@ export const ResendConfirmedShift: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const screen = within(canvasElement.ownerDocument.body);
-    const trigger = await canvas.findByRole("button", { name: "保存・変更を通知・出力" });
+    const trigger = await canvas.findByRole("button", { name: "保存・変更を通知" });
 
     await userEvent.click(trigger);
     await userEvent.click(await screen.findByRole("menuitem", { name: "変更を通知" }));
@@ -114,7 +114,7 @@ export const ResendShowsChangedStaffCount: Story = {
     const canvas = within(canvasElement);
     const screen = within(canvasElement.ownerDocument.body);
 
-    await userEvent.click(await canvas.findByRole("button", { name: "保存・変更を通知・出力" }));
+    await userEvent.click(await canvas.findByRole("button", { name: "保存・変更を通知" }));
 
     await expect(await screen.findByRole("menuitem", { name: "変更を通知" })).toHaveAccessibleDescription(
       "編集内容を保存し、対象スタッフへ通知します シフトが変わったスタッフ 2名",
@@ -127,10 +127,10 @@ export const ExportUnavailable: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const screen = within(canvasElement.ownerDocument.body);
-    const trigger = await canvas.findByRole("button", { name: "保存・確定・出力" });
+    const trigger = await canvas.findByRole("button", { name: "保存・確定" });
 
     await userEvent.click(trigger);
-    const exportItem = await screen.findByRole("menuitem", { name: "PDF・Excel出力" });
+    const exportItem = await screen.findByRole("menuitem", { name: "エクスポート" });
     await expect(exportItem).toHaveAttribute("aria-disabled", "true");
     await userEvent.click(exportItem);
     await expect(canvas.getByRole("status", { name: "操作結果" })).toHaveTextContent(
@@ -146,7 +146,7 @@ export const ExportUnavailable: Story = {
 const expectBlockedActions: NonNullable<Story["play"]> = async ({ canvasElement }) => {
   const canvas = within(canvasElement);
   const screen = within(canvasElement.ownerDocument.body);
-  const trigger = await canvas.findByRole("button", { name: "保存・確定・出力" });
+  const trigger = await canvas.findByRole("button", { name: "保存・確定" });
 
   await expect(trigger).toBeDisabled();
   await userEvent.click(trigger);
@@ -171,11 +171,11 @@ export const ReadOnlyExport: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
 
-    await userEvent.click(await canvas.findByRole("button", { name: "PDF・Excel（別タブで開きます）" }));
+    await userEvent.click(await canvas.findByRole("button", { name: "エクスポート（別タブで開きます）" }));
     await expect(canvas.getByRole("status", { name: "操作結果" })).toHaveTextContent(
       "下書き保存：0回、確定・再送：0回、出力：1回",
     );
-    await expect(canvas.queryByRole("button", { name: "保存・確定・出力" })).not.toBeInTheDocument();
+    await expect(canvas.queryByRole("button", { name: "保存・確定" })).not.toBeInTheDocument();
   },
 };
 
@@ -183,13 +183,13 @@ export const KeyboardExport: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const screen = within(canvasElement.ownerDocument.body);
-    const trigger = await canvas.findByRole("button", { name: "保存・確定・出力" });
+    const trigger = await canvas.findByRole("button", { name: "保存・確定" });
     trigger.focus();
     await userEvent.keyboard("{ArrowDown}");
     const menu = await screen.findByRole("menu");
     await waitFor(() => expect(menu).toHaveFocus());
     await userEvent.keyboard("{End}");
-    const exportItem = screen.getByRole("menuitem", { name: "PDF・Excel出力" });
+    const exportItem = screen.getByRole("menuitem", { name: "エクスポート" });
     await waitFor(() => expect(menu).toHaveAttribute("aria-activedescendant", exportItem.id));
     await userEvent.keyboard("{Enter}");
     await waitFor(() =>

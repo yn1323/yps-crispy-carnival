@@ -568,7 +568,7 @@ const Shell = ({
                 />
               ) : (
                 <>
-                  {/* 自動作成、下書き保存、PDF・Excel、確定の順に並べる。 */}
+                  {/* 自動作成、下書き保存、エクスポート、確定の順に並べる。 */}
                   {canAutoCreate && <AutoCreateButton onClick={openAutoCreate} />}
                   {!isReadOnly && <SaveButton compact={compact} isSaving={isSavingDraft} onClick={onSaveDraft} />}
                   {exportAction && <ExportButton {...exportAction} />}
