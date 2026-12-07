@@ -269,7 +269,7 @@ export const PCNewcomerOnlyConfirm: Story = {
       within(list)
         .getAllByRole("button")
         .map((item) => item.getAttribute("aria-label")),
-    ).toEqual(["1/21(水) 10:00〜11:00 見習いだけ、14:00〜18:00 見習いだけ。この日へ移動"]);
+    ).toEqual(["1/21(水) 10:00〜11:00 見習いのみ、14:00〜18:00 見習いのみ。この日へ移動"]);
     await expect(dialog.getByRole("button", { name: "確定する" })).toBeEnabled();
   },
 };
@@ -579,7 +579,7 @@ export const ConfirmedChangeOpensDay: Story = {
 
     await waitFor(() => expect(notifyButton).toHaveAccessibleDescription("シフトが変わったスタッフ 2名"));
     await userEvent.click(notifyButton);
-    const dialog = await screen.findByRole("dialog", { name: "変更したスタッフに通知しますか？" });
+    const dialog = await screen.findByRole("dialog", { name: "確定してスタッフに通知しますか？" });
     await userEvent.click(within(dialog).getByRole("button", { name: /^高橋翔太 1\/23\(金\) 休みから10:00-15:00/ }));
 
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
@@ -602,7 +602,7 @@ const requestMismatchData = toUpcomingData({
   ],
 });
 
-/** 確定の前の確認で、希望と違う勤務の行を押すと、確認を閉じてその日の日別を開く。 */
+/** 確定の前の確認で、希望外の勤務の行を押すと、確認を閉じてその日の日別を開く。 */
 export const PCRequestMismatchOpensDay: Story = {
   name: "PC Request Mismatch Opens Day",
   args: { data: requestMismatchData },

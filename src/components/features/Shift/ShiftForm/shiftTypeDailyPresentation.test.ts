@@ -56,7 +56,6 @@ const build = (
     isConfirmedDisplay?: boolean;
     usesPositionColors?: boolean;
     positions?: Array<{ id: string; isDeleted?: boolean; originalName?: string }>;
-    hasNote?: (staffId: string) => boolean;
     changedStaffIds?: ReadonlySet<string>;
   } = {},
 ) =>
@@ -300,7 +299,7 @@ describe("buildShiftTypeDailyPresentation", () => {
 
     expect(presentation.rows.map((row) => row.staffName)).toEqual(["森 莉子", "山口 美月"]);
     expect(presentation.rows[1].cells[0]).toMatchObject({ dot: "orange", noticeTexts: ["希望時間外に勤務あり"] });
-    expect(presentation.restGroup).toMatchObject({ label: "休み希望 4人", namesLabel: "中村・高橋・伊藤・ほか1人" });
+    expect(presentation.restGroup?.label).toBe("休み希望 4人");
     expect(presentation.restGroup?.rows.map((row) => row.staffName)).toEqual([
       "中村 さくら",
       "高橋　翔",
@@ -309,28 +308,13 @@ describe("buildShiftTypeDailyPresentation", () => {
     ]);
   });
 
-  it("休み希望でも、その日の連絡事項がある人は、まとめずに通常の行へ出す", () => {
-    const presentation = build([staff("a", "中村 さくら"), staff("b", "高橋 翔")], [], {
-      hasNote: (staffId) => staffId === "a",
-    });
-
-    expect(presentation.rows.map((row) => row.staffName)).toEqual(["中村 さくら"]);
-    expect(presentation.restGroup).toMatchObject({ label: "休み希望 1人", namesLabel: "高橋" });
-  });
-
   it("休み希望でも、その日に前回の通知からシフトが変わった人は、まとめずに通常の行へ出す", () => {
     const presentation = build([staff("a", "中村 さくら"), staff("b", "高橋 翔")], [], {
       changedStaffIds: new Set(["a"]),
     });
 
     expect(presentation.rows.map((row) => row.staffName)).toEqual(["中村 さくら"]);
-    expect(presentation.restGroup).toMatchObject({ label: "休み希望 1人", namesLabel: "高橋" });
-  });
-
-  it("休み希望の人が3人以下なら、「ほか」を付けない", () => {
-    const presentation = build([staff("a", "中村 さくら"), staff("b", "高橋 翔")], []);
-
-    expect(presentation.restGroup).toMatchObject({ label: "休み希望 2人", namesLabel: "中村・高橋" });
+    expect(presentation.restGroup?.rows.map((row) => row.staffName)).toEqual(["高橋 翔"]);
   });
 
   it("スタッフ向けの確定シフトでは、希望の輪、点、未提出、休み希望のまとまりを出さない", () => {

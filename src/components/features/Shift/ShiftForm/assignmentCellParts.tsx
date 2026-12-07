@@ -190,7 +190,7 @@ export const FoldedStaffGroupToggle = ({
   isOpen,
   onToggle,
 }: {
-  group: { label: string; namesLabel: string };
+  group: { label: string };
   isOpen: boolean;
   onToggle: () => void;
 }) => (
@@ -219,11 +219,6 @@ export const FoldedStaffGroupToggle = ({
     <Text as="span" textStyle="sm" fontWeight={600} flexShrink={0}>
       {group.label}
     </Text>
-    {!isOpen && (
-      <Text as="span" textStyle="xs" color="gray.500" truncate>
-        {group.namesLabel}
-      </Text>
-    )}
   </chakra.button>
 );
 

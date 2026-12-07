@@ -78,7 +78,10 @@ export const TimeConfirmed: Story = {
   globals: mobileGlobals,
 };
 
-/** 確定後に変えた日と人。日付の左上と頭文字の丸の右上に緑の点を出す。人数はメニューの中だけに出す。 */
+/**
+ * 確定後に変えた日と人。日付の左上と頭文字の丸の右上に緑の点を出し、名前の右に変更ありのアイコンを出す。
+ * 人数はメニューの中だけに出す。
+ */
 export const TimeConfirmedWithChanges: Story = {
   name: "Confirmed With Changes",
   args: {
@@ -94,6 +97,25 @@ export const TimeConfirmedWithChanges: Story = {
     }),
   },
   globals: mobileGlobals,
+};
+
+/** 変更ありのアイコンは、シフトが変わった人にだけ出す。タップすると「変更あり」と出し、カードの編集は開かない。 */
+export const ChangeIconShowsLabelOnTap: Story = {
+  name: "Change Icon Shows Label On Tap",
+  args: TimeConfirmedWithChanges.args,
+  globals: mobileGlobals,
+  parameters: { screenshot: { skip: true } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const icons = await canvas.findAllByRole("button", { name: "変更あり" });
+    // 1/21に変わったのは、Aさん、Bさん、Fさんの3人。
+    await expect(icons).toHaveLength(3);
+
+    await userEvent.click(icons[0]);
+    const popover = await within(canvasElement.ownerDocument.body).findByRole("dialog");
+    await expect(popover).toHaveTextContent("変更あり");
+    await expect(within(canvasElement.ownerDocument.body).getAllByRole("dialog")).toHaveLength(1);
+  },
 };
 
 // 確認事項（ワーニング）: SP日別でのDateRailバッジ＋スタッフカード/行の理由アイコン
@@ -127,7 +149,7 @@ export const ValidationWarningIconInteractive: Story = {
   },
 };
 
-/** 休み希望の人は、下に「休み希望 2人」としてたたむ。連絡事項のある人は「休み」に、未提出の人は「未提出」に出したままにする。 */
+/** 休み希望の人は、連絡事項があっても、下に「休み希望 3人」としてたたむ。未提出の人は「未提出」に出したままにする。 */
 export const TimeRestFolded: Story = {
   name: "Rest Folded",
   args: timeRestFoldArgs,
@@ -142,16 +164,17 @@ export const RestFoldInteractive: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const findCard = (staffId: string) => canvasElement.querySelector(`[data-tour="shift-row-${staffId}"]`);
-    const toggle = await canvas.findByRole("button", { name: /^休み希望 2人/ });
+    const toggle = await canvas.findByRole("button", { name: /^休み希望 3人/ });
     await expect(toggle).toHaveAttribute("aria-expanded", "false");
     await expect(findCard("rest1")).toBeNull();
-    // 連絡事項のある休み希望の人（伊藤さん）と、未提出の人（Cさん）は、たたまない。
-    await expect(findCard("rest3")).not.toBeNull();
+    // 連絡事項のある休み希望の人（伊藤さん）も、たたむ。未提出の人（Cさん）は、たたまない。
+    await expect(findCard("rest3")).toBeNull();
     await expect(findCard("staff3")).not.toBeNull();
 
     await userEvent.click(toggle);
     await waitFor(() => expect(findCard("rest1")).not.toBeNull());
     await expect(findCard("rest2")).not.toBeNull();
+    await expect(findCard("rest3")).not.toBeNull();
 
     // 開いたカードをタップすると、勤務を入れる編集シートが開く。
     await userEvent.click(findCard("rest1") as HTMLElement);

@@ -94,6 +94,24 @@ export const TimeConfirmedWithChanges: Story = {
   },
 };
 
+/** 頭文字の丸の緑の点にマウスを乗せると、点の上に「変更あり」と出す。 */
+export const ChangeDotShowsTooltipOnHover: Story = {
+  name: "Change Dot Shows Tooltip On Hover",
+  args: TimeConfirmedWithChanges.args,
+  parameters: { screenshot: { skip: true } },
+  play: async ({ canvasElement }) => {
+    const dot = await waitFor(() => {
+      const element = canvasElement.querySelector<HTMLElement>(
+        '[data-tour="shift-row-staff1"] [data-confirmation-change-dot]',
+      );
+      if (!element) throw new Error("緑の点が見つからない");
+      return element;
+    });
+    await userEvent.hover(dot.parentElement as HTMLElement);
+    await expect(await within(canvasElement.ownerDocument.body).findByRole("tooltip")).toHaveTextContent("変更あり");
+  },
+};
+
 // 確定前バリデーションエラー: パネル＋DateRailバッジ＋該当行ハイライトの統合表示
 export const TimeWithValidationErrors: Story = {
   name: "With Validation Errors",
@@ -114,10 +132,37 @@ export const TimeValidationErrorJump: Story = {
   },
 };
 
-// 確認事項（ワーニング）: DateRailオレンジバッジ＋スタッフ名セルの理由アイコン
+// 確認事項（ワーニング）: DateRailオレンジバッジ＋勤務のバーの右上の橙の点
 export const TimeWithValidationWarnings: Story = {
   name: "With Validation Warnings",
   args: validationWarningArgs,
+};
+
+/** 確認事項は名前の横ではなく、勤務のバーの右上の橙の点で示し、マウスを乗せると理由を出す。名前の横に「休み希望」は出さない。 */
+export const WarningDotShowsReasonsOnHover: Story = {
+  name: "Warning Dot Shows Reasons On Hover",
+  args: validationWarningArgs,
+  parameters: { screenshot: { skip: true } },
+  play: async ({ canvasElement }) => {
+    const findElement = (selector: string) =>
+      waitFor(() => {
+        const element = canvasElement.querySelector<HTMLElement>(selector);
+        if (!element) throw new Error(`${selector}が見つからない`);
+        return element;
+      });
+    await userEvent.click(await findElement('[data-date-chip="2026-01-21"]'));
+    const row = await findElement('[data-tour="shift-row-staff1"]');
+
+    // 確認事項のボタンは、勤務のバーの点の1つだけになる。
+    const [dot, ...others] = await within(row).findAllByRole("button", { name: "確認事項1件" });
+    await expect(others).toEqual([]);
+    await expect(dot.querySelector('[data-assignment-dot="orange"]')).not.toBeNull();
+    await userEvent.hover(dot);
+    await expect(await within(canvasElement.ownerDocument.body).findByRole("tooltip")).toHaveTextContent(
+      "確認事項希望時間外にシフトを設定",
+    );
+    await expect(within(row).queryByText("休み希望")).not.toBeInTheDocument();
+  },
 };
 
 // エラーと確認事項が同時にあるとき（エラーパネル＋ワーニングのバッジ/理由アイコン）
@@ -193,7 +238,7 @@ export const WithoutDateNotesHidesNoteColumn: Story = {
   },
 };
 
-/** 休み希望の人は、表の下に「休み希望 2人」としてたたむ。連絡事項のある人と未提出の人は、たたまない。 */
+/** 休み希望の人は、連絡事項があっても、表の下に「休み希望 3人」としてたたむ。未提出の人は、たたまない。 */
 export const TimeRestFolded: Story = {
   name: "Rest Folded",
   args: timeRestFoldArgs,
@@ -206,19 +251,19 @@ export const RestFoldInteractive: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const findRow = (staffId: string) => canvasElement.querySelector(`[data-tour="shift-row-${staffId}"]`);
-    const toggle = await canvas.findByRole("button", { name: /^休み希望 2人/ });
+    const toggle = await canvas.findByRole("button", { name: /^休み希望 3人/ });
     await expect(toggle).toHaveAttribute("aria-expanded", "false");
-    await expect(toggle).toHaveTextContent("中村・高橋");
     await expect(findRow("rest1")).toBeNull();
     await expect(findRow("rest2")).toBeNull();
-    // 連絡事項のある休み希望の人（伊藤さん）と、未提出の人（Cさん）は、たたまない。
-    await expect(findRow("rest3")).not.toBeNull();
+    // 連絡事項のある休み希望の人（伊藤さん）も、たたむ。未提出の人（Cさん）は、たたまない。
+    await expect(findRow("rest3")).toBeNull();
     await expect(findRow("staff3")).not.toBeNull();
 
     await userEvent.click(toggle);
     await expect(toggle).toHaveAttribute("aria-expanded", "true");
     await waitFor(() => expect(findRow("rest1")).not.toBeNull());
     await expect(findRow("rest2")).not.toBeNull();
+    await expect(findRow("rest3")).not.toBeNull();
     // 開いた行は、まとまりの見出しより下に並ぶ。
     await expect(
       toggle.compareDocumentPosition(findRow("rest1") as Element) & Node.DOCUMENT_POSITION_FOLLOWING,

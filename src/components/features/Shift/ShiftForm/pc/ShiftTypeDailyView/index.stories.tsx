@@ -320,7 +320,7 @@ export const WorkPositionPickerInteractive: Story = {
   },
 };
 
-/** 担当外のポジションへ入れると、橙の点と理由が付く。名前の右にも確認事項のアイコンが出て、マウスを載せると勤務パターン名を付けた理由が出る。 */
+/** 担当外のポジションへ入れると、橙の点と理由が付く。点にマウスを載せると理由が出る。名前の右には確認事項のアイコンを出さない。 */
 export const DetailUnavailablePositionInteractive: Story = {
   name: "Detail Unavailable Position Interactive",
   args: detailArgs,
@@ -336,10 +336,13 @@ export const DetailUnavailablePositionInteractive: Story = {
     const assigned = await canvas.findByRole("button", { name: "鈴木 次郎 早番 勤務あり" });
     await expect(assigned).toHaveAccessibleDescription("希望時間外に勤務あり、担当外のポジション");
     const row = assigned.closest("tr") as HTMLElement;
-    await userEvent.hover(await within(row).findByRole("button", { name: "確認事項2件" }));
+    await expect(within(row).queryByRole("button", { name: /^確認事項\d+件$/ })).not.toBeInTheDocument();
+    const dot = assigned.querySelector<HTMLElement>('[data-assignment-dot="orange"]');
+    await expect(dot).not.toBeNull();
+    await userEvent.hover(dot?.parentElement as HTMLElement);
     const tooltip = await within(canvasElement.ownerDocument.body).findByRole("tooltip");
-    await expect(tooltip).toHaveTextContent("早番：希望時間外に勤務あり");
-    await expect(tooltip).toHaveTextContent("早番：担当外のポジション");
+    await expect(tooltip).toHaveTextContent("希望時間外に勤務あり");
+    await expect(tooltip).toHaveTextContent("担当外のポジション");
   },
 };
 

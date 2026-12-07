@@ -2,17 +2,16 @@ import { Box, chakra, Flex, Text } from "@chakra-ui/react";
 import { useAtomValue, useSetAtom } from "jotai";
 import { useState } from "react";
 import { FoldedStaffGroupToggle, PositionStaffingCount } from "../../assignmentCellParts";
-import { Avatar, ShiftFormScrollEnd, StaffWarningIcon } from "../../components";
+import { Avatar, ShiftFormScrollEnd } from "../../components";
 import { ShiftStaffNoteIcon, useAllShiftDateNotes, useShiftDateNotes } from "../../dateNotes";
 import { useLockedDailyStaffOrder } from "../../hooks/useLockedDailyStaffOrder";
 import { useRestoreRememberedWorkPosition } from "../../hooks/useRestoreRememberedWorkPosition";
 import { useShiftTypeDailyPresentation } from "../../hooks/useShiftTypeDailyPresentation";
-import {
-  type ShiftTypeDailyCellPresentation,
-  type ShiftTypeDailyOptionPresentation,
-  type ShiftTypeDailyRowPresentation,
-  type ShiftTypeStaffingPresentation,
-  toShiftTypeWarningMessages,
+import type {
+  ShiftTypeDailyCellPresentation,
+  ShiftTypeDailyOptionPresentation,
+  ShiftTypeDailyRowPresentation,
+  ShiftTypeStaffingPresentation,
 } from "../../shiftTypeDailyPresentation";
 import {
   activePositionsAtom,
@@ -280,8 +279,6 @@ const StaffCell = ({
             未提出
           </Text>
         )}
-        {/* セルの右上の点と同じ確認事項を、名前の右でもまとめて知らせる。 */}
-        <StaffWarningIcon messages={toShiftTypeWarningMessages(row)} />
         {/* 連絡事項の列を表示設定で隠したときだけ、名前の横のアイコンで知らせる。 */}
         {note && <ShiftStaffNoteIcon notes={[{ date, note }]} hasNoteColumn={hasNoteColumn} />}
       </Flex>

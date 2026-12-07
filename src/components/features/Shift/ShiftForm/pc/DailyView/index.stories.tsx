@@ -629,6 +629,37 @@ export const DetailBreakResizeDeleteInteractive: Story = {
   },
 };
 
+/**
+ * 確認事項の点は、勤務のバーの右上の角に重ねる。点の上でもカーソルは「？」にせず、バーの端と同じ形にする。
+ * 点の上から押しても、バーの端を伸ばす操作になる。
+ */
+export const DetailWarningDotKeepsResizeInteractive: Story = {
+  name: "Detail Warning Dot Keeps Resize Interactive",
+  args: {
+    ...detailArgs,
+    validationWarnings: [
+      { code: "OUTSIDE_REQUESTED_TIME", date: WEEKDAY, staffId: "staff1", message: "希望時間外に勤務あり" },
+    ],
+  },
+  globals: desktopGlobals,
+  parameters: { screenshot: { skip: true } },
+  play: async ({ canvasElement }) => {
+    // Aさんはホールの10:00〜18:00。点は18:00の端の上に重なる。
+    const row = await findRow(canvasElement, "staff1");
+    const timeline = row.lastElementChild as HTMLElement;
+    const dot = await within(row).findByRole("button", { name: "確認事項1件" });
+    const user = userEvent.setup();
+
+    await user.pointer({ target: dot, coords: pointAt(row, "18:00") });
+    await waitFor(() => expect(getComputedStyle(dot).cursor).toBe("ew-resize"));
+
+    await user.pointer({ keys: "[MouseLeft>]", target: dot, coords: pointAt(row, "18:00") });
+    await user.pointer({ target: timeline, coords: pointAt(row, "19:00") });
+    await user.pointer({ keys: "[/MouseLeft]", target: timeline, coords: pointAt(row, "19:00") });
+    await waitFor(() => expect(row).toHaveTextContent("10:00–19:00"));
+  },
+};
+
 /** 勤務を縮めて休憩が勤務の外に出たあとで、勤務を伸ばし直しても、消えた休憩は戻らない。 */
 export const DetailShrinkThenExtendInteractive: Story = {
   name: "Detail Shrink Then Extend Interactive",

@@ -88,12 +88,13 @@ export const PositionDialogInteractive: Story = {
     await userEvent.click(await canvas.findByRole("button", { name: "小林 悠斗 12/2(水) 勤務なし" }));
     const unrequested = await canvas.findByRole("button", { name: "小林 悠斗 12/2(水) 勤務あり、製造" });
     await expect(unrequested.querySelector("[data-assignment-dot]")).toBeNull();
-    await expect(await canvas.findByRole("button", { name: /^休み希望 3人/ })).toBeInTheDocument();
+    // 入れても、その日を開いている間はまとまりに残す。
+    await expect(canvas.getByRole("button", { name: /^休み希望 4人/ })).toBeInTheDocument();
     await expect(
       within(unrequested.closest("li") as HTMLElement).getByRole("button", { name: "確認事項1件" }),
     ).toBeInTheDocument();
 
-    // モーダルには点の理由を出す。「削除」で割り当てを外すと、たたんだまとまりへ戻る。
+    // モーダルには点の理由を出す。「削除」で割り当てを外しても、まとまりのまま勤務なしに戻る。
     await userEvent.click(unrequested);
     const unrequestedDialog = await body.findByRole("dialog", { name: "小林 悠斗" });
     await expect(unrequestedDialog).toHaveTextContent("希望時間外に勤務あり");
@@ -124,15 +125,21 @@ export const RowOrderInteractive: Story = {
     const note = await canvas.findByText(/^短めの時間だと助かります。.*16時には出たいです$/);
     await expect(note).toHaveAttribute("data-clarity-mask", "true");
 
-    // 希望のない人へ入れると、まとまりから出て、決めた並び順の位置に入る。ほかの人の並びは変わらない。
+    // 希望のない人へ入れても、その日を開いている間はまとまりに残し、上の並びは変えない。
     await userEvent.click(await canvas.findByRole("button", { name: /^休み希望 4人/ }));
     await userEvent.click(await canvas.findByRole("button", { name: "山本 拓海 12/2(水) 勤務なし" }));
     await canvas.findByRole("button", { name: "山本 拓海 12/2(水) 勤務あり、販売" });
-    await expect(getNames().slice(0, 6)).toEqual([...initialNames, "山本 拓海"]);
+    await expect(canvas.getByRole("button", { name: /^休み希望 4人/ })).toBeInTheDocument();
+    await expect(getNames().slice(0, 5)).toEqual(initialNames);
 
     // 定休日は、リストを出さない。
     await userEvent.click(canvasElement.querySelector('[data-date-chip="2026-12-03"]') as HTMLElement);
     await expect(await canvas.findByText("この日は店舗の定休日のため、割当を編集できません。")).toBeInTheDocument();
     await expect(getNames()).toEqual([]);
+
+    // その日を開き直すと、入れた人はまとまりから出て、決めた並び順の位置に入る。ほかの人の並びは変わらない。
+    await selectSecondDay(canvasElement);
+    await expect(await canvas.findByRole("button", { name: /^休み希望 3人/ })).toBeInTheDocument();
+    await expect(getNames().slice(0, 6)).toEqual([...initialNames, "山本 拓海"]);
   },
 };

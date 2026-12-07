@@ -424,7 +424,7 @@ describe("formatConfirmationAssignments", () => {
     ).toBe("10:00-12:00 ホール / 12:00-15:00 キッチン");
   });
 
-  it("パターン選択は勤務パターンの名前で書き、日付選択は「出勤」と書く", () => {
+  it("パターン選択は勤務パターンの名前だけで書き、日付選択は「出勤」と書く", () => {
     const shiftType: ConfirmationLabelContext = {
       pattern: { kind: "shiftType", options: [{ id: "early", name: "早番", startTime: "09:00", endTime: "15:00" }] },
       positionNameById: null,
@@ -432,7 +432,14 @@ describe("formatConfirmationAssignments", () => {
 
     expect(
       formatConfirmationAssignments([work("2026-12-11", "09:00", "15:00", { optionId: "early" })], shiftType),
-    ).toBe("早番（09:00-15:00）");
+    ).toBe("早番");
+    // 名前の分からない勤務パターンの勤務だけ、時間で書く。
+    expect(
+      formatConfirmationAssignments(
+        [work("2026-12-11", "15:00", "21:00", { optionId: "removed" }), work("2026-12-11", "09:00", "15:00")],
+        shiftType,
+      ),
+    ).toBe("早番 / 15:00-21:00");
     expect(
       formatConfirmationAssignments([work("2026-12-11", "09:00", "15:00")], {
         pattern: { kind: "dateOnly" },

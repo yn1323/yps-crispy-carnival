@@ -1,7 +1,6 @@
 import { useAtomValue } from "jotai";
-import { useMemo } from "react";
+import { useCallback, useMemo } from "react";
 import { indexShiftsByStaffId } from "@/src/domains/shift/shiftLookup";
-import { useAllShiftDateNotes } from "../dateNotes";
 import { buildShiftTypeDailyPresentation, buildShiftTypeStaffingPresentation } from "../shiftTypeDailyPresentation";
 import { useDayStaffingView } from "../staffingParts";
 import {
@@ -12,6 +11,7 @@ import {
   shiftsForSelectedDateAtom,
   usesPositionColorsAtom,
 } from "../stores";
+import { toFoldedStaffIds, useFoldedStaffIdsWhileOpen } from "./useFoldedStaffIdsWhileOpen";
 
 /** パターン選択の日別の表（PCとスマートフォン）に出す、選んでいる日の内容。 */
 export const useShiftTypeDailyPresentation = () => {
@@ -20,8 +20,6 @@ export const useShiftTypeDailyPresentation = () => {
   const sortedStaffs = useAtomValue(dailySortedStaffsAtom);
   const selectedDate = useAtomValue(selectedDateAtom);
   const usesPositionColors = useAtomValue(usesPositionColorsAtom);
-  // たたむ人の判定は、表示設定で変わらないよう、すべての連絡事項で行う。
-  const allDateNotes = useAllShiftDateNotes();
   // 人数と過不足を出す日（くわしく表示の営業日）だけ値が入る。シンプル表示、定休日、スタッフ向けの確定シフトではnullになる。
   const staffingView = useDayStaffingView(selectedDate);
   // 前回の通知からシフトが変わった人は、休み希望でもまとめない。
@@ -30,8 +28,8 @@ export const useShiftTypeDailyPresentation = () => {
   const { submissionPattern, positions } = config;
   const isConfirmedDisplay = config.displayMode === "confirmed";
 
-  const presentation = useMemo(
-    () =>
+  const buildPresentation = useCallback(
+    (foldedStaffIds?: ReadonlySet<string>) =>
       buildShiftTypeDailyPresentation({
         submissionPattern,
         shifts: shiftsForDate,
@@ -40,21 +38,24 @@ export const useShiftTypeDailyPresentation = () => {
         isConfirmedDisplay,
         usesPositionColors,
         positions,
-        hasNote: (staffId) => allDateNotes.getNote(staffId, selectedDate) !== undefined,
         changedStaffIds,
+        foldedStaffIds,
       }),
     [
-      allDateNotes,
       changedStaffIds,
       isConfirmedDisplay,
       positions,
-      selectedDate,
       shiftsForDate,
       sortedStaffs,
       submissionPattern,
       usesPositionColors,
     ],
   );
+  // 「休み希望」にまとめる人は、その日を開いたときに決め、開いている間は勤務を入れても外しても動かさない。
+  const foldedStaffIds = useFoldedStaffIdsWhileOpen([selectedDate, isConfirmedDisplay], () =>
+    toFoldedStaffIds(buildPresentation().restGroup?.rows),
+  );
+  const presentation = useMemo(() => buildPresentation(foldedStaffIds), [buildPresentation, foldedStaffIds]);
   const staffing = useMemo(
     () =>
       staffingView

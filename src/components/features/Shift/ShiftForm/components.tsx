@@ -12,7 +12,7 @@ import {
   VisuallyHidden,
 } from "@chakra-ui/react";
 import { createContext, type KeyboardEvent, type ReactNode, type SyntheticEvent, useContext, useId } from "react";
-import { LuCircleCheck, LuFileDown, LuSave, LuSend, LuTriangleAlert } from "react-icons/lu";
+import { LuCircleCheck, LuFileDown, LuPencil, LuSave, LuSend, LuTriangleAlert } from "react-icons/lu";
 import { Button } from "@/src/components/ui/Button";
 import { Tooltip } from "@/src/components/ui/tooltip";
 import type { StaffType, ViewMode } from "@/src/domains/shift/types";
@@ -192,6 +192,61 @@ export const StaffIconTip = ({
   );
 };
 
+const WarningTipContent = ({ messages }: { messages: string[] }) => (
+  <Stack gap={1}>
+    <Text textStyle="xs" fontWeight={700}>
+      確認事項
+    </Text>
+    {messages.map((message, index) => (
+      <Text key={`${message}-${index}`} textStyle="xs" lineHeight={1.6}>
+        {message}
+      </Text>
+    ))}
+  </Stack>
+);
+
+/**
+ * PCの時間指定で、勤務のバーの右上に重ねる確認事項の橙の点。マウスを乗せるかフォーカスすると理由を出す。
+ * パターン選択と日付選択のピルの点と同じ見た目にする。名前の横には確認事項のアイコンを出さない。
+ * バーの端を伸ばす操作を優先するため、カーソルは行で決めたものを受け継ぎ、マウスの操作も止めずに行へ渡す。
+ */
+export const WorkNoticeDot = ({ messages }: { messages: string[] }) => {
+  if (messages.length === 0) return null;
+
+  return (
+    <Tooltip
+      showArrow
+      openDelay={80}
+      // 点の下のバーや隣の行を隠さないよう、点の上に出す。
+      positioning={{ placement: "top" }}
+      contentProps={{ maxW: "280px", bg: "gray.800", color: "white" }}
+      content={<WarningTipContent messages={messages} />}
+    >
+      <Box
+        role="button"
+        tabIndex={0}
+        aria-label={`確認事項${messages.length}件`}
+        display="inline-flex"
+        alignItems="center"
+        justifyContent="center"
+        boxSize="16px"
+        borderRadius="full"
+        cursor="inherit"
+        _focusVisible={{ outline: "2px solid", outlineColor: "orange.400", outlineOffset: "1px" }}
+      >
+        <Box
+          as="span"
+          boxSize="8px"
+          borderRadius="full"
+          bg="orange.400"
+          boxShadow="0 0 0 1.5px white"
+          data-assignment-dot="orange"
+        />
+      </Box>
+    </Tooltip>
+  );
+};
+
 export const StaffWarningIcon = ({ messages, openOn = "hover" }: { messages: string[]; openOn?: "hover" | "tap" }) => {
   if (messages.length === 0) return null;
 
@@ -199,18 +254,7 @@ export const StaffWarningIcon = ({ messages, openOn = "hover" }: { messages: str
     <StaffIconTip
       label={`確認事項${messages.length}件`}
       openOn={openOn}
-      content={
-        <Stack gap={1}>
-          <Text textStyle="xs" fontWeight={700}>
-            確認事項
-          </Text>
-          {messages.map((message, index) => (
-            <Text key={`${message}-${index}`} textStyle="xs" lineHeight={1.6}>
-              {message}
-            </Text>
-          ))}
-        </Stack>
-      }
+      content={<WarningTipContent messages={messages} />}
       iconStyle={{
         color: "orange.600",
         bg: "orange.50",
@@ -232,7 +276,7 @@ export const StaffWarningIcon = ({ messages, openOn = "hover" }: { messages: str
 };
 
 /** 前回スタッフに通知した内容から変わった日と人に出す、緑の点の説明。PCではマウスを乗せると出す。 */
-export const CONFIRMATION_CHANGE_LABEL = "前回の通知から変わっています";
+export const CONFIRMATION_CHANGE_LABEL = "変更あり";
 const CONFIRMATION_CHANGE_DOT_BG = "teal.600";
 
 /**
@@ -271,35 +315,74 @@ export const Avatar = ({
   staff: StaffType;
   size?: number;
   isChanged?: boolean;
-}) => (
-  <Box
-    position="relative"
-    title={isChanged ? CONFIRMATION_CHANGE_LABEL : undefined}
-    style={{
-      width: size,
-      height: size,
-      borderRadius: "50%",
-      background: "#f4f4f5",
-      color: "#52525b",
-      display: "flex",
-      alignItems: "center",
-      justifyContent: "center",
-      // Avatar initials scale with the configured avatar box size.
-      fontSize: Math.round(size * 0.42),
-      fontWeight: 600,
-      flexShrink: 0,
-    }}
-  >
-    {staff.name.slice(0, 1)}
-    {isChanged && <ConfirmationAvatarDot />}
-  </Box>
-);
+}) => {
+  const avatar = (
+    <Box
+      position="relative"
+      style={{
+        width: size,
+        height: size,
+        borderRadius: "50%",
+        background: "#f4f4f5",
+        color: "#52525b",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        // Avatar initials scale with the configured avatar box size.
+        fontSize: Math.round(size * 0.42),
+        fontWeight: 600,
+        flexShrink: 0,
+      }}
+    >
+      {staff.name.slice(0, 1)}
+      {isChanged && <ConfirmationAvatarDot />}
+    </Box>
+  );
+  if (!isChanged) return avatar;
+
+  // 緑の点と頭文字の丸にマウスを乗せると、確認事項の点と同じ形のツールチップで、点の上に「変更あり」と出す。
+  return (
+    <Tooltip
+      showArrow
+      openDelay={80}
+      positioning={{ placement: "top" }}
+      contentProps={{ bg: "gray.800", color: "white" }}
+      content={<Text textStyle="xs">{CONFIRMATION_CHANGE_LABEL}</Text>}
+    >
+      {avatar}
+    </Tooltip>
+  );
+};
 
 /**
  * 頭文字の丸がない表（スマートフォンのパターン選択と日付選択）で、名前の左上に重ねる点。名前の開始位置は変えない。
  * 名前の文字は長い名前を省略するために外側を隠すので、点は名前を囲む要素（`position: relative`）の先頭に置く。
  */
 export const ConfirmationNameDot = () => <ConfirmationChangeDot placement={{ top: "-3px", left: "-9px" }} size={7} />;
+
+/**
+ * スマートフォンで、前回スタッフに通知した内容からシフトが変わった人の名前の右に出すアイコン。
+ * マウスを乗せられないため、緑の点に加えてアイコンを出し、タップすると「変更あり」と出す。点と同じ緑で塗り、連絡事項のアイコンと見分ける。
+ */
+export const ConfirmationChangeIcon = () => (
+  <StaffIconTip
+    label={CONFIRMATION_CHANGE_LABEL}
+    openOn="tap"
+    content={<Text textStyle="xs">{CONFIRMATION_CHANGE_LABEL}</Text>}
+    iconStyle={{
+      color: "white",
+      bg: CONFIRMATION_CHANGE_DOT_BG,
+      transitionProperty: "colors",
+      transitionDuration: "faster",
+      _active: { bg: "teal.700", transitionDuration: "0ms" },
+      _focusVisible: { outline: "2px solid", outlineColor: "teal.600", outlineOffset: "1px" },
+    }}
+  >
+    <Icon boxSize={3}>
+      <LuPencil aria-hidden />
+    </Icon>
+  </StaffIconTip>
+);
 
 /** 頭文字の丸の右上に重ねる点。白い縁で丸と分ける。 */
 export const ConfirmationAvatarDot = () => (

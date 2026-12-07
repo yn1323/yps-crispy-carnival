@@ -172,6 +172,8 @@ const DayRow = ({ row, onDateTap }: { row: OverviewDayRowViewModel; onDateTap: (
 
 const DayStaffList = ({ rows }: { rows: OverviewStaffRowViewModel[] }) => {
   const detailMode = useAtomValue(detailModeAtom);
+  // 休憩の印は、スタッフ向けの確定シフトだけに出す。シフトを作る管理者の一覧では出さない。
+  const showsBreak = useAtomValue(shiftConfigAtom).displayMode === "confirmed";
 
   if (!detailMode) {
     return (
@@ -190,7 +192,7 @@ const DayStaffList = ({ rows }: { rows: OverviewStaffRowViewModel[] }) => {
     );
   }
 
-  // くわしく表示: 名前の横に熟練度、時刻の左に休憩の印、下の行にポジションを出す。
+  // くわしく表示: 名前の横に熟練度、時刻の左に休憩の印（スタッフ向けの確定シフトだけ）、下の行にポジションを出す。
   return (
     <Stack gap="6px">
       {rows.map((staff) => (
@@ -202,7 +204,7 @@ const DayStaffList = ({ rows }: { rows: OverviewStaffRowViewModel[] }) => {
               </Box>
             </Flex>
             {/* 時刻の右端をそろえるため、休憩の印は時刻の左に置く。 */}
-            <BreakMark shift={staff.shift} compact />
+            {showsBreak && <BreakMark shift={staff.shift} compact />}
             <Box color="teal.700" fontWeight={600} fontVariantNumeric="tabular-nums">
               {staff.assignedTimeLabel}
             </Box>

@@ -126,10 +126,10 @@ describe("buildShiftTypeCells", () => {
 });
 
 describe("isShiftTypeRestRequestWithoutWork", () => {
-  const isRest = (target: ShiftData | undefined, staff = submitted, hasNote = false) =>
-    isShiftTypeRestRequestWithoutWork({ shift: target, staff, hasNote });
+  const isRest = (target: ShiftData | undefined, staff = submitted) =>
+    isShiftTypeRestRequestWithoutWork({ shift: target, staff });
 
-  it("提出済みで希望も割り当ても連絡事項もない人だけを、休み希望としてまとめる", () => {
+  it("提出済みで希望も割り当てもない人だけを、休み希望としてまとめる", () => {
     expect(isRest(shift([], []))).toBe(true);
     expect(isRest(undefined)).toBe(true);
   });
@@ -138,9 +138,5 @@ describe("isShiftTypeRestRequestWithoutWork", () => {
     expect(isRest(shift([], [segment(EARLY)]))).toBe(false);
     expect(isRest(shift(["early"], []))).toBe(false);
     expect(isRest(shift([], []), { isSubmitted: false })).toBe(false);
-  });
-
-  it("休み希望でも、その日の連絡事項がある人は、まとめない", () => {
-    expect(isRest(shift([], []), submitted, true)).toBe(false);
   });
 });

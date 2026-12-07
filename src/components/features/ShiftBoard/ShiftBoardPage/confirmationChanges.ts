@@ -1,7 +1,7 @@
 import type { Id } from "@/convex/_generated/dataModel";
 import { normalizeExactAdjacentTimeAssignments } from "@/convex/_lib/shiftAssignmentNormalization";
 import type { ShiftAssignmentCore } from "@/convex/_lib/shiftAssignmentValidators";
-import { buildShiftTimeLabel } from "@/convex/_lib/time";
+import { buildShiftTimeLabel, formatShiftClockTimeRange, timeToMinutes } from "@/convex/_lib/time";
 import {
   canonicalizeConfirmationSnapshotAssignments,
   normalizeConfirmationSnapshotAssignments,
@@ -233,19 +233,42 @@ export const intersectConfirmationChanges = (
 
 export const REST_LABEL = "休み";
 
-/** 変更前と変更後の書き方を決める値。スタッフに届く確定通知と同じ書き方にする。 */
+type ShiftTypeOption = { id: string; name: string; startTime: string; endTime: string };
+
+/** 変更前と変更後の書き方を決める値。スタッフに届く確定通知と同じ書き方にし、パターン選択だけは勤務パターンの名前で書く。 */
 export type ConfirmationLabelContext = {
-  pattern:
-    | { kind: "time" }
-    | { kind: "dateOnly" }
-    | { kind: "shiftType"; options: ReadonlyArray<{ id: string; name: string; startTime: string; endTime: string }> };
+  pattern: { kind: "time" } | { kind: "dateOnly" } | { kind: "shiftType"; options: ReadonlyArray<ShiftTypeOption> };
   /** 「くわしく」で作ったシフトで、ポジションが2つ以上ある店舗だけ渡す。勤務の後ろにポジション名を添える。 */
   positionNameById: ReadonlyMap<Id<"positions">, string> | null;
   /** 一覧にないポジションの勤務に添える、既定のポジションの名前。 */
   defaultPositionName?: string;
 };
 
-/** 1日分の勤務を、確定通知と同じ書き方で書く。勤務がなければ「休み」。確定通知と同じく、休憩は書かない。 */
+/**
+ * パターン選択の勤務を、勤務パターンの名前だけで書く（「早番 / 遅番」）。
+ * 時間は名前で分かるため書かない。名前の分からない勤務だけ時間で書く。
+ */
+export const formatShiftTypeNames = (
+  assignments: ReadonlyArray<{ startTime: string; endTime: string; optionId?: string; positionName?: string }>,
+  options: ReadonlyArray<ShiftTypeOption>,
+): string => {
+  const optionById = new Map(options.map((option) => [option.id, option]));
+  return [...assignments]
+    .sort((a, b) => timeToMinutes(a.startTime) - timeToMinutes(b.startTime))
+    .map((assignment) => {
+      const option = assignment.optionId
+        ? optionById.get(assignment.optionId)
+        : options.find((item) => item.startTime === assignment.startTime && item.endTime === assignment.endTime);
+      const label = option?.name ?? formatShiftClockTimeRange(assignment.startTime, assignment.endTime, "-");
+      return assignment.positionName ? `${label} ${assignment.positionName}` : label;
+    })
+    .join(" / ");
+};
+
+/**
+ * 1日分の勤務を書く。時間指定と日付選択は確定通知と同じ書き方にし、パターン選択は勤務パターンの名前だけにする。
+ * 勤務がなければ「休み」。確定通知と同じく、休憩は書かない。
+ */
 export const formatConfirmationAssignments = (
   assignments: readonly ShiftAssignmentCore[],
   context: ConfirmationLabelContext,
@@ -259,21 +282,19 @@ export const formatConfirmationAssignments = (
           assignments.map((assignment) => ({ ...assignment, positionId: assignments[0].positionId })),
         )
       : assignments;
-  const label = buildShiftTimeLabel(
-    displayAssignments.map((assignment) => {
-      const positionName = positionNameById
-        ? (positionNameById.get(assignment.positionId) ?? defaultPositionName)
-        : undefined;
-      return {
-        startTime: assignment.startTime,
-        endTime: assignment.endTime,
-        ...(assignment.optionId ? { optionId: assignment.optionId } : {}),
-        ...(positionName ? { positionName } : {}),
-      };
-    }),
-    pattern.kind === "shiftType" ? { kind: "shiftType", options: [...pattern.options] } : pattern,
-  );
-  return label ?? REST_LABEL;
+  const labelAssignments = displayAssignments.map((assignment) => {
+    const positionName = positionNameById
+      ? (positionNameById.get(assignment.positionId) ?? defaultPositionName)
+      : undefined;
+    return {
+      startTime: assignment.startTime,
+      endTime: assignment.endTime,
+      ...(assignment.optionId ? { optionId: assignment.optionId } : {}),
+      ...(positionName ? { positionName } : {}),
+    };
+  });
+  if (pattern.kind === "shiftType") return formatShiftTypeNames(labelAssignments, pattern.options);
+  return buildShiftTimeLabel(labelAssignments, pattern) ?? REST_LABEL;
 };
 
 /** 編集中の1日分の勤務を、変更後と同じ書き方で書く。比べるときと同じ形へそろえてから書く。 */

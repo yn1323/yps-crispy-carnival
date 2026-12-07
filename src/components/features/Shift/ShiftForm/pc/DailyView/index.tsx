@@ -79,7 +79,7 @@ export const DailyView = () => {
           </Flex>
         ) : (
           <Box flex={1} minH={0} overflow="hidden">
-            <ShiftGrid onShiftClick={handleShiftClick} onStaffNameClick={() => {}} />
+            <ShiftGrid onShiftClick={handleShiftClick} />
           </Box>
         )}
       </Flex>

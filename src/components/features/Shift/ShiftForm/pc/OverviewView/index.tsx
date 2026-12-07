@@ -27,6 +27,8 @@ export const OverviewView = ({ weekStart = "mon" }: OverviewViewProps) => {
   const setViewMode = useSetAtom(viewModeAtom);
   const detailMode = useAtomValue(detailModeAtom);
   const { dates, holidays, isReadOnly, staffs } = config;
+  // 休憩の印は、スタッフ向けの確定シフトだけに出す。シフトを作る管理者の一覧では出さない。
+  const showsBreak = config.displayMode === "confirmed";
 
   const weeks = useMemo(
     () => buildOverviewWeeks({ dates, weekStart, holidays, isReadOnly, staffs, shifts, warningCounts }),
@@ -58,6 +60,7 @@ export const OverviewView = ({ weekStart = "mon" }: OverviewViewProps) => {
               onToggle={() => setOpen({ ...open, [wi]: !isOpen })}
               onDateClick={handleDateClick}
               detailMode={detailMode}
+              showsBreak={showsBreak}
             />
           );
         })}
@@ -72,7 +75,7 @@ type WeekCardProps = WeekTableProps & {
   onToggle: () => void;
 };
 
-const WeekCard = ({ week, isOpen, onToggle, onDateClick, detailMode }: WeekCardProps) => {
+const WeekCard = ({ week, isOpen, onToggle, onDateClick, detailMode, showsBreak }: WeekCardProps) => {
   return (
     <Box
       bg="white"
@@ -114,7 +117,7 @@ const WeekCard = ({ week, isOpen, onToggle, onDateClick, detailMode }: WeekCardP
         </Box>
       </Flex>
 
-      {isOpen && <WeekTable week={week} onDateClick={onDateClick} detailMode={detailMode} />}
+      {isOpen && <WeekTable week={week} onDateClick={onDateClick} detailMode={detailMode} showsBreak={showsBreak} />}
     </Box>
   );
 };
@@ -124,9 +127,11 @@ type WeekTableProps = {
   onDateClick: (iso: string) => void;
   /** くわしく表示かどうか。falseのときは従来の表と同じ内容を出す。 */
   detailMode: boolean;
+  /** 勤務時間の横に休憩の印を出すか。スタッフ向けの確定シフトだけで出す。 */
+  showsBreak: boolean;
 };
 
-const WeekTable = ({ week, onDateClick, detailMode }: WeekTableProps) => (
+const WeekTable = ({ week, onDateClick, detailMode, showsBreak }: WeekTableProps) => (
   <Box>
     <Box as="table" w="100%" textStyle="tableDense" style={{ borderCollapse: "collapse", tableLayout: "fixed" }}>
       <Box as="colgroup">
@@ -247,7 +252,7 @@ const WeekTable = ({ week, onDateClick, detailMode }: WeekTableProps) => (
                     {cell.text}
                   </Box>
                 ) : cell.tone === "assigned" && detailMode ? (
-                  // 勤務時間の横に休憩の印、下にポジションを添える。
+                  // 勤務時間の横に休憩の印（スタッフ向けの確定シフトだけ）、下にポジションを添える。
                   <Flex direction="column" align="center" gap="3px" minW={0}>
                     <Flex align="center" justify="center" gap="4px">
                       <Box
@@ -259,7 +264,7 @@ const WeekTable = ({ week, onDateClick, detailMode }: WeekTableProps) => (
                       >
                         {cell.text}
                       </Box>
-                      <BreakMark shift={cell.breakShift} compact />
+                      {showsBreak && <BreakMark shift={cell.breakShift} compact />}
                     </Flex>
                     {/* ポジションが1つの店舗では、熟練度の印がある日だけ出す。 */}
                     <Flex

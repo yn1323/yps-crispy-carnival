@@ -251,6 +251,12 @@ describe("確定後の変更", () => {
         rows: [{ date: "2099-01-20", dateLabel: "1/20(火)", beforeLabel: "09:00-17:00", afterLabel: "09:00-18:00" }],
       },
     ];
+    // 本文の最初に、通知が届くのは勤務時間を変えたスタッフだけだと書く。
+    expect(result.current.viewModel.confirmDialog).toMatchObject({
+      title: "確定してスタッフに通知しますか？",
+      submitLabel: "確定する",
+      description: "勤務時間を変更したスタッフにのみ通知します",
+    });
     expect(result.current.viewModel.confirmDialog.changes).toEqual(changeList);
 
     mocks.confirm.mockResolvedValue({ status: "scheduled", notifiedStaffCount: 1 });
@@ -261,7 +267,7 @@ describe("確定後の変更", () => {
     // 閉じる動きの間は、通知する前の内容を出し続ける。
     expect(result.current.viewModel.confirmDialog).toMatchObject({
       isOpen: false,
-      title: "変更したスタッフに通知しますか？",
+      title: "確定してスタッフに通知しますか？",
       hasSubmit: true,
       noChangesMessage: null,
       changes: changeList,
@@ -287,9 +293,9 @@ describe("確定後の変更", () => {
     act(() => result.current.intents.onShiftsChange(result.current.viewModel.shiftForm.initialShifts));
     act(() => result.current.intents.onConfirmRequest());
 
-    // 読み込んでいる間は、通知するボタンを押せないようにして読み込み中を出す。
+    // 読み込んでいる間は、「確定する」を押せないようにして読み込み中を出す。
     expect(result.current.viewModel.confirmDialog).toMatchObject({
-      title: "変更したスタッフに通知しますか？",
+      title: "確定してスタッフに通知しますか？",
       hasSubmit: true,
       isCheckingResendTargets: true,
     });
@@ -298,7 +304,7 @@ describe("確定後の変更", () => {
     mocks.shopQuery.mockReturnValue({ staffIds: [staffId] });
     rerender();
     expect(result.current.viewModel.confirmDialog).toMatchObject({
-      title: "変更したスタッフに通知しますか？",
+      title: "確定してスタッフに通知しますか？",
       hasSubmit: true,
       isCheckingResendTargets: false,
       description: "前回の通知が届いていないスタッフに、同じシフトがもう一度届きます",

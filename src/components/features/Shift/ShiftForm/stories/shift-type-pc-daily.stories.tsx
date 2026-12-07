@@ -174,34 +174,44 @@ export const OverlapInteractive: Story = {
   },
 };
 
-/** 休み希望の人は、最初はたたまれている。開いて割り当てると通常の行へ移り、外すとまとまりへ戻る。 */
+/**
+ * 休み希望の人は、最初はたたまれている。開いて割り当てても、その日を開いている間はまとまりに残す。
+ * ほかの日を開いてから戻ると、割り当てた人は通常の行へ移る。外しても、開いている間は通常の行に残す。
+ */
 export const RestGroupInteractive: Story = {
   args: shiftTypeBoardSimpleArgs,
   globals: desktopGlobals,
   parameters: { screenshot: { skip: true } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
+    // 中村さんの行が、「休み希望」の見出しより下（まとまりの中）にあるか。
+    const isInRestGroup = () => {
+      const toggleRow = canvas.getByRole("button", { name: /^休み希望 \d+人/ }).closest("tr") as HTMLElement;
+      const row = canvas.getByRole("row", { name: /中村 さくら/ });
+      return Boolean(toggleRow.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING);
+    };
     const toggle = await canvas.findByRole("button", { name: /^休み希望 4人/ });
     await expect(toggle).toHaveAttribute("aria-expanded", "false");
-    // 見出しの横には、名字を3人分まで出し、残りを「ほか1人」にまとめる。
-    await expect(toggle).toHaveTextContent(
-      /^休み希望 4人(?:伊藤|中村|高橋|山口)(?:・(?:伊藤|中村|高橋|山口)){2}・ほか1人$/,
-    );
     await expect(canvas.queryByRole("row", { name: /中村 さくら/ })).not.toBeInTheDocument();
 
     await userEvent.click(toggle);
     await expect(await canvas.findByRole("row", { name: /中村 さくら/ })).toBeInTheDocument();
 
     await userEvent.click(await canvas.findByRole("button", { name: "中村 さくら 早番 勤務なし" }));
-    // 割り当てた人は通常の行へ移り、まとまりは3人になる。割り当ては希望外として点を付ける。
-    await expect(await canvas.findByRole("button", { name: /^休み希望 3人/ })).toBeInTheDocument();
+    // 割り当てても、まとまりに残す。割り当ては希望外として点を付ける。
     const assigned = await canvas.findByRole("button", { name: "中村 さくら 早番 勤務あり" });
     await expect(assigned).toHaveAccessibleDescription("希望時間外に勤務あり");
-    const rows = canvas.getAllByRole("row").map((row) => row.textContent ?? "");
-    const restIndex = rows.findIndex((text) => text.startsWith("休み希望"));
-    await expect(rows.findIndex((text) => text.startsWith("中村 さくら"))).toBeLessThan(restIndex);
+    await expect(canvas.getByRole("button", { name: /^休み希望 4人/ })).toBeInTheDocument();
+    await expect(isInRestGroup()).toBe(true);
 
-    await userEvent.click(assigned);
-    await expect(await canvas.findByRole("button", { name: /^休み希望 4人/ })).toBeInTheDocument();
+    // ほかの日を開いてから戻ると、割り当てた人は通常の行へ移り、まとまりは3人になる。
+    await userEvent.click(canvasElement.querySelector('[data-date-chip="2026-12-17"]') as HTMLElement);
+    await userEvent.click(canvasElement.querySelector('[data-date-chip="2026-12-16"]') as HTMLElement);
+    await expect(await canvas.findByRole("button", { name: /^休み希望 3人/ })).toBeInTheDocument();
+    await expect(isInRestGroup()).toBe(false);
+
+    await userEvent.click(await canvas.findByRole("button", { name: "中村 さくら 早番 勤務あり" }));
+    await canvas.findByRole("button", { name: "中村 さくら 早番 勤務なし" });
+    await expect(canvas.getByRole("button", { name: /^休み希望 3人/ })).toBeInTheDocument();
   },
 };

@@ -85,13 +85,13 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-/** 勤務時間の下にポジションとそのポジションでの熟練度の印、横に休憩の印、名前に「ドラッグで設定する内容」での熟練度の印を出す。週の計は休憩と隙間を引く。 */
+/** 勤務時間の下にポジションとそのポジションでの熟練度の印、名前に「ドラッグで設定する内容」での熟練度の印を出す。休憩の印は出さないが、週の計は休憩と隙間を引く。 */
 export const Detail: Story = {
   args: detailArgs,
   globals: desktopGlobals,
 };
 
-/** ポジションが1つの店舗では、休憩の印と熟練度の印だけを足す。 */
+/** ポジションが1つの店舗では、熟練度の印だけを足す。 */
 export const DetailSinglePosition: Story = {
   name: "Detail Single Position",
   args: {

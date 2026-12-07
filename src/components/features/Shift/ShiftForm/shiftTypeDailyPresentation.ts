@@ -17,7 +17,6 @@ import {
   type PositionStaffingCountPresentation,
   selectShownStaffingPositions,
 } from "./staffingPresentation";
-import { buildStaffNamesLabel } from "./staffNamesLabel";
 
 // パターン選択の日別の表（PCとスマートフォン）に出す内容。
 // セルは「希望の輪」と「割り当てのピル」の2つの層で示し、色はポジションと状態だけに使う。
@@ -73,8 +72,6 @@ export type ShiftTypeDailyRowPresentation = {
 export type ShiftTypeDailyRestGroupPresentation = {
   /** 「休み希望 4人」 */
   label: string;
-  /** 見出しの横に薄く出す名前。「中村・高橋・伊藤・ほか1人」 */
-  namesLabel: string;
   rows: ShiftTypeDailyRowPresentation[];
 };
 
@@ -104,8 +101,8 @@ export function buildShiftTypeDailyPresentation({
   isConfirmedDisplay,
   usesPositionColors = false,
   positions,
-  hasNote = () => false,
   changedStaffIds,
+  foldedStaffIds,
 }: {
   submissionPattern: ShiftSubmissionPattern;
   shifts: ShiftData[];
@@ -117,10 +114,10 @@ export function buildShiftTypeDailyPresentation({
   usesPositionColors?: boolean;
   /** シフト表へ渡したポジションの一覧。削除済みのポジションの勤務のピルを、打ち消し線で出すために使う。 */
   positions: readonly AssignmentPillPosition[];
-  /** その日の連絡事項がある人か。連絡事項のある休み希望の人は、まとめずに通常の行へ出す。 */
-  hasNote?: (staffId: string) => boolean;
   /** その日に、前回スタッフに通知した内容からシフトが変わった人。休み希望でも、まとめずに通常の行へ出す。 */
   changedStaffIds?: ReadonlySet<string>;
+  /** その日を開いたときに決めた、「休み希望」にまとめる人。渡さなければ、いまの勤務で決める。 */
+  foldedStaffIds?: ReadonlySet<string>;
 }): ShiftTypeDailyPresentation {
   const options = getOrderedShiftTypeOptions(submissionPattern);
   const countsByOptionId = countShiftTypeAssignments(
@@ -154,12 +151,13 @@ export function buildShiftTypeDailyPresentation({
 
   const isRest = (staff: StaffType): boolean =>
     !isConfirmedDisplay &&
-    isShiftTypeRestRequestWithoutWork({
-      shift: shiftByStaffId.get(staff.id),
-      staff,
-      hasNote: hasNote(staff.id),
-      isChanged: changedStaffIds?.has(staff.id),
-    });
+    (foldedStaffIds
+      ? foldedStaffIds.has(staff.id)
+      : isShiftTypeRestRequestWithoutWork({
+          shift: shiftByStaffId.get(staff.id),
+          staff,
+          isChanged: changedStaffIds?.has(staff.id),
+        }));
   const restStaffs = staffs.filter(isRest);
 
   return {
@@ -172,14 +170,7 @@ export function buildShiftTypeDailyPresentation({
       countLabel: `${countsByOptionId.get(option.id) ?? 0}人`,
     })),
     rows: staffs.filter((staff) => !isRest(staff)).map(toRow),
-    restGroup:
-      restStaffs.length > 0
-        ? {
-            label: `休み希望 ${restStaffs.length}人`,
-            namesLabel: buildStaffNamesLabel(restStaffs.map((staff) => staff.name)),
-            rows: restStaffs.map(toRow),
-          }
-        : null,
+    restGroup: restStaffs.length > 0 ? { label: `休み希望 ${restStaffs.length}人`, rows: restStaffs.map(toRow) } : null,
   };
 }
 

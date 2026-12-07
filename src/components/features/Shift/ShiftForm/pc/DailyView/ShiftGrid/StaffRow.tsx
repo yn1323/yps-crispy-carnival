@@ -2,7 +2,7 @@ import { Box, Flex, Text } from "@chakra-ui/react";
 import { memo, type RefObject } from "react";
 import type { MinuteRange } from "@/src/domains/shift/breaks";
 import type { DragMode, LinkedResizeTarget, ShiftData, StaffType, TimeRange } from "@/src/domains/shift/types";
-import { Avatar, IssueDot, issueToneEmphasis, resolveIssueTone, StaffWarningIcon } from "../../../components";
+import { Avatar, IssueDot, issueToneEmphasis, resolveIssueTone } from "../../../components";
 import { ShiftDateNoteText, ShiftStaffNoteIcon } from "../../../dateNotes";
 import { DragPreview } from "./DragPreview";
 import { GridLines } from "./GridLines";
@@ -26,7 +26,6 @@ type StaffRowProps = {
   onRowMouseDown: (e: React.MouseEvent<HTMLDivElement>, staffId: string) => void;
   onRowMouseMoveForCursor: (e: React.MouseEvent<HTMLDivElement>, staffId: string) => void;
   onShiftClick: (shiftId: string, positionId: string | null, e: React.MouseEvent) => void;
-  onStaffNameClick: (staffId: string) => void;
   dragPreview: DragPreviewState;
   /** 選び終えた範囲。メニューを開いている間、この行のバーの上に示す。 */
   selectionRange: MinuteRange | null;
@@ -62,7 +61,6 @@ export const StaffRow = memo(function StaffRow({
   onRowMouseDown,
   onRowMouseMoveForCursor,
   onShiftClick,
-  onStaffNameClick,
   dragPreview,
   selectionRange,
   selectionAnchorRef,
@@ -82,14 +80,7 @@ export const StaffRow = memo(function StaffRow({
 }: StaffRowProps) {
   const tone = resolveIssueTone(hasError, false);
   const emphasis = issueToneEmphasis(tone);
-  const getStatus = () => {
-    if (!staff.isSubmitted) return "not_submitted" as const;
-    const hasRequest = shift ? shift.requestedTime !== null || (shift.requestedTimes?.length ?? 0) > 0 : false;
-    if (hasRequest) return "has_request" as const;
-    return "no_request" as const;
-  };
-
-  const status = getStatus();
+  const isUnsubmitted = !staff.isSubmitted;
 
   const bg = isCurrentStaff ? "blue.50" : "white";
 
@@ -119,33 +110,18 @@ export const StaffRow = memo(function StaffRow({
       >
         {tone && <IssueDot tone={tone} />}
         <Avatar staff={staff} size={24} isChanged={isChanged} />
-        <Flex
-          align="center"
-          gap={2}
-          minW={0}
-          flex={1}
-          cursor={isReadOnly ? "default" : "pointer"}
-          _hover={isReadOnly ? undefined : { color: "teal.600" }}
-          onClick={isReadOnly ? undefined : () => onStaffNameClick(staff.id)}
-        >
+        {/* 名前の横には「未提出」と連絡事項だけを出す。休み希望の文字は出さず、確認事項は勤務のバーの点で出す。 */}
+        <Flex align="center" gap={2} minW={0} flex={1}>
           <Flex direction="column" minW={0} justify="center" lineHeight={1.2}>
-            <Text textStyle="sm" fontWeight={500} color={status === "not_submitted" ? "gray.500" : "gray.800"} truncate>
+            <Text textStyle="sm" fontWeight={500} color={isUnsubmitted ? "gray.500" : "gray.800"} truncate>
               {staff.name}
             </Text>
           </Flex>
-          <Flex align="center" gap={1} ml="auto" flexShrink={0}>
-            {!isReadOnly && status === "no_request" && (
-              <Text color="gray.400" textStyle="2xs" fontWeight={600}>
-                休み希望
-              </Text>
-            )}
-            {!isReadOnly && status === "not_submitted" && (
-              <Text textStyle="2xs" fontWeight={600} style={{ color: "#b45309" }}>
-                未提出
-              </Text>
-            )}
-            <StaffWarningIcon messages={warningMessages} />
-          </Flex>
+          {!isReadOnly && isUnsubmitted && (
+            <Text ml="auto" flexShrink={0} textStyle="2xs" fontWeight={600} style={{ color: "#b45309" }}>
+              未提出
+            </Text>
+          )}
         </Flex>
         {nameNote && noteDate && <ShiftStaffNoteIcon notes={[{ date: noteDate, note: nameNote }]} />}
       </Flex>
@@ -191,6 +167,7 @@ export const StaffRow = memo(function StaffRow({
             currentMinutes={resizeCurrentMinutes}
             linkedTarget={linkedTarget}
             breakResize={breakResize}
+            noticeMessages={warningMessages}
           />
         )}
 

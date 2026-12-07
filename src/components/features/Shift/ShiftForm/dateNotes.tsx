@@ -157,6 +157,9 @@ export const ShiftStaffNoteIcon = ({
       iconStyle={{
         color: "teal.700",
         bg: "teal.50",
+        // 確認事項のアイコンと同じく外枠を付け、白い地でも丸い形が分かるようにする。
+        borderWidth: "1px",
+        borderColor: "teal.500",
         cursor: "default",
         _focusVisible: { outline: "2px solid", outlineColor: "teal.600", outlineOffset: "1px" },
       }}

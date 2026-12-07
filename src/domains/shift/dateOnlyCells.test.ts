@@ -104,20 +104,16 @@ describe("isDateOnlyStaffWithoutRequests", () => {
   const requested = { isRequested: true, segment: null };
   const assigned = { isRequested: false, segment: segment() };
 
-  it("提出済みで、希望も割り当ても連絡事項もない人をまとめる", () => {
-    expect(isDateOnlyStaffWithoutRequests({ staff: submitted, cells: [empty, empty], hasNote: false })).toBe(true);
+  it("提出済みで、希望も割り当てもない人をまとめる", () => {
+    expect(isDateOnlyStaffWithoutRequests({ staff: submitted, cells: [empty, empty] })).toBe(true);
   });
 
   it("1日でも希望か割り当てがある人は、まとめない", () => {
-    expect(isDateOnlyStaffWithoutRequests({ staff: submitted, cells: [empty, requested], hasNote: false })).toBe(false);
-    expect(isDateOnlyStaffWithoutRequests({ staff: submitted, cells: [assigned, empty], hasNote: false })).toBe(false);
-  });
-
-  it("連絡事項のある人は、希望がなくてもまとめない", () => {
-    expect(isDateOnlyStaffWithoutRequests({ staff: submitted, cells: [empty], hasNote: true })).toBe(false);
+    expect(isDateOnlyStaffWithoutRequests({ staff: submitted, cells: [empty, requested] })).toBe(false);
+    expect(isDateOnlyStaffWithoutRequests({ staff: submitted, cells: [assigned, empty] })).toBe(false);
   });
 
   it("未提出の人は、まとめない", () => {
-    expect(isDateOnlyStaffWithoutRequests({ staff: unsubmitted, cells: [empty], hasNote: false })).toBe(false);
+    expect(isDateOnlyStaffWithoutRequests({ staff: unsubmitted, cells: [empty] })).toBe(false);
   });
 });

@@ -136,15 +136,19 @@ describe("buildRequestMismatchList", () => {
     expect(list[0]?.rows.map((row) => row.workLabel)).toEqual(["10:00-15:00 キッチン"]);
   });
 
-  it("パターン選択: 希望した勤務パターンを、勤務と同じ書き方にする", () => {
+  it("パターン選択: 希望も勤務も、勤務パターンの名前だけで書き、時間は書かない", () => {
     const options = [
       { id: "early", name: "早番", startTime: "09:00", endTime: "15:00" },
       { id: "late", name: "遅番", startTime: "15:00", endTime: "21:00" },
+      { id: "night", name: "夜番", startTime: "18:00", endTime: "24:00" },
     ];
     const list = buildRequestMismatchList({
       warnings: [warning("OUTSIDE_REQUESTED_TIME", staffA, "2026-11-23")],
-      shifts: [shift(staffA, "2026-11-23", { requestedShiftTypeOptionIds: ["late"] })],
-      assignments: [work(staffA, "2026-11-23", "09:00", "15:00", { optionId: "early" })],
+      shifts: [shift(staffA, "2026-11-23", { requestedShiftTypeOptionIds: ["night"] })],
+      assignments: [
+        work(staffA, "2026-11-23", "15:00", "21:00", { optionId: "late" }),
+        work(staffA, "2026-11-23", "09:00", "15:00", { optionId: "early" }),
+      ],
       staffNameById,
       labelContext: { pattern: { kind: "shiftType", options }, positionNameById: null },
       defaultPositionId: undefined,
@@ -154,13 +158,13 @@ describe("buildRequestMismatchList", () => {
       {
         date: "2026-11-23",
         dateLabel: "11/23(月)",
-        requestLabel: "遅番（15:00-21:00）",
-        workLabel: "早番（09:00-15:00）",
+        requestLabel: "夜番",
+        workLabel: "早番 / 遅番",
       },
     ]);
   });
 
-  it("担当外のポジションの確認事項は、希望と違う勤務に入れない", () => {
+  it("担当外のポジションの確認事項は、希望外の勤務に入れない", () => {
     const list = buildRequestMismatchList({
       warnings: [warning("POSITION_UNAVAILABLE", staffA, "2026-11-23")],
       shifts: [],
@@ -180,7 +184,7 @@ describe("buildStaffingCheckList", () => {
     { id: "kitchen", name: "キッチン" },
   ];
 
-  it("日付の早い順に並べ、同じ日は、足りない時間帯、見習いだけの時間帯、担当外のポジションの順にする", () => {
+  it("日付の早い順に並べ、同じ日はポジションに関係なく時間の順にし、担当外のポジションを最後に置く", () => {
     const list = buildStaffingCheckList({
       shortagePeriods: [
         {
@@ -204,16 +208,16 @@ describe("buildStaffingCheckList", () => {
 
     expect(list).toEqual([
       {
-        key: "shortage-2026-11-23-hall-12:00",
-        date: "2026-11-23",
-        dateLabel: "11/23(月)",
-        label: "12:00〜13:00 ホールが2人足りない",
-      },
-      {
         key: "newcomer-2026-11-23-hall-09:00",
         date: "2026-11-23",
         dateLabel: "11/23(月)",
-        label: "09:00〜11:00 ホールが見習いだけ",
+        label: "09:00〜11:00 ホール見習いのみ",
+      },
+      {
+        key: "shortage-2026-11-23-hall-12:00",
+        date: "2026-11-23",
+        dateLabel: "11/23(月)",
+        label: "12:00〜13:00 ホール2名不足",
       },
       {
         key: `unavailable-2026-11-23-${staffA}`,
@@ -226,7 +230,7 @@ describe("buildStaffingCheckList", () => {
         key: "shortage-2026-11-24-kitchen-18:00",
         date: "2026-11-24",
         dateLabel: "11/24(火)",
-        label: "18:00〜20:00 キッチンが1人足りない",
+        label: "18:00〜20:00 キッチン1名不足",
       },
     ]);
   });
@@ -242,7 +246,67 @@ describe("buildStaffingCheckList", () => {
       staffNameById,
     });
 
-    expect(list.map((item) => item.label)).toEqual(["12:00〜13:00 1人足りない", "見習いだけ"]);
+    expect(list.map((item) => item.label)).toEqual(["見習いのみ", "12:00〜13:00 1名不足"]);
+  });
+
+  it("同じ日の時間帯は、ポジションの順でなく始まりの早い順にし、同じ始まりは終わりの早い順にする", () => {
+    const list = buildStaffingCheckList({
+      shortagePeriods: [
+        { date: "2026-11-23", positionId: "hall", scope: { kind: "time", start: "11:00", end: "12:00" }, shortage: 1 },
+        { date: "2026-11-23", positionId: "hall", scope: { kind: "time", start: "18:30", end: "21:30" }, shortage: 1 },
+        {
+          date: "2026-11-23",
+          positionId: "kitchen",
+          scope: { kind: "time", start: "06:00", end: "11:00" },
+          shortage: 1,
+        },
+        {
+          date: "2026-11-23",
+          positionId: "kitchen",
+          scope: { kind: "time", start: "11:00", end: "11:30" },
+          shortage: 3,
+        },
+      ],
+      newcomerOnlyPeriods: [
+        { date: "2026-11-23", positionId: "hall", scope: { kind: "time", start: "13:30", end: "14:30" } },
+      ],
+      warnings: [],
+      positions,
+      staffNameById,
+    });
+
+    expect(list.map((item) => item.label)).toEqual([
+      "06:00〜11:00 キッチン1名不足",
+      "11:00〜11:30 キッチン3名不足",
+      "11:00〜12:00 ホール1名不足",
+      "13:30〜14:30 ホール見習いのみ",
+      "18:30〜21:30 ホール1名不足",
+    ]);
+  });
+
+  it("パターン選択は、ポジションの順でなく勤務パターンの並び順にする", () => {
+    const list = buildStaffingCheckList({
+      shortagePeriods: [
+        { date: "2026-11-23", positionId: "hall", scope: { kind: "shiftType", optionId: "late" }, shortage: 1 },
+        { date: "2026-11-23", positionId: "kitchen", scope: { kind: "shiftType", optionId: "early" }, shortage: 2 },
+      ],
+      newcomerOnlyPeriods: [
+        { date: "2026-11-23", positionId: "hall", scope: { kind: "shiftType", optionId: "early" } },
+      ],
+      warnings: [],
+      positions,
+      options: [
+        { id: "early", name: "早番" },
+        { id: "late", name: "遅番" },
+      ],
+      staffNameById,
+    });
+
+    expect(list.map((item) => item.label)).toEqual([
+      "早番 キッチン2名不足",
+      "早番 ホール見習いのみ",
+      "遅番 ホール1名不足",
+    ]);
   });
 
   it("パターン選択は勤務パターンの名前で、日付選択は区切りを書かずに出す", () => {
@@ -260,9 +324,9 @@ describe("buildStaffingCheckList", () => {
     });
 
     expect(list.map((item) => item.label)).toEqual([
-      "早番 ホールが1人足りない",
-      "勤務パターン キッチンが1人足りない",
-      "キッチンが3人足りない",
+      "早番 ホール1名不足",
+      "勤務パターン キッチン1名不足",
+      "キッチン3名不足",
     ]);
   });
 

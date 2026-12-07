@@ -4,7 +4,6 @@ import {
   buildDateOnlyDayPresentation,
   buildDateOnlyStaffingPresentation,
   buildDateOnlyWeekPresentation,
-  toDateOnlyWeekWarningMessages,
 } from "./dateOnlyPresentation";
 import { buildStaffingCountView, type DayStaffingView, type StaffingSlotView } from "./staffingPresentation";
 
@@ -176,30 +175,15 @@ describe("buildDateOnlyWeekPresentation", () => {
       },
       { key: "2026-12-04", dot: null, noticeTexts: [], ariaDescription: "希望あり" },
     ]);
-    expect(toDateOnlyWeekWarningMessages(row)).toEqual([
-      "12/1(火)：担当外のポジション",
-      "12/2(水)：希望時間外に勤務あり",
-      "12/2(水)：担当外のポジション",
-    ]);
-  });
-
-  it("名前の右の確認事項は、点のある日の理由を、日付を付けて並べる。点のない人は持たない", () => {
-    const rows = buildWeek().rows;
-    const messagesOf = (target: StaffType) => {
-      const row = rows.find((item) => item.key === target.id);
-      return row ? toDateOnlyWeekWarningMessages(row) : null;
-    };
-
-    expect(messagesOf(yamamoto)).toEqual(["12/4(金)：希望時間外に勤務あり"]);
-    expect(messagesOf(sato)).toEqual(["12/1(火)：未提出"]);
-    expect(messagesOf(kobayashi)).toEqual([]);
   });
 
   it("連絡事項は日付順に日付を付けて持ち、その日のセルに連絡事項があることを持つ", () => {
-    const row = buildWeek({
+    const week = buildWeek({
       getNote: (staffId, date) =>
         staffId === yamaguchi.id && (date === "2026-12-04" || date === "2026-12-01") ? `${date}の連絡` : undefined,
-    }).rows.find((item) => item.key === yamaguchi.id);
+    });
+    // 希望のない山口は、連絡事項があっても「休み希望」にまとめる。まとめた行も同じ内容を持つ。
+    const row = week.foldedGroup?.rows.find((item) => item.key === yamaguchi.id);
     expect(row?.notes).toEqual([
       { date: "2026-12-01", dateLabel: "12/1", note: "2026-12-01の連絡" },
       { date: "2026-12-04", dateLabel: "12/4", note: "2026-12-04の連絡" },
@@ -208,18 +192,18 @@ describe("buildDateOnlyWeekPresentation", () => {
     expect(row?.cells.find((cell) => cell.key === "2026-12-01")?.ariaDescription).toBe("連絡事項あり");
   });
 
-  it("その週に希望も割り当ても連絡事項もない人を「休み希望」にまとめ、未提出の人と連絡事項だけの人はまとめない", () => {
+  it("その週に希望も割り当てもない人を、連絡事項があっても「休み希望」にまとめる。未提出の人はまとめない", () => {
     const week = buildWeek();
-    expect(week.rows.map((row) => row.staffName)).toEqual(["小林 悠斗", "山口 美月", "山本 拓海", "佐藤 健太"]);
-    // 中村は、定休日と期間外にだけ希望と勤務が残っているため、休み希望にまとめる。
-    expect(week.foldedGroup).toMatchObject({ label: "休み希望 2人", namesLabel: "中村・高橋" });
-    expect(week.foldedGroup?.rows.map((row) => row.staffName)).toEqual(["中村 蓮", "高橋 陽菜"]);
+    expect(week.rows.map((row) => row.staffName)).toEqual(["小林 悠斗", "山本 拓海", "佐藤 健太"]);
+    // 山口は連絡事項だけがある。中村は、定休日と期間外にだけ希望と勤務が残っている。どちらも休み希望にまとめる。
+    expect(week.foldedGroup?.label).toBe("休み希望 3人");
+    expect(week.foldedGroup?.rows.map((row) => row.staffName)).toEqual(["山口 美月", "中村 蓮", "高橋 陽菜"]);
   });
 
   it("その週に前回の通知からシフトが変わった人は、休み希望でもまとめない", () => {
     const week = buildWeek({ changedStaffIds: new Set([takahashi.id]) });
     expect(week.rows.map((row) => row.staffName)).toContain("高橋 陽菜");
-    expect(week.foldedGroup?.rows.map((row) => row.staffName)).toEqual(["中村 蓮"]);
+    expect(week.foldedGroup?.rows.map((row) => row.staffName)).toEqual(["山口 美月", "中村 蓮"]);
   });
 
   it("まとめた人に勤務を入れると、通常の行へ移る。まとめる人がいなければ、まとまりを持たない", () => {
@@ -228,6 +212,7 @@ describe("buildDateOnlyWeekPresentation", () => {
         ...shifts,
         shift(takahashi, "2026-12-02", { position: HALL }),
         shift(nakamura, "2026-12-01", { requested: true }),
+        shift(yamaguchi, "2026-12-04", { requested: true }),
       ],
     });
     expect(assigned.rows.map((row) => row.staffName)).toContain("高橋 陽菜");
@@ -363,30 +348,31 @@ describe("buildDateOnlyDayPresentation", () => {
     });
 
   it("連絡事項、希望、割り当て、未提出で並べ替えず、渡した順のまま出す", () => {
-    expect(buildDay().rows.map((row) => row.staffName)).toEqual([
-      "高橋 陽菜",
-      "佐藤 健太",
-      "小林 悠斗",
-      "山本 拓海",
-      "山口 美月",
+    expect(buildDay().rows.map((row) => row.staffName)).toEqual(["高橋 陽菜", "佐藤 健太", "小林 悠斗", "山本 拓海"]);
+  });
+
+  it("その日の連絡事項を全文で持ち、ない人はnullにする。まとめた行も同じに持つ", () => {
+    const day = buildDay();
+    expect([...day.rows, ...(day.foldedGroup?.rows ?? [])].map((row) => row.note)).toEqual([
+      null,
+      null,
+      null,
+      null,
+      null,
+      "午後からなら入れます",
     ]);
   });
 
-  it("その日の連絡事項を全文で持ち、ない人はnullにする", () => {
-    const rows = buildDay().rows;
-    expect(rows.map((row) => row.note)).toEqual([null, null, null, null, "午後からなら入れます"]);
-  });
-
-  it("その日の希望も割り当ても連絡事項もない人を、下にまとめる", () => {
+  it("その日の希望も割り当てもない人を、連絡事項があっても下にまとめる", () => {
     const day = buildDay();
-    expect(day.foldedGroup).toMatchObject({ label: "休み希望 1人", namesLabel: "中村" });
-    expect(day.foldedGroup?.rows.map((row) => row.staffName)).toEqual(["中村 蓮"]);
+    expect(day.foldedGroup?.label).toBe("休み希望 2人");
+    expect(day.foldedGroup?.rows.map((row) => row.staffName)).toEqual(["中村 蓮", "山口 美月"]);
   });
 
   it("その日に前回の通知からシフトが変わった人は、休み希望でもまとめない", () => {
     const day = buildDay({ changedStaffIds: new Set([nakamura.id]) });
     expect(day.rows.map((row) => row.staffName)).toContain("中村 蓮");
-    expect(day.foldedGroup).toBeNull();
+    expect(day.foldedGroup?.rows.map((row) => row.staffName)).toEqual(["山口 美月"]);
   });
 
   it("人数は、その日に勤務のある人を数える", () => {

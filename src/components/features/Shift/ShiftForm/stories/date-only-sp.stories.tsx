@@ -75,12 +75,15 @@ export const Interactive: Story = {
     await expect(suzukiWarning).toHaveTextContent("確認事項希望時間外に勤務あり");
     await userEvent.keyboard("{Escape}");
 
-    // たたんだ人を開いて入れると、上のリストへ移る。もう一度押すと外れて、たたんだまとまりへ戻る。
+    // たたんだ人を開いて入れても、その日を開いている間はまとまりに残す。ほかの日を開いてから戻ると、上のリストへ移る。
     await userEvent.click(await canvas.findByRole("button", { name: /^休み希望 3人/ }));
     await userEvent.click(await canvas.findByRole("button", { name: "田中 太郎 6/3(水) 勤務なし" }));
+    await canvas.findByRole("button", { name: "田中 太郎 6/3(水) 勤務あり" });
+    await expect(canvas.getByRole("button", { name: /^休み希望 3人/ })).toBeInTheDocument();
+    await userEvent.click(await canvas.findByLabelText("6/2(火)を表示"));
+    await userEvent.click(await canvas.findByLabelText("6/3(水)を表示"));
     await expect(await canvas.findByRole("button", { name: /^休み希望 2人/ })).toBeInTheDocument();
-    await userEvent.click(await canvas.findByRole("button", { name: "田中 太郎 6/3(水) 勤務あり" }));
-    await expect(await canvas.findByRole("button", { name: /^休み希望 3人/ })).toBeInTheDocument();
+    await expect(await canvas.findByRole("button", { name: "田中 太郎 6/3(水) 勤務あり" })).toBeInTheDocument();
 
     // 確かめることのない人には、確認事項のアイコンを出さない。
     await userEvent.click(await canvas.findByLabelText("6/2(火)を表示"));
@@ -132,12 +135,17 @@ export const DailyConfirmedWithChanges: Story = {
   },
 };
 
-/** その日の連絡事項は、表示設定にかかわらず、名前の下に全文を出す。表示設定に「連絡事項を表示」は置かない。 */
+/**
+ * その日の連絡事項は、表示設定にかかわらず、名前の下に全文を出す。表示設定に「連絡事項を表示」は置かない。
+ * 希望のない人は、連絡事項があっても「休み希望」にまとめる。まとまりを開くと、同じように全文を出す。
+ */
 export const DailyWithDateNotes: Story = {
   args: dateOnlyDateNotesArgs,
   globals: mobileGlobals,
   play: async ({ canvasElement }) => {
-    const note = await within(canvasElement).findByText("家の用事で18時まで入れません");
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole("button", { name: /^休み希望/ }));
+    const note = await canvas.findByText("家の用事で18時まで入れません");
     await expect(note).toHaveAttribute("data-clarity-mask", "true");
   },
 };

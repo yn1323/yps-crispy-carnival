@@ -84,23 +84,6 @@ export const WithValidationWarnings: Story = {
   globals: desktopGlobals,
 };
 
-/** PCの日付選択でも、確認事項のある人の名前の右にアイコンを出し、マウスを載せると日付を付けた理由を出す。 */
-export const WarningIconShowsReasonsOnHover: Story = {
-  name: "Warning Icon Shows Reasons On Hover",
-  args: dateOnlyValidationWarningArgs,
-  globals: desktopGlobals,
-  parameters: {
-    screenshot: { skip: true },
-  },
-  play: async ({ canvasElement }) => {
-    const icons = await within(canvasElement).findAllByRole("button", { name: /^確認事項\d+件$/ });
-    await userEvent.hover(icons[0]);
-    await expect(await within(canvasElement.ownerDocument.body).findByRole("tooltip")).toHaveTextContent(
-      /^確認事項\d+\/\d+\(.\)：.+/,
-    );
-  },
-};
-
 export const Interactive: Story = {
   args: dateOnlyArgs,
   globals: desktopGlobals,
@@ -184,14 +167,14 @@ export const ToggleInteractive: Story = {
     await expect(await within(document.body).findByRole("tooltip")).toHaveTextContent("希望時間外に勤務あり");
     await expect(row.getBoundingClientRect().height).toBe(rowHeight);
 
-    // 名前の右にも確認事項のアイコンが出る。「×」「−」の表記は出さない。
-    await expect(await within(row).findByRole("button", { name: "確認事項1件" })).toBeInTheDocument();
+    // 確認事項はピルの点だけで示し、名前の右にはアイコンを出さない。「×」「−」の表記は出さない。
+    await expect(within(row).queryByRole("button", { name: /^確認事項\d+件$/ })).not.toBeInTheDocument();
     const cellTexts = Array.from(canvasElement.querySelectorAll("tbody button")).map((button) => button.textContent);
     await expect(cellTexts.filter((text) => text === "×" || text === "-" || text === "−")).toEqual([]);
   },
 };
 
-/** 「休み希望」の人は、最初はたたまれている。開くと通常の行になり、勤務を入れると上の行へ移る。 */
+/** 「休み希望」の人は、最初はたたまれている。開くと通常の行になり、勤務を入れても週を開いている間はまとまりに残す。次に週を開くと上の行へ移る。 */
 export const FoldedGroupInteractive: Story = {
   name: "Folded Group Interactive",
   args: dateOnlyBoardSimpleArgs,
@@ -201,7 +184,6 @@ export const FoldedGroupInteractive: Story = {
     const canvas = within(canvasElement);
     const toggle = await canvas.findByRole("button", { name: /^休み希望 2人/ });
     await expect(toggle).toHaveAttribute("aria-expanded", "false");
-    await expect(toggle).toHaveTextContent("中村・高橋");
     await expect(canvas.queryByRole("button", { name: /^中村 蓮 / })).not.toBeInTheDocument();
     // 未提出の人は「休み希望」に入れず、「未提出」を添えて通常の行に出す。
     await expect(await canvas.findByRole("button", { name: "伊藤 大輔 12/1(火) 勤務なし" })).toBeInTheDocument();
@@ -210,13 +192,17 @@ export const FoldedGroupInteractive: Story = {
     await expect(toggle).toHaveAttribute("aria-expanded", "true");
     await userEvent.click(await canvas.findByRole("button", { name: "中村 蓮 12/2(水) 勤務なし" }));
 
-    // 勤務を入れた中村さんは通常の行へ移り、まとまりは1人になる。
-    await expect(await canvas.findByRole("button", { name: /^休み希望 1人/ })).toBeInTheDocument();
+    // 行がまとまりの見出しより上にあるか。
+    const isAboveGroup = async (cell: HTMLElement, groupName: RegExp) => {
+      const toggleRow = (await canvas.findByRole("button", { name: groupName })).closest("tr") as HTMLElement;
+      return Boolean(
+        (cell.closest("tr") as HTMLElement).compareDocumentPosition(toggleRow) & Node.DOCUMENT_POSITION_FOLLOWING,
+      );
+    };
+
+    // 勤務を入れても、週を開いている間は、中村さんをまとまりに残す。
     const assigned = await canvas.findByRole("button", { name: "中村 蓮 12/2(水) 勤務あり" });
-    const toggleRow = (await canvas.findByRole("button", { name: /^休み希望 1人/ })).closest("tr") as HTMLElement;
-    await expect(
-      (assigned.closest("tr") as HTMLElement).compareDocumentPosition(toggleRow) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
+    await expect(await isAboveGroup(assigned, /^休み希望 2人/)).toBe(false);
 
     // 週を変えると、まとまりは閉じた状態に戻る。
     await userEvent.click(await canvas.findByRole("button", { name: "12/7-13を表示" }));
@@ -224,6 +210,11 @@ export const FoldedGroupInteractive: Story = {
       "aria-expanded",
       "false",
     );
+
+    // 元の週を開き直すと、勤務を入れた中村さんは上の行へ移り、まとまりは1人になる。
+    await userEvent.click(await canvas.findByRole("button", { name: /^11\/30.*を表示$/ }));
+    const reopened = await canvas.findByRole("button", { name: "中村 蓮 12/2(水) 勤務あり" });
+    await expect(await isAboveGroup(reopened, /^休み希望 1人/)).toBe(true);
   },
 };
 

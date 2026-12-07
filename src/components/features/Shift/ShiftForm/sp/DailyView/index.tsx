@@ -6,12 +6,12 @@ import { isTimeStaffFolded } from "@/src/domains/shift/foldedStaff";
 import type { ShiftData, StaffType } from "@/src/domains/shift/types";
 import { FoldedStaffGroupToggle } from "../../assignmentCellParts";
 import { useAllShiftDateNotes } from "../../dateNotes";
+import { useFoldedStaffIdsWhileOpen } from "../../hooks/useFoldedStaffIdsWhileOpen";
 import { useLockedDailyStaffOrder } from "../../hooks/useLockedDailyStaffOrder";
 import { useScrollDateIntoView } from "../../hooks/useScrollDateIntoView";
 import { useSwipeDateChange } from "../../hooks/useSwipeDateChange";
 import { SP_LIST_PADDING_X_PX } from "../../spTimelineScale";
 import { DayTemplateMenu, useDayStaffingView } from "../../staffingParts";
-import { buildStaffNamesLabel } from "../../staffNamesLabel";
 import {
   activePositionsAtom,
   clearShiftDraftPositionsAtom,
@@ -71,8 +71,28 @@ export const SPDailyView = () => {
       }),
     [sortedStaffs, shiftByStaffId, timeRange],
   );
-  const workRows = useMemo(() => rows.filter((row) => row.viewModel.hasAssignment), [rows]);
-  const unassignedRows = useMemo(() => rows.filter((row) => !row.viewModel.hasAssignment), [rows]);
+  // 休み希望（提出済みで、その日の希望の時間がない）で、勤務も連絡事項もない人は、下にまとめてたたむ。
+  // 未提出の人と、前回の通知からシフトが変わった人はたたまない。スタッフ向けの確定シフトでは、全員をそのまま出す。
+  // たたむ人は、その日を開いたときに決め、開いている間は勤務を入れても外しても動かさない。
+  const isConfirmedDisplay = config.displayMode === "confirmed";
+  const changedStaffIds = useAtomValue(confirmationChangedStaffIdsForSelectedDateAtom);
+  const foldedStaffIds = useFoldedStaffIdsWhileOpen(
+    [selectedDate, isConfirmedDisplay],
+    () =>
+      new Set(
+        isConfirmedDisplay
+          ? []
+          : rows
+              .filter(({ staff, shift }) =>
+                isTimeStaffFolded({ shift, staff, isChanged: changedStaffIds.has(staff.id) }),
+              )
+              .map(({ staff }) => staff.id),
+      ),
+  );
+  const foldedRows = useMemo(() => rows.filter((row) => foldedStaffIds.has(row.staff.id)), [foldedStaffIds, rows]);
+  const listedRows = useMemo(() => rows.filter((row) => !foldedStaffIds.has(row.staff.id)), [foldedStaffIds, rows]);
+  const workRows = useMemo(() => listedRows.filter((row) => row.viewModel.hasAssignment), [listedRows]);
+  const unassignedRows = useMemo(() => listedRows.filter((row) => !row.viewModel.hasAssignment), [listedRows]);
   // 編集中は、勤務を外しても希望シフトの時間がある人を休み希望に混ぜず、希望の点線を残す。
   // 閲覧専用はPC版と同じく希望を出さないため、勤務がない人はすべて休みとして扱う。
   const requestRows = useMemo(
@@ -83,29 +103,7 @@ export const SPDailyView = () => {
     () => (isReadOnly ? unassignedRows : unassignedRows.filter((row) => !row.viewModel.hasRequest)),
     [isReadOnly, unassignedRows],
   );
-  const submittedOffRows = useMemo(() => offRows.filter((row) => row.staff.isSubmitted), [offRows]);
-  // 休み希望（提出済みで、その日の希望の時間がない）で、勤務も連絡事項もない人は、下にまとめてたたむ。
-  // 未提出の人と、前回の通知からシフトが変わった人はたたまない。スタッフ向けの確定シフトでは、全員をそのまま出す。
-  const isConfirmedDisplay = config.displayMode === "confirmed";
-  const changedStaffIds = useAtomValue(confirmationChangedStaffIdsForSelectedDateAtom);
-  const foldedRows = useMemo(
-    () =>
-      isConfirmedDisplay
-        ? []
-        : submittedOffRows.filter(({ staff, shift }) =>
-            isTimeStaffFolded({
-              shift,
-              staff,
-              hasNote: dateNotes.getNote(staff.id, selectedDate) !== undefined,
-              isChanged: changedStaffIds.has(staff.id),
-            }),
-          ),
-    [changedStaffIds, dateNotes, isConfirmedDisplay, selectedDate, submittedOffRows],
-  );
-  const restRows = useMemo(
-    () => submittedOffRows.filter((row) => !foldedRows.includes(row)),
-    [foldedRows, submittedOffRows],
-  );
+  const restRows = useMemo(() => offRows.filter((row) => row.staff.isSubmitted), [offRows]);
   // たたんだまとまりは、日付を変えるたびに閉じた状態へ戻す。
   const [openFoldedDate, setOpenFoldedDate] = useState<string | null>(null);
   const isFoldedOpen = openFoldedDate === selectedDate;
@@ -264,17 +262,17 @@ export const SPDailyView = () => {
               <Box>
                 <Box bg="white" borderWidth="1px" borderColor="gray.200" borderRadius="md" overflow="hidden">
                   <FoldedStaffGroupToggle
-                    group={{
-                      label: `休み希望 ${foldedRows.length}人`,
-                      namesLabel: buildStaffNamesLabel(foldedRows.map(({ staff }) => staff.name)),
-                    }}
+                    group={{ label: `休み希望 ${foldedRows.length}人` }}
                     isOpen={isFoldedOpen}
                     onToggle={() => setOpenFoldedDate(isFoldedOpen ? null : selectedDate)}
                   />
                 </Box>
                 {isFoldedOpen && (
                   <Stack gap="6px" mt={2}>
-                    {foldedRows.map(({ staff }) => renderRestCard(staff))}
+                    {/* 開いている間に勤務を入れた人は、まとまりの中で勤務のカードにする。 */}
+                    {foldedRows.map((row) =>
+                      row.viewModel.hasAssignment ? renderDailyCard(row) : renderRestCard(row.staff),
+                    )}
                   </Stack>
                 )}
               </Box>

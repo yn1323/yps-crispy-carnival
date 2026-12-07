@@ -13,6 +13,7 @@ import {
 import { ChromeCollapse } from "../../ChromeCollapse";
 import {
   ConfirmationChangeDot,
+  ConfirmationChangeIcon,
   ConfirmationNameDot,
   DateIssueBadge,
   dateIssueBorderColor,
@@ -27,6 +28,7 @@ import {
   type DateOnlyDayRowPresentation,
   type DateOnlyStaffingPresentation,
 } from "../../dateOnlyPresentation";
+import { toFoldedStaffIds, useFoldedStaffIdsWhileOpen } from "../../hooks/useFoldedStaffIdsWhileOpen";
 import { useLockedDailyStaffOrder } from "../../hooks/useLockedDailyStaffOrder";
 import { useRestoreRememberedWorkPosition } from "../../hooks/useRestoreRememberedWorkPosition";
 import { useScrollDateIntoView } from "../../hooks/useScrollDateIntoView";
@@ -87,8 +89,8 @@ export const SPDateOnlyDailyView = () => {
   const changedStaffIdsByDate = useAtomValue(confirmationMarksAtom)?.changedStaffIdsByDate;
   const changedStaffIds = changedStaffIdsByDate?.get(activeDate);
 
-  const presentation = useMemo(
-    () =>
+  const buildPresentation = useCallback(
+    (foldedStaffIds?: ReadonlySet<string>) =>
       buildDateOnlyDayPresentation({
         staffs: sortedStaffs,
         shifts,
@@ -100,6 +102,7 @@ export const SPDateOnlyDailyView = () => {
         positions: config.positions,
         getNote: dateNotes.getNote,
         changedStaffIds,
+        foldedStaffIds,
       }),
     [
       activeDate,
@@ -113,6 +116,11 @@ export const SPDateOnlyDailyView = () => {
       usesPositionColors,
     ],
   );
+  // 「休み希望」にまとめる人は、その日を開いたときに決め、開いている間は勤務を入れても外しても動かさない。
+  const foldedStaffIds = useFoldedStaffIdsWhileOpen([activeDate, isConfirmedDisplay], () =>
+    toFoldedStaffIds(buildPresentation().foldedGroup?.rows),
+  );
+  const presentation = useMemo(() => buildPresentation(foldedStaffIds), [buildPresentation, foldedStaffIds]);
   const staffing = useMemo(
     () => (staffingView ? buildDateOnlyStaffingPresentation([staffingView]) : null),
     [staffingView],
@@ -461,6 +469,7 @@ const StaffRow = ({
               未提出
             </Text>
           )}
+          {isChanged && <ConfirmationChangeIcon />}
           <StaffWarningIcon messages={row.cell.dot === null ? [] : row.cell.noticeTexts} openOn="tap" />
         </Flex>
         {row.note !== null && (

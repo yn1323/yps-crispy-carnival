@@ -3,16 +3,15 @@ import { isFoldedStaff, isTimeStaffFolded } from "./foldedStaff";
 import type { ShiftData } from "./types";
 
 describe("isFoldedStaff", () => {
-  const empty = { isSubmitted: true, hasRequest: false, hasAssignment: false, hasNote: false };
+  const empty = { isSubmitted: true, hasRequest: false, hasAssignment: false };
 
-  it("提出済みで、希望も割り当ても連絡事項もない人をたたむ", () => {
+  it("提出済みで、希望も割り当てもない人をたたむ", () => {
     expect(isFoldedStaff(empty)).toBe(true);
   });
 
   it.each([
     ["希望がある", { hasRequest: true }],
     ["割り当てがある", { hasAssignment: true }],
-    ["連絡事項がある", { hasNote: true }],
     ["未提出である", { isSubmitted: false }],
     ["前回の通知からシフトが変わった", { isChanged: true }],
   ])("%s人は、たたまない", (_label, override) => {
@@ -40,27 +39,22 @@ describe("isTimeStaffFolded", () => {
   };
   const submitted = { isSubmitted: true };
 
-  it("休み希望で、勤務も連絡事項もない人をたたむ。その日のデータがない人も同じに扱う", () => {
-    expect(isTimeStaffFolded({ shift: shift(), staff: submitted, hasNote: false })).toBe(true);
-    expect(isTimeStaffFolded({ shift: undefined, staff: submitted, hasNote: false })).toBe(true);
+  it("休み希望で、勤務もない人をたたむ。その日のデータがない人も同じに扱う", () => {
+    expect(isTimeStaffFolded({ shift: shift(), staff: submitted })).toBe(true);
+    expect(isTimeStaffFolded({ shift: undefined, staff: submitted })).toBe(true);
   });
 
   it("希望の時間がある人は、勤務がなくてもたたまない", () => {
     const requested = { start: "10:00", end: "15:00" };
-    expect(isTimeStaffFolded({ shift: shift({ requestedTime: requested }), staff: submitted, hasNote: false })).toBe(
-      false,
-    );
-    expect(isTimeStaffFolded({ shift: shift({ requestedTimes: [requested] }), staff: submitted, hasNote: false })).toBe(
-      false,
-    );
+    expect(isTimeStaffFolded({ shift: shift({ requestedTime: requested }), staff: submitted })).toBe(false);
+    expect(isTimeStaffFolded({ shift: shift({ requestedTimes: [requested] }), staff: submitted })).toBe(false);
   });
 
-  it("休み希望でも、勤務が入った人と連絡事項のある人は、たたまない", () => {
-    expect(isTimeStaffFolded({ shift: shift({ positions: [work] }), staff: submitted, hasNote: false })).toBe(false);
-    expect(isTimeStaffFolded({ shift: shift(), staff: submitted, hasNote: true })).toBe(false);
+  it("休み希望でも、勤務が入った人は、たたまない", () => {
+    expect(isTimeStaffFolded({ shift: shift({ positions: [work] }), staff: submitted })).toBe(false);
   });
 
   it("未提出の人は、たたまない", () => {
-    expect(isTimeStaffFolded({ shift: shift(), staff: { isSubmitted: false }, hasNote: false })).toBe(false);
+    expect(isTimeStaffFolded({ shift: shift(), staff: { isSubmitted: false } })).toBe(false);
   });
 });

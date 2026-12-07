@@ -1,10 +1,11 @@
 import { Box, Flex } from "@chakra-ui/react";
 import { useAtomValue, useSetAtom } from "jotai";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { compareDefaultStaffOrder } from "@/src/domains/shift/sortStaffs";
 import { ShiftFormScrollEnd } from "../../components";
 import { useAllShiftDateNotes, useShiftDateNotes } from "../../dateNotes";
 import { buildDateOnlyStaffingPresentation, buildDateOnlyWeekPresentation } from "../../dateOnlyPresentation";
+import { toFoldedStaffIds, useFoldedStaffIdsWhileOpen } from "../../hooks/useFoldedStaffIdsWhileOpen";
 import { useRestoreRememberedWorkPosition } from "../../hooks/useRestoreRememberedWorkPosition";
 import {
   activePositionsAtom,
@@ -87,8 +88,8 @@ export const DateOnlyView = () => {
     [changedStaffIdsByDate, visibleDates],
   );
 
-  const presentation = useMemo(
-    () =>
+  const buildPresentation = useCallback(
+    (foldedStaffIds?: ReadonlySet<string>) =>
       buildDateOnlyWeekPresentation({
         staffs: sortedStaffs,
         shifts,
@@ -100,6 +101,7 @@ export const DateOnlyView = () => {
         positions: config.positions,
         getNote: allDateNotes.getNote,
         changedStaffIds: changedStaffIdsInWeek,
+        foldedStaffIds,
       }),
     [
       allDateNotes.getNote,
@@ -113,6 +115,11 @@ export const DateOnlyView = () => {
       visibleDates,
     ],
   );
+  // 「休み希望」にまとめる人は、週を開いたときに決め、開いている間は勤務を入れても外しても動かさない。
+  const foldedStaffIds = useFoldedStaffIdsWhileOpen([visibleDates[0]?.iso, isConfirmedDisplay], () =>
+    toFoldedStaffIds(buildPresentation().foldedGroup?.rows),
+  );
+  const presentation = useMemo(() => buildPresentation(foldedStaffIds), [buildPresentation, foldedStaffIds]);
   // 表示中の週の営業日の人数。くわしく表示でない場合と、スタッフ向けの確定シフトではnullにする。
   const staffing = useMemo(() => {
     const views = visibleDates.flatMap((date) => {

@@ -7,7 +7,7 @@ import { FoldedStaffGroupToggle } from "../../../assignmentCellParts";
 import { ShiftFormScrollEnd } from "../../../components";
 import { TIME_AXIS_PADDING_PX } from "../../../constants";
 import { useAllShiftDateNotes, useShiftDateNotes } from "../../../dateNotes";
-import { buildStaffNamesLabel } from "../../../staffNamesLabel";
+import { useFoldedStaffIdsWhileOpen } from "../../../hooks/useFoldedStaffIdsWhileOpen";
 import {
   confirmationChangedStaffIdsForSelectedDateAtom,
   dailySortedStaffsAtom,
@@ -33,10 +33,9 @@ const EMPTY_WARNING_MESSAGES: string[] = [];
 
 type ShiftGridProps = {
   onShiftClick: (shiftId: string, positionId: string | null, e: React.MouseEvent) => void;
-  onStaffNameClick: (staffId: string) => void;
 };
 
-export const ShiftGrid = ({ onShiftClick, onStaffNameClick }: ShiftGridProps) => {
+export const ShiftGrid = ({ onShiftClick }: ShiftGridProps) => {
   const config = useAtomValue(shiftConfigAtom);
   const shiftsForSelectedDate = useAtomValue(shiftsForSelectedDateAtom);
   const shiftByStaffId = useAtomValue(shiftByStaffIdForSelectedDateAtom);
@@ -54,15 +53,26 @@ export const ShiftGrid = ({ onShiftClick, onStaffNameClick }: ShiftGridProps) =>
 
   // 休み希望（提出済みで、その日の希望の時間がない）で、勤務も連絡事項もない人は、表の下にまとめてたたむ。
   // 未提出の人と、前回の通知からシフトが変わった人はたたまない。スタッフ向けの確定シフトでは、全員を行に出す。
+  // たたむ人は、その日を開いたときに決め、開いている間は勤務を入れても外しても動かさない。
   const isConfirmedDisplay = config.displayMode === "confirmed";
-  const isFolded = (staff: StaffType): boolean =>
-    !isConfirmedDisplay &&
-    isTimeStaffFolded({
-      shift: shiftByStaffId.get(staff.id),
-      staff,
-      hasNote: allDateNotes.getNote(staff.id, selectedDate) !== undefined,
-      isChanged: changedStaffIds.has(staff.id),
-    });
+  const foldedStaffIds = useFoldedStaffIdsWhileOpen(
+    [selectedDate, isConfirmedDisplay],
+    () =>
+      new Set(
+        isConfirmedDisplay
+          ? []
+          : sortedStaffs
+              .filter((staff) =>
+                isTimeStaffFolded({
+                  shift: shiftByStaffId.get(staff.id),
+                  staff,
+                  isChanged: changedStaffIds.has(staff.id),
+                }),
+              )
+              .map((staff) => staff.id),
+      ),
+  );
+  const isFolded = (staff: StaffType): boolean => foldedStaffIds.has(staff.id);
   const visibleStaffs = sortedStaffs.filter((staff) => !isFolded(staff));
   const foldedStaffs = sortedStaffs.filter(isFolded);
   // たたんだまとまりは、日付を変えるたびに閉じた状態へ戻す。
@@ -194,7 +204,6 @@ export const ShiftGrid = ({ onShiftClick, onStaffNameClick }: ShiftGridProps) =>
         onRowMouseDown={handleRowMouseDown}
         onRowMouseMoveForCursor={handleRowMouseMoveForCursor}
         onShiftClick={onShiftClick}
-        onStaffNameClick={onStaffNameClick}
         dragPreview={dragPreview}
         selectionRange={selection && selectedShift?.staffId === staff.id ? selection.range : null}
         selectionAnchorRef={selectionAnchorRef}
@@ -257,10 +266,7 @@ export const ShiftGrid = ({ onShiftClick, onStaffNameClick }: ShiftGridProps) =>
           {foldedStaffs.length > 0 && (
             <Box bg="white" borderBottomWidth="1px" borderColor="gray.100">
               <FoldedStaffGroupToggle
-                group={{
-                  label: `休み希望 ${foldedStaffs.length}人`,
-                  namesLabel: buildStaffNamesLabel(foldedStaffs.map((staff) => staff.name)),
-                }}
+                group={{ label: `休み希望 ${foldedStaffs.length}人` }}
                 isOpen={isFoldedOpen}
                 onToggle={() => setOpenFoldedDate(isFoldedOpen ? null : selectedDate)}
               />

@@ -11,7 +11,7 @@ import {
   PositionStaffingCount,
 } from "../../assignmentCellParts";
 import { ChromeCollapse } from "../../ChromeCollapse";
-import { ConfirmationNameDot, ShiftFormScrollEnd, StaffWarningIcon } from "../../components";
+import { ConfirmationChangeIcon, ConfirmationNameDot, ShiftFormScrollEnd, StaffWarningIcon } from "../../components";
 import { DisplaySettingsMenu } from "../../DisplaySettingsMenu";
 import { ShiftStaffNoteIcon, useAllShiftDateNotes } from "../../dateNotes";
 import { useLockedDailyStaffOrder } from "../../hooks/useLockedDailyStaffOrder";
@@ -301,6 +301,7 @@ const StaffCell = ({ row, note, date }: { row: ShiftTypeDailyRowPresentation; no
               {row.staffName}
             </Text>
             {note && <ShiftStaffNoteIcon notes={[{ date, note }]} openOn="tap" hasNoteColumn={false} />}
+            {isChanged && <ConfirmationChangeIcon />}
             <StaffWarningIcon messages={toShiftTypeWarningMessages(row)} openOn="tap" />
           </Flex>
           {row.isUnsubmitted && (

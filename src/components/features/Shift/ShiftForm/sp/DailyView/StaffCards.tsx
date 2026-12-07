@@ -3,6 +3,7 @@ import { useAtomValue } from "jotai";
 import { isUnassignedPositionSegment } from "@/src/domains/shift/operations";
 import {
   ConfirmationAvatarDot,
+  ConfirmationChangeIcon,
   IssueDot,
   issueToneEmphasis,
   resolveIssueTone,
@@ -175,6 +176,7 @@ export const SPDailyCard = ({
         <Box textStyle="sm" fontWeight={600} color="gray.800" flex={1} minW={0} truncate>
           {staffName}
         </Box>
+        {isChanged && <ConfirmationChangeIcon />}
         <StaffWarningIcon messages={warningMessages} openOn="tap" />
         <ShiftStaffNoteIcon notes={note ? [{ date: noteDate, note }] : []} openOn="tap" />
         {viewModel.assignedTimeLabel && (
@@ -331,6 +333,7 @@ export const SPOffCard = ({
         <Box textStyle="sm" fontWeight={600} color="gray.600" flex={1} minW={0} truncate>
           {staffName}
         </Box>
+        {isChanged && <ConfirmationChangeIcon />}
         <StaffWarningIcon messages={warningMessages} openOn="tap" />
         <ShiftStaffNoteIcon notes={note ? [{ date: noteDate, note }] : []} openOn="tap" />
         <Box textStyle="2xs" fontWeight={600} style={{ color: labelTone === "warning" ? "#b45309" : "#a1a1aa" }}>

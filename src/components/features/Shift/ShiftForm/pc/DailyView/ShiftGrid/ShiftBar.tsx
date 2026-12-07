@@ -2,6 +2,7 @@ import { Box, Text } from "@chakra-ui/react";
 import { useAtomValue } from "jotai";
 import { memo } from "react";
 import type { LinkedResizeTarget, ShiftData, TimeRange } from "@/src/domains/shift/types";
+import { WorkNoticeDot } from "../../../components";
 import { useWorkColor } from "../../../detailParts";
 import { hourWidthAtom } from "../../../stores";
 import { buildShiftBarViewModel } from "./script";
@@ -17,7 +18,15 @@ type ShiftBarProps = {
   linkedTarget?: LinkedResizeTarget | null;
   /** 休憩の端をつまんで動かしている間の、動かす前の休憩と、動かしている途中の休憩（分）。 */
   breakResize?: { from: { start: number; end: number }; to: { start: number; end: number } } | null;
+  /** その日の確認事項。あれば、最後の勤務のバーの右上に橙の点を出す。 */
+  noticeMessages?: string[];
 };
+
+const NO_NOTICES: string[] = [];
+// 勤務のバーの高さ。バーは行の上下の中央に置く。
+const WORK_BAR_HEIGHT_PX = 22;
+// 確認事項の点を包む、マウスを乗せられる範囲の半分の大きさ（WorkNoticeDotは16px）。
+const NOTICE_DOT_HALF_PX = 8;
 
 const BAR_BG = "#0d9488"; // teal.600
 /** くわしく表示へ切り替えたときに、勤務のバーへポジションの色をにじませて出す時間。 */
@@ -74,6 +83,7 @@ export const ShiftBar = memo(function ShiftBar({
   currentMinutes,
   linkedTarget,
   breakResize,
+  noticeMessages = NO_NOTICES,
 }: ShiftBarProps) {
   const hourWidth = useAtomValue(hourWidthAtom);
   const getWorkColor = useWorkColor();
@@ -90,6 +100,7 @@ export const ShiftBar = memo(function ShiftBar({
 
   const handleMouseEnter = () => onHover(viewModel.shiftId);
   const handleMouseLeave = () => onHover(null);
+  const lastWorkBar = viewModel.workBars[viewModel.workBars.length - 1];
 
   return (
     <Box
@@ -210,6 +221,19 @@ export const ShiftBar = memo(function ShiftBar({
           >
             {viewModel.workLabel.label}
           </Text>
+        </Box>
+      )}
+
+      {/* 確認事項の点。点の中心を、最後の勤務のバーの右上の角に合わせる。 */}
+      {lastWorkBar && noticeMessages.length > 0 && (
+        <Box
+          position="absolute"
+          display="flex"
+          left={`${lastWorkBar.left + lastWorkBar.width - NOTICE_DOT_HALF_PX}px`}
+          top={`calc(50% - ${WORK_BAR_HEIGHT_PX / 2 + NOTICE_DOT_HALF_PX}px)`}
+          zIndex={5}
+        >
+          <WorkNoticeDot messages={noticeMessages} />
         </Box>
       )}
     </Box>

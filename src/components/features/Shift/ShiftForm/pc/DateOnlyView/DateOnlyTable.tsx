@@ -4,16 +4,15 @@ import { useState } from "react";
 import { getWeekdayLabel } from "@/src/domains/shift/date";
 import type { PositionType, StaffType } from "@/src/domains/shift/types";
 import { FoldedStaffGroupToggle, PositionStaffingCount } from "../../assignmentCellParts";
-import { Avatar, CONFIRMATION_CHANGE_LABEL, ConfirmationChangeDot, StaffWarningIcon } from "../../components";
+import { Avatar, CONFIRMATION_CHANGE_LABEL, ConfirmationChangeDot } from "../../components";
 import { ShiftDateNoteCornerMark, ShiftStaffNoteIcon } from "../../dateNotes";
-import {
-  type DateOnlyCellPresentation,
-  type DateOnlyNotePresentation,
-  type DateOnlyStaffingPresentation,
-  type DateOnlyWeekColumnPresentation,
-  type DateOnlyWeekPresentation,
-  type DateOnlyWeekRowPresentation,
-  toDateOnlyWeekWarningMessages,
+import type {
+  DateOnlyCellPresentation,
+  DateOnlyNotePresentation,
+  DateOnlyStaffingPresentation,
+  DateOnlyWeekColumnPresentation,
+  DateOnlyWeekPresentation,
+  DateOnlyWeekRowPresentation,
 } from "../../dateOnlyPresentation";
 import type { DayStaffingView, PositionStaffingCountPresentation } from "../../staffingPresentation";
 import { confirmationMarksAtom } from "../../stores";
@@ -324,8 +323,6 @@ const StaffCell = ({ row, isChanged }: { row: DateOnlyWeekRowPresentation; isCha
           未提出
         </Text>
       )}
-      {/* セルの右上の点と同じ確認事項を、名前の右でもまとめて知らせる。 */}
-      <StaffWarningIcon messages={toDateOnlyWeekWarningMessages(row)} />
       {/* 連絡事項の列を表示設定で隠したときだけ、名前の横のアイコンで知らせる。 */}
       <ShiftStaffNoteIcon notes={row.notes} showDates />
     </Flex>

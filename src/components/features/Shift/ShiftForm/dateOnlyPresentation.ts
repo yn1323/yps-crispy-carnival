@@ -15,7 +15,6 @@ import {
   type PositionStaffingCountPresentation,
   selectShownStaffingPositions,
 } from "./staffingPresentation";
-import { buildStaffNamesLabel } from "./staffNamesLabel";
 
 // 日付選択の表（PCの週の表、スマートフォンの1日ずつのリスト）に出す内容。
 // セルは「希望の輪」と「割り当てのピル」の2つの層で示し、色はポジションと状態だけに使う。パターン選択の日別と同じ決まりである。
@@ -65,8 +64,6 @@ export type DateOnlyDayRowPresentation = RowBase & {
 export type DateOnlyFoldedGroupPresentation<Row> = {
   /** 「休み希望 2人」 */
   label: string;
-  /** 見出しの横に薄く出す名前。「中村・高橋・伊藤・ほか1人」 */
-  namesLabel: string;
   rows: Row[];
 };
 
@@ -126,14 +123,7 @@ const indexShifts = (shifts: readonly ShiftData[]): Map<string, ShiftData> =>
 const toFoldedGroup = <Row extends RowBase>(
   rows: Row[],
   toLabel: (count: number) => string,
-): DateOnlyFoldedGroupPresentation<Row> | null =>
-  rows.length > 0
-    ? {
-        label: toLabel(rows.length),
-        namesLabel: buildStaffNamesLabel(rows.map((row) => row.staffName)),
-        rows,
-      }
-    : null;
+): DateOnlyFoldedGroupPresentation<Row> | null => (rows.length > 0 ? { label: toLabel(rows.length), rows } : null);
 
 // ==========================================
 // PCの週の表
@@ -163,6 +153,7 @@ export const buildDateOnlyWeekPresentation = ({
   positions,
   getNote,
   changedStaffIds,
+  foldedStaffIds,
 }: {
   /** 表示する順に並べたスタッフ。 */
   staffs: StaffType[];
@@ -180,6 +171,8 @@ export const buildDateOnlyWeekPresentation = ({
   getNote: GetNote;
   /** 表示中の週に、前回スタッフに通知した内容からシフトが変わった人。休み希望でも、たたまない。 */
   changedStaffIds?: ReadonlySet<string>;
+  /** 週を開いたときに決めた、たたむ人。渡さなければ、いまの勤務で決める。 */
+  foldedStaffIds?: ReadonlySet<string>;
 }): DateOnlyWeekPresentation => {
   const holidaySet = new Set(holidays);
   const shiftByStaffDate = indexShifts(shifts);
@@ -213,12 +206,13 @@ export const buildDateOnlyWeekPresentation = ({
     };
     const isFolded =
       !isConfirmedDisplay &&
-      isDateOnlyStaffWithoutRequests({
-        staff,
-        cells: cells.map(({ cell }) => cell),
-        hasNote: notes.length > 0,
-        isChanged: changedStaffIds?.has(staff.id),
-      });
+      (foldedStaffIds
+        ? foldedStaffIds.has(staff.id)
+        : isDateOnlyStaffWithoutRequests({
+            staff,
+            cells: cells.map(({ cell }) => cell),
+            isChanged: changedStaffIds?.has(staff.id),
+          }));
     return { row, isFolded };
   });
 
@@ -248,12 +242,6 @@ export type DateOnlyDayPresentation = {
   foldedGroup: DateOnlyFoldedGroupPresentation<DateOnlyDayRowPresentation> | null;
 };
 
-/** PCの週の表で、名前の右の確認事項に出す文言。日ごとの理由を、日付を付けて並べる。 */
-export const toDateOnlyWeekWarningMessages = (row: DateOnlyWeekRowPresentation): string[] =>
-  row.cells
-    .filter((cell) => cell.dot !== null)
-    .flatMap((cell) => cell.noticeTexts.map((text) => `${formatDateWithWeekday(cell.key)}：${text}`));
-
 export const buildDateOnlyDayPresentation = ({
   staffs,
   shifts,
@@ -264,6 +252,7 @@ export const buildDateOnlyDayPresentation = ({
   positions,
   getNote,
   changedStaffIds,
+  foldedStaffIds,
 }: {
   /** 表示する順に並べたスタッフ。同じまとまりの中では、この順を保つ。 */
   staffs: StaffType[];
@@ -277,6 +266,8 @@ export const buildDateOnlyDayPresentation = ({
   getNote: GetNote;
   /** その日に、前回スタッフに通知した内容からシフトが変わった人。休み希望でも、たたまない。 */
   changedStaffIds?: ReadonlySet<string>;
+  /** その日を開いたときに決めた、たたむ人。渡さなければ、いまの勤務で決める。 */
+  foldedStaffIds?: ReadonlySet<string>;
 }): DateOnlyDayPresentation => {
   const shiftByStaffDate = indexShifts(shifts);
   const status: DateOnlyDayStatus = isClosed ? "closed" : "open";
@@ -300,12 +291,13 @@ export const buildDateOnlyDayPresentation = ({
     };
     const isFolded =
       !isConfirmedDisplay &&
-      isDateOnlyStaffWithoutRequests({
-        staff,
-        cells: [cell],
-        hasNote: note !== null,
-        isChanged: changedStaffIds?.has(staff.id),
-      });
+      (foldedStaffIds
+        ? foldedStaffIds.has(staff.id)
+        : isDateOnlyStaffWithoutRequests({
+            staff,
+            cells: [cell],
+            isChanged: changedStaffIds?.has(staff.id),
+          }));
     return { row, isFolded };
   });
 

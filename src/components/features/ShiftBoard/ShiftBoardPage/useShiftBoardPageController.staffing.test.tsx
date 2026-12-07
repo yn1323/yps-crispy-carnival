@@ -1011,7 +1011,7 @@ describe("見習いだけの時間帯の確認事項", () => {
     key: `newcomer-${date}-${hallId}-14:00`,
     date,
     dateLabel: "1/20(火)",
-    label: "14:00〜18:00 ホールが見習いだけ",
+    label: "14:00〜18:00 ホール見習いのみ",
   };
   const openConfirm = (result: { current: ReturnType<typeof useShiftBoardPageController> }) =>
     act(() => result.current.intents.onConfirmRequest());
@@ -1052,7 +1052,7 @@ describe("見習いだけの時間帯の確認事項", () => {
     openConfirm(result);
 
     expect(result.current.viewModel.confirmDialog.staffingItems.map((entry) => entry.label)).toEqual([
-      "10:00〜18:00 ホールが見習いだけ",
+      "10:00〜18:00 ホール見習いのみ",
     ]);
   });
 
@@ -1097,7 +1097,7 @@ describe("見習いだけの時間帯の確認事項", () => {
     openConfirm(result);
 
     expect(result.current.viewModel.confirmDialog.staffingItems.map((entry) => entry.label)).toEqual([
-      "13:00〜18:00 ホールが見習いだけ",
+      "13:00〜18:00 ホール見習いのみ",
     ]);
   });
 });
@@ -1116,7 +1116,7 @@ describe("確定の前の確認の一覧", () => {
     });
   });
 
-  it("希望と違う勤務を、人ごとに、希望と、変更後と同じ書き方の勤務を添えて渡す", () => {
+  it("希望外の勤務を、人ごとに、希望と、変更後と同じ書き方の勤務を添えて渡す", () => {
     const { result } = renderInitialized({
       data: {
         ...data,
@@ -1161,9 +1161,9 @@ describe("確定の前の確認の一覧", () => {
 
     // ホールは9:00〜22:00に2人が必要で、10:00〜18:00だけ1人いる。ポジションが1つの店舗では、ポジション名を省く。
     expect(result.current.viewModel.confirmDialog.staffingItems.map((entry) => entry.label)).toEqual([
-      "09:00〜10:00 2人足りない",
-      "10:00〜18:00 1人足りない",
-      "18:00〜22:00 2人足りない",
+      "09:00〜10:00 2名不足",
+      "10:00〜18:00 1名不足",
+      "18:00〜22:00 2名不足",
     ]);
   });
 

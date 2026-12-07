@@ -50,7 +50,6 @@ export const buildDateOnlyCell = (input: {
 export const isDateOnlyStaffWithoutRequests = (input: {
   staff: Pick<CellStaff, "isSubmitted">;
   cells: ReadonlyArray<Pick<DateOnlyCell, "isRequested" | "segment">>;
-  hasNote: boolean;
   /** 渡したセルの範囲で、前回スタッフに通知した内容からシフトが変わった人か。 */
   isChanged?: boolean;
 }): boolean =>
@@ -58,6 +57,5 @@ export const isDateOnlyStaffWithoutRequests = (input: {
     isSubmitted: input.staff.isSubmitted,
     hasRequest: input.cells.some((cell) => cell.isRequested),
     hasAssignment: input.cells.some((cell) => cell.segment !== null),
-    hasNote: input.hasNote,
     isChanged: input.isChanged,
   });

@@ -10,10 +10,11 @@ import {
   type ConfirmationLabelContext,
   type CurrentAssignment,
   formatCurrentAssignments,
+  formatShiftTypeNames,
   REST_LABEL,
 } from "./confirmationChanges";
 
-// 確定の前の確認に出す、希望と違う勤務と、時間帯人数とポジションの一覧。
+// 確定の前の確認に出す、希望外の勤務と、時間帯人数とポジションの一覧。
 
 const cellKey = (staffId: string, date: string) => `${staffId}\u0000${date}`;
 
@@ -33,7 +34,7 @@ const formatRequest = (
       const option = optionById.get(optionId);
       return option ? [{ startTime: option.startTime, endTime: option.endTime, optionId }] : [];
     });
-    return buildShiftTimeLabel(requested, { kind: "shiftType", options: [...pattern.options] }) ?? REST_LABEL;
+    return requested.length > 0 ? formatShiftTypeNames(requested, pattern.options) : REST_LABEL;
   }
   const requestedTimes = shift.requestedTimes ?? (shift.requestedTime ? [shift.requestedTime] : []);
   return (
@@ -45,7 +46,7 @@ const formatRequest = (
 };
 
 /**
- * 希望と違う勤務を、人ごとにまとめる。
+ * 希望外の勤務を、人ごとにまとめる。
  * 人は、いちばん早い日の順に並べ、同じ日は名前の順にする。日付は早い順にする。
  * 勤務は「シフトが変わったスタッフ」の変更後と同じ書き方にし、希望もその書き方にそろえる。
  */
@@ -95,9 +96,15 @@ export const buildRequestMismatchList = (input: {
 const scopeKey = (scope: StaffingPeriodScope) =>
   scope.kind === "time" ? scope.start : scope.kind === "shiftType" ? scope.optionId : "allDay";
 
+const clockToMinutes = (time: string) => {
+  const [hours = 0, minutes = 0] = time.split(":").map(Number);
+  return hours * 60 + minutes;
+};
+
 /**
  * 人が足りない時間帯、見習いだけの時間帯、担当外のポジションを、日付の早い順に1つの一覧にする。
- * 同じ日の中は、足りない時間帯、見習いだけの時間帯、担当外のポジションの順にする。
+ * 同じ日の中は、ポジションに関係なく時間の順にする。時間指定は始まりの早い順（同じなら終わりの早い順）、
+ * パターン選択は勤務パターンの並び順にする。担当外のポジションは時間を持たないため、その日の最後に置く。
  * ポジションが1つだけの店舗では、ポジション名を省く。
  */
 export const buildStaffingCheckList = (input: {
@@ -112,8 +119,11 @@ export const buildStaffingCheckList = (input: {
   const positionNameById = new Map(input.positions.map((position) => [position.id, position.name]));
   const optionNameById = new Map((input.options ?? []).map((option) => [option.id, option.name]));
   const showsPositionName = input.positions.length > 1;
-  // 「18:00〜20:00 キッチンが1人足りない」の形にする。勤務パターンは名前、1日の単位は区切りを書かない。
-  const formatPeriod = (period: { positionId: string; scope: StaffingPeriodScope }, state: string) => {
+  // 「18:00〜20:00 キッチン1名不足」「09:00〜11:00 ホール見習いのみ」の形にする。勤務パターンは名前、1日の単位は区切りを書かない。
+  const formatPeriod = (
+    period: { positionId: string; scope: StaffingPeriodScope },
+    formatState: (positionName: string | undefined) => string,
+  ) => {
     const scope = period.scope;
     const scopeLabel =
       scope.kind === "time"
@@ -122,19 +132,30 @@ export const buildStaffingCheckList = (input: {
           ? (optionNameById.get(scope.optionId) ?? "勤務パターン")
           : null;
     const positionName = showsPositionName ? positionNameById.get(period.positionId) : undefined;
-    return [scopeLabel, positionName ? `${positionName}が${state}` : state].filter(Boolean).join(" ");
+    return [scopeLabel, formatState(positionName)].filter(Boolean).join(" ");
   };
 
-  const items: Array<Omit<ConfirmStaffingItem, "dateLabel">> = [
+  const optionOrderById = new Map((input.options ?? []).map((option, index) => [option.id, index]));
+  // 同じ日の中で並べるための値。小さいほど先にする。担当外のポジションは時間を持たないため最後にする。
+  const scopeOrder = (scope: StaffingPeriodScope | undefined): [number, number] => {
+    if (!scope) return [Number.MAX_SAFE_INTEGER, 0];
+    if (scope.kind === "time") return [clockToMinutes(scope.start), clockToMinutes(scope.end)];
+    if (scope.kind === "shiftType") return [optionOrderById.get(scope.optionId) ?? optionOrderById.size, 0];
+    return [0, 0];
+  };
+
+  const items: Array<Omit<ConfirmStaffingItem, "dateLabel"> & { order: [number, number] }> = [
     ...input.shortagePeriods.map((period) => ({
       key: `shortage-${period.date}-${period.positionId}-${scopeKey(period.scope)}`,
       date: period.date,
-      label: formatPeriod(period, `${period.shortage}人足りない`),
+      label: formatPeriod(period, (positionName) => `${positionName ?? ""}${period.shortage}名不足`),
+      order: scopeOrder(period.scope),
     })),
     ...input.newcomerOnlyPeriods.map((period) => ({
       key: `newcomer-${period.date}-${period.positionId}-${scopeKey(period.scope)}`,
       date: period.date,
-      label: formatPeriod(period, "見習いだけ"),
+      label: formatPeriod(period, (positionName) => `${positionName ?? ""}見習いのみ`),
+      order: scopeOrder(period.scope),
     })),
     ...input.warnings
       .filter((warning) => warning.code === "POSITION_UNAVAILABLE")
@@ -143,10 +164,11 @@ export const buildStaffingCheckList = (input: {
         date: warning.date,
         staffId: warning.staffId,
         label: `${input.staffNameById.get(warning.staffId) ?? ""}が${(warning.positionNames ?? []).join("・")}（担当外）`,
+        order: scopeOrder(undefined),
       })),
   ];
-  // 並べ替えは安定なので、同じ日の中は上の順のまま残る。
+  // 並べ替えは安定なので、日付と時間が同じ項目は、足りない時間帯、見習いだけの時間帯の順と、ポジションの順のまま残る。
   return items
-    .sort((a, b) => a.date.localeCompare(b.date))
-    .map((item) => ({ ...item, dateLabel: formatDateWithWeekday(item.date) }));
+    .sort((a, b) => a.date.localeCompare(b.date) || a.order[0] - b.order[0] || a.order[1] - b.order[1])
+    .map(({ order: _order, ...item }) => ({ ...item, dateLabel: formatDateWithWeekday(item.date) }));
 };

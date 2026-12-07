@@ -577,19 +577,17 @@ export const useShiftBoardPageController = (
   const hasNothingToNotify =
     canCompareWithNotified && undelivered !== undefined && confirmationChangeList.length === 0 && !hasResendOnlyStaff;
   // 本文の最初の1行。初回の確定では、届く期間と届け方を書く。
-  // 再通知は「シフトが変わったスタッフ」の一覧から始め、一覧に出す人がいないのに通知が届くときだけ書く。
+  // 再通知では、勤務時間を変えたスタッフにだけ届くことを書く。一覧に出す人がいないのに、届いていない人へ通知が届くときだけ、そのことを書く。
   const confirmDescription = !isConfirmed
     ? `スタッフに${periodLabel}がメール・LINEで届きます`
-    : !canCompareWithNotified
-      ? "前回の通知からシフトが変わったスタッフに、新しいシフトがメール・LINEで届きます"
-      : confirmationChangeList.length === 0 && hasResendOnlyStaff
-        ? "前回の通知が届いていないスタッフに、同じシフトがもう一度届きます"
-        : null;
+    : canCompareWithNotified && confirmationChangeList.length === 0 && hasResendOnlyStaff
+      ? "前回の通知が届いていないスタッフに、同じシフトがもう一度届きます"
+      : "勤務時間を変更したスタッフにのみ通知します";
   const unsubmittedNames = useMemo(
     () => data.staffs.filter((staff) => !staff.isSubmitted).map((staff) => staff.name),
     [data.staffs],
   );
-  // 確定の前の確認に出す、希望と違う勤務と、時間帯人数とポジション。確認を開いている間だけ作る。
+  // 確定の前の確認に出す、希望外の勤務と、時間帯人数とポジション。確認を開いている間だけ作る。
   const requestMismatchList = useMemo(
     () =>
       confirmModal.isOpen && checkedShifts
@@ -975,9 +973,9 @@ export const useShiftBoardPageController = (
         title: isConfirmed
           ? shownConfirmContent.hasNothingToNotify
             ? "通知する変更はありません"
-            : "変更したスタッフに通知しますか？"
+            : "確定してスタッフに通知しますか？"
           : "シフトを確定しますか？",
-        submitLabel: isConfirmed ? "通知する" : "確定する",
+        submitLabel: "確定する",
         hasSubmit: !shownConfirmContent.hasNothingToNotify,
         noChangesMessage: shownConfirmContent.hasNothingToNotify
           ? "前回の通知からシフトが変わったスタッフはいません"

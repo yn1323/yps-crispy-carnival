@@ -2,8 +2,8 @@ import { Box, chakra, Flex, Icon, Stack, Text } from "@chakra-ui/react";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { LuArrowRight, LuChevronRight } from "react-icons/lu";
 
-// 「シフトを確定しますか？」と「変更したスタッフに通知しますか？」の本文。
-// 店長が確かめる順（届くこと、確定すると戻せないこと、希望と違う勤務、時間帯人数とポジション）に並べ、件数ではなく誰のどの日かを出す。
+// 「シフトを確定しますか？」と「確定してスタッフに通知しますか？」の本文。
+// 店長が確かめる順（届くこと、確定すると戻せないこと、希望外の勤務、時間帯人数とポジション）に並べ、件数ではなく誰のどの日かを出す。
 
 /** 再通知の確認に出す、シフトが変わった人ごとの変更前と変更後。 */
 export type ConfirmShiftChangeItem = {
@@ -12,7 +12,7 @@ export type ConfirmShiftChangeItem = {
   rows: ReadonlyArray<{ date: string; dateLabel: string; beforeLabel: string; afterLabel: string }>;
 };
 
-/** 本人の希望と違う勤務。人ごとに、日付と希望と勤務を並べる。 */
+/** 本人の希望外の勤務。人ごとに、日付と希望と勤務を並べる。 */
 export type ConfirmRequestMismatchItem = {
   staffId: string;
   staffName: string;
@@ -24,7 +24,7 @@ export type ConfirmStaffingItem = {
   key: string;
   date: string;
   dateLabel: string;
-  /** 「18:00〜20:00 キッチンが1人足りない」 */
+  /** 「18:00〜20:00 キッチン1名不足」 */
   label: string;
   /** 担当外のポジションのように、1人に結び付く項目だけ持つ。 */
   staffId?: string;
@@ -34,7 +34,7 @@ export type ConfirmStaffingItem = {
 export type ConfirmSelectTarget = { date: string; staffId?: string };
 
 type Props = {
-  /** 本文の最初の1行。初回の確定では、届く期間と届け方を書く。 */
+  /** 本文の最初の1行。初回の確定では届く期間と届け方を、再通知では通知が届くスタッフを書く。 */
   description?: string;
   /** 確定すると希望シフトを提出できなくなる人。初回の確定でだけ渡す。 */
   unsubmittedNames?: readonly string[];
@@ -94,7 +94,7 @@ export const ConfirmShiftContent = ({
     )}
     {requestMismatches.length > 0 && (
       <CheckSection
-        title="希望と違う勤務"
+        title="希望外の勤務"
         countLabel={`${requestMismatches.length}名`}
         items={requestMismatches}
         getKey={(item) => item.staffId}
