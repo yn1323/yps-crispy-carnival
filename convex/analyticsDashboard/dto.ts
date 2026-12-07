@@ -146,6 +146,8 @@ export type CycleRowDto = {
   periodStart: string;
   periodEnd: string;
   deadline: string;
+  /** 募集を作成した時刻。本体で募集を始めた日時に当たる。 */
+  createdAt: number;
   status: "open" | "confirmed";
   confirmedAt: number | null;
   /** 募集を作成した時点の提出方法。店舗の現在の設定とは異なる場合がある。 */

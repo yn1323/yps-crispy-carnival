@@ -441,6 +441,7 @@ export function cycleRow(cycle: Doc<"recruitments">): CycleRowDto {
     periodStart: cycle.periodStart,
     periodEnd: cycle.periodEnd,
     deadline: cycle.deadline,
+    createdAt: cycle._creationTime,
     status: cycle.status,
     confirmedAt: cycle.confirmedAt ?? null,
     submissionPattern: cycle.submissionPattern.kind,

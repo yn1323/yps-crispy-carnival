@@ -273,13 +273,14 @@ export function ShopDetailPage({ shopId, navigate }: { shopId: string; navigate:
           columns={[
             {
               key: "period",
-              header: "募集期間",
+              header: "シフト期間",
               render: (row) => (
                 <Link color="blue.700" href={cyclePath(shopId, row.recruitmentId)}>
                   {formatDate(row.periodStart)}〜{formatDate(row.periodEnd)}
                 </Link>
               ),
             },
+            { key: "createdAt", header: "募集開始日", render: (row) => formatDate(row.createdAt) },
             { key: "deadline", header: "提出締切", render: (row) => formatDeadline(row.deadline) },
             {
               key: "submissionPattern",
@@ -297,6 +298,7 @@ export function ShopDetailPage({ shopId, navigate }: { shopId: string; navigate:
               <Text fontWeight="bold">
                 {formatDate(row.periodStart)}〜{formatDate(row.periodEnd)}
               </Text>
+              <Text fontSize="sm">募集開始日：{formatDate(row.createdAt)}</Text>
               <Text fontSize="sm">締切：{formatDeadline(row.deadline)}</Text>
               <Text fontSize="sm">提出方法：{SUBMISSION_PATTERN_LABELS[row.submissionPattern]}</Text>
               <Badge alignSelf="start">{row.status === "confirmed" ? "確定済み" : "未確定"}</Badge>
