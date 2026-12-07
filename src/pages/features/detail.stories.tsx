@@ -44,7 +44,7 @@ export const Desktop: Story = {
     ).toBeInTheDocument();
     await expect(canvas.getByRole("heading", { level: 2, name: "ほかにもできること" })).toBeInTheDocument();
     await expect(canvas.queryByRole("heading", { name: "使い方" })).not.toBeInTheDocument();
-    await expect(canvas.getByRole("link", { name: "シフトをPDF・Excelでダウンロードしたい" })).toHaveAttribute(
+    await expect(canvas.getByRole("link", { name: "シフトをPDF・Excel・CSVでダウンロードしたい" })).toHaveAttribute(
       "href",
       "/help/scenarios/shift-export",
     );

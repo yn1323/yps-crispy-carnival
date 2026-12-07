@@ -61,7 +61,7 @@ export const Desktop: Story = {
       NOTIFICATION_BASICS_HELP.href,
       ORGANIZATION_STRUCTURE_HELP.href,
     ]);
-    // 「もっと便利に使う」は、PDF・Excelのダウンロードを先頭に、基本の流れのあとに使う機能の使い方を並べる。
+    // 「もっと便利に使う」は、PDF・Excel・CSVのダウンロードを先頭に、基本の流れのあとに使う機能の使い方を並べる。
     const advancedLinks = within(canvas.getByRole("region", { name: "もっと便利に使う" })).getAllByRole("link");
     await expect(advancedLinks.map((link) => link.getAttribute("href"))).toEqual([
       SHIFT_EXPORT_HELP.href,

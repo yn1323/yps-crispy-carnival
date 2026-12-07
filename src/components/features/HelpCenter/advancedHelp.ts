@@ -8,7 +8,7 @@ export type AdvancedHelpLink = {
   audience: HelpAudience;
 };
 
-/** ヘルプTOPの「もっと便利に使う」に、PDF・Excelのダウンロードのあとへ並べる使い方。表示する順に並べる。 */
+/** ヘルプTOPの「もっと便利に使う」に、PDF・Excel・CSVのダウンロードのあとへ並べる使い方。表示する順に並べる。 */
 export const ADVANCED_HELP_LINKS = [
   {
     guideId: "set-positions-and-breaks",

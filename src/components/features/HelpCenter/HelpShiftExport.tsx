@@ -56,7 +56,7 @@ export function HelpShiftExport() {
             <List.Root as="ol" gap={4} ps={5} color="gray.700">
               <List.Item lineHeight="1.8">シフト一覧から、ダウンロードしたいシフトを開きます。</List.Item>
               <List.Item lineHeight="1.8">
-                <strong>PDF・Excel</strong>を選択します。別タブでシフト表のプレビューが開きます。
+                <strong>エクスポート</strong>を選択します。別タブでシフト表のプレビューが開きます。
                 <Box mt={4}>
                   <Image
                     src={exportButtonImage}
@@ -92,6 +92,11 @@ export function HelpShiftExport() {
               <List.Item lineHeight="1.8">
                 印刷用なら<strong>PDF</strong>、表を編集して使うなら<strong>Excel</strong>を選択して保存します。
                 <strong>日別</strong>はPDFだけで保存できます。
+              </List.Item>
+              <List.Item lineHeight="1.8">
+                データとして使う場合は、<strong>CSV</strong>
+                を選択します。プレビューがCSVの中身の表に変わるので、確認してから
+                <strong>CSV</strong>で保存します。CSVには、日付・スタッフ名・開始・終了・休憩の5つの列が入ります。
               </List.Item>
             </List.Root>
           </Stack>

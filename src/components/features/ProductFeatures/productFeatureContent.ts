@@ -367,7 +367,7 @@ const PRODUCT_FEATURE_DEFINITIONS: Record<ProductFeatureSlug, Omit<ProductFeatur
     related: ["submission-reminder", "shift-sharing", "shift-request-collection"],
     helpLinks: [
       { href: "/help/scenarios/shift-management", label: "シフト募集〜作成の流れを知りたい" },
-      { href: "/help/scenarios/shift-export", label: "シフトをPDF・Excelでダウンロードしたい" },
+      { href: "/help/scenarios/shift-export", label: "シフトをPDF・Excel・CSVでダウンロードしたい" },
     ],
     articleSlugs: ["shift-schedule-creation-guide", "shift-build-faster"],
     demo: HANDS_ON_SIMPLE_DEMO,
