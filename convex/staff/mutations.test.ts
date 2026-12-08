@@ -434,7 +434,11 @@ describe("staff/mutations", () => {
           .query("organizationPeople")
           .withIndex("by_organizationId_and_emailNormalized", (q) => q.eq("organizationId", seeded.organizationId))
           .collect();
-        return { people, staff: await ctx.db.get(staffId) };
+        return {
+          people,
+          staff: await ctx.db.get(staffId),
+          scheduled: await ctx.db.system.query("_scheduled_functions").collect(),
+        };
       });
       expect(state.people).toHaveLength(15);
       expect(state.staff).toMatchObject({
@@ -443,6 +447,13 @@ describe("staff/mutations", () => {
         organizationPersonId: seeded.existingPersonId,
         name: "共通スタッフ",
       });
+      // 同じ事業者に登録済みの人なので、同意のお願いは予約せず、LINE連携の案内と募集中シフトの案内だけを予約する。
+      expect(
+        state.scheduled
+          .filter((job) => job.args[0]?.staffId === staffId)
+          .map((job) => job.name)
+          .sort(),
+      ).toEqual(["line/actions:sendInviteEmail", "notification/actions:sendOpenRecruitmentNotificationEmailsForStaff"]);
     });
 
     it("事業者の利用人数上限をbatch全体で検証し、一部の人物・スタッフ・通知を保存しない", async () => {
@@ -1952,11 +1963,7 @@ describe("staff/mutations", () => {
       ).toEqual(
         [
           {
-            name: "legal/actions:sendStaffConsentEmail",
-            args: [{ staffId: addedStaffId, organizationBillingVersionAtOrigin: 1 }],
-          },
-          {
-            name: "notification/actions:sendOpenRecruitmentNotificationEmailsForStaff",
+            name: "notification/actions:sendOpenRecruitmentNotificationsForAddedStaff",
             args: [{ staffId: addedStaffId, organizationBillingVersionAtOrigin: 1 }],
           },
         ].sort((left, right) => left.name.localeCompare(right.name)),
@@ -2691,7 +2698,6 @@ describe("staff/mutations", () => {
       );
       expect(state.scheduled.map((job) => job.name).sort()).toEqual(
         [
-          "legal/actions:sendStaffConsentEmail",
           "line/actions:sendInviteEmail",
           "notification/actions:sendOpenRecruitmentNotificationEmailsForStaff",
           "notificationOutbox/mutations:deleteStaffNotificationHistoryBatch",
@@ -3688,9 +3694,8 @@ describe("staff/mutations", () => {
             ts: Date.now(),
           },
         ],
-        scheduledIds: [expect.any(String), expect.any(String), expect.any(String)].sort(),
+        scheduledIds: [expect.any(String), expect.any(String)].sort(),
         scheduledNames: [
-          "legal/actions:sendStaffConsentEmail",
           "line/actions:sendInviteEmail",
           "notification/actions:sendOpenRecruitmentNotificationEmailsForStaff",
         ].sort(),

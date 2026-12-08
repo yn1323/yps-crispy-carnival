@@ -553,51 +553,67 @@ describe("スタッフ管理シナリオ", () => {
     await runDueScheduledFunctions(t);
     await deliverPendingNotifications(t);
 
-    // Assert: LINE連携の案内は未連携のAだけ、募集中シフトの案内は3名に1件ずつで、ほかの案内は作られない。
+    // Assert: 同意のお願いは誰にも作られない。LINE連携の案内は未連携のAだけ、募集中シフトの案内は3名に1件ずつ作られる。
     const outbox = await t.run(async (ctx) => await ctx.db.query("notificationOutbox").collect());
     const describeJob = (job: (typeof outbox)[number]) => ({
       staffId: job.staffId,
       shopId: job.shopId,
       context: job.notificationContext,
-      to: job.payload.kind === "email" ? job.payload.to : null,
+      channel: job.payload.kind,
+      to: job.payload.kind === "email" ? job.payload.to : job.payload.kind === "line" ? job.payload.toUserId : null,
+      fallbackTo: job.payload.kind === "line" ? (job.payload.fallbackEmail?.payload.to ?? null) : null,
+      dedupeKey: job.dedupeKey,
       status: job.status,
     });
     const byStaffAndContext = (
       left: { staffId?: string; context?: string },
       right: { staffId?: string; context?: string },
     ) => `${left.staffId}:${left.context}`.localeCompare(`${right.staffId}:${right.context}`);
-    const consentOf = (staffId: (typeof staffIds)[number], to: string) => ({
-      staffId,
-      shopId: ids.secondShopId,
-      context: "legal.sendStaffConsentEmail",
-      to,
-      status: "sent",
-    });
-    const recruitmentOf = (staffId: (typeof staffIds)[number], to: string) => ({
+    // LINEで届く案内には、届かなかったときのために本人のメールアドレスを予備として持たせる。
+    const recruitmentOf = (
+      staffId: (typeof staffIds)[number],
+      channel: "email" | "line",
+      to: string,
+      fallbackTo: string | null,
+    ) => ({
       staffId,
       shopId: ids.secondShopId,
       context: "notification.sendOpenRecruitmentNotificationEmailsForStaff",
+      channel,
       to,
+      fallbackTo,
+      dedupeKey:
+        channel === "line"
+          ? `line:openRecruitment:${recruitmentId}:${staffId}`
+          : `email:recruitment:${recruitmentId}:${staffId}`,
       status: "sent",
     });
     expect(outbox.map(describeJob).sort(byStaffAndContext)).toEqual(
       [
-        consentOf(secondShopA, "bulk-add-a@example.com"),
-        consentOf(secondShopB, "bulk-add-b@example.com"),
-        consentOf(secondShopC, "bulk-add-c@example.com"),
         {
           staffId: secondShopA,
           shopId: ids.secondShopId,
           context: "line.sendInviteEmail",
+          channel: "email",
           to: "bulk-add-a@example.com",
+          fallbackTo: null,
+          dedupeKey: expect.any(String),
           status: "sent",
         },
-        recruitmentOf(secondShopA, "bulk-add-a@example.com"),
-        recruitmentOf(secondShopB, "bulk-add-b@example.com"),
-        recruitmentOf(secondShopC, "bulk-add-c@example.com"),
+        recruitmentOf(secondShopA, "email", "bulk-add-a@example.com", null),
+        recruitmentOf(secondShopB, "line", "U_bulk_add_b", "bulk-add-b@example.com"),
+        recruitmentOf(secondShopC, "email", "bulk-add-c@example.com", null),
       ].sort(byStaffAndContext),
     );
-    expect(providers.lineMessages).toEqual([]);
+
+    // Assert: 募集中シフトの案内は、LINEで受け取れるBにはLINEだけ、AとCにはメールだけで届く。
+    expect(providers.lineMessages.map((message) => message.to)).toEqual(["U_bulk_add_b"]);
+    expect(
+      providers.emails
+        .filter((email) => email.html.includes("/shifts/submit?token="))
+        .map((email) => email.to)
+        .sort(),
+    ).toEqual(["bulk-add-a@example.com", "bulk-add-c@example.com"]);
     const submitLinks = await t.run(async (ctx) =>
       (await ctx.db.query("magicLinks").collect()).filter((link) => link.recruitmentId === recruitmentId),
     );

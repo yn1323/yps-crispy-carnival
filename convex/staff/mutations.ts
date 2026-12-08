@@ -462,11 +462,16 @@ async function addStaffEntries(ctx: ManagerStaffMutationCtx, args: AddStaffEntri
     }
     // スタッフ追加直後に必要な案内をまとめて fire-and-forget する。
     // mutation は登録完了を優先し、外部送信の失敗や dry-run 判定は action 側で扱う。
-    await ctx.scheduler.runAfter(0, internal.legal.actions.sendStaffConsentEmail, {
-      staffId,
-      ...notificationOrigin,
-    });
-    if (!lineRecipients[index]) {
+    // 同じ組織に登録済みの人を別の店舗へ追加したときは、同意のお願いを重ねて送らない。
+    // 追加先の店舗でまだ同意していない場合は、希望シフトの提出時に同意を受ける。
+    if (entry.sourceState !== "activePerson") {
+      await ctx.scheduler.runAfter(0, internal.legal.actions.sendStaffConsentEmail, {
+        staffId,
+        ...notificationOrigin,
+      });
+    }
+    const lineRecipient = lineRecipients[index];
+    if (!lineRecipient) {
       await ctx.scheduler.runAfter(0, internal.line.actions.sendInviteEmail, {
         staffId,
         organizationPersonId: entry.organizationPersonId,
@@ -474,10 +479,14 @@ async function addStaffEntries(ctx: ManagerStaffMutationCtx, args: AddStaffEntri
         ...notificationOrigin,
       });
     }
-    await ctx.scheduler.runAfter(0, internal.notification.actions.sendOpenRecruitmentNotificationEmailsForStaff, {
-      staffId,
-      ...notificationOrigin,
-    });
+    // 募集中シフトの案内は、LINEで受け取れる人にはLINE、それ以外の人にはメールで送る。
+    await ctx.scheduler.runAfter(
+      0,
+      lineRecipient?.following
+        ? internal.notification.actions.sendOpenRecruitmentNotificationsForAddedStaff
+        : internal.notification.actions.sendOpenRecruitmentNotificationEmailsForStaff,
+      { staffId, ...notificationOrigin },
+    );
   }
 
   const correlationBase = `${organizationId}:staff-add:${requestId}`;
