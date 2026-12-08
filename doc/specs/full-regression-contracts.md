@@ -4,6 +4,8 @@
 >
 > コード照合日: 2026-09-01
 >
+> 部分照合: 2026-12-08（通知の対象集合、スタッフの取り違え、core E2Eのseedに限る。ほかの行は2026-09-01のまま）
+>
 > 対象: シフトリ本体、公開サイト、Convex backend、通知、関連CI
 
 この文書は、シフトリの主要な業務要件と現行機能を一つの主担当テスト層へ対応付ける検証契約である。
@@ -17,7 +19,8 @@ Logic、Frontend Unit、Behavior、VRT、Convex Function、Convex Scenario、E2E
 現在の判定は**一部成立**である。
 認証・tenant、課金、Capability、主要通知、削除、全public HTTP routeは契約IDと主担当層へ分類済みであり、P0に主担当未定または根拠テスト未指定の行はない。
 
-一方、通知種別`other`のID直接指定再送と問い合わせの同一`requestId` replayは期待契約未決である。  AIシフトたたき台作成は業務要件にあるが、機能契約の詳細とコードがなく未実装である。  プロモーションコードの事前照合は、直接呼出しを制限するserver-side rate limitがなく一部成立である。
+一方、通知種別`other`のID直接指定再送と問い合わせの同一`requestId` replayは期待契約未決である。  AIによるシフト下書きの作成は`SHIFT-AUTOCREATE-AI-01`として実装済みで、プランによる制限はない。  業務要件が有料機能とする「AIシフトたたき台作成」と同じ機能として扱うかは未決である。  プロモーションコードの事前照合は、直接呼出しを制限するserver-side rate limitがなく一部成立である。
+core E2Eのシフト導線はseedのスタッフが管理者本人の1人だけである。  ポジション・休憩と確定通知をまたぐScenarioと、同じ募集の下書きを複数の画面から保存したときの契約もない。
 これらを既存実装の挙動だけから保証済みにしない。
 
 | 状態 | 判定方法 |
@@ -351,7 +354,10 @@ Mobile VRTはviewport指定だけでなく`vrt-mobile1`または`vrt-mobile2` ta
 | `NOTIFY-OTHER-RESEND-01` | 対象外 | Dashboard非表示の`other`をpublic mutationでも拒否するか、ID指定時だけ許可するか | 製品判断後に、拒否時副作用0または許可時scope・quotaのFunction Testを追加する |
 | `HTTP-CONTACT-01`のreplay | 一部 | 同一`requestId`を一処理意図として抑止するか、ResendとSlackへ安定idempotencyを与えるか | 期待契約確定後にHTTP FunctionまたはScenarioへ外部副作用件数を追加する |
 | `SETUP-ORGANIZATION-01`の事前照合 | 一部 | 認証済みpublic mutationの直接呼出しにも有効なserver-side quotaと拒否時副作用0を実装する | rate limitのFunction Testを追加し、frontendの10回・10分制限だけを安全境界にしない |
-| `AI-SHIFT-DRAFT-01` | 未実装 | 業務要件にある有料機能について、入力、生成結果、承認境界、安全契約を決める | 要件判断後に現行実装仕様、主担当テスト層、根拠テストを追加する |
+| `AI-SHIFT-DRAFT-01` | 未決 | 実装済みの`SHIFT-AUTOCREATE-AI-01`を、業務要件の有料機能「AIシフトたたき台作成」として扱うか。扱う場合は、Freeと上限超過での拒否を決める | 要件判断後に、プランごとの許可と拒否時副作用0のFunction Testを追加するか、業務要件と機能概要の「未実装」の記述を改める |
+| `E2E-SHIFT-01`〜`E2E-SHIFT-05`、`E2E-STAFFING-03`、`E2E-MOBILE-02`、`E2E-MOBILE-03`のseed | 一部 | core E2Eのシフト導線は、seedのスタッフが管理者本人の1人だけである。複数スタッフで、画面の行と保存先が一致することと、変更のないスタッフへ再通知しないことをbrowserで確かめるか | seedへスタッフを足し、`E2E-SHIFT-05`を2人で通す。契約数は増やさない |
+| `SHIFT-CONFIRM-01`とポジション・休憩 | 一部 | 「くわしく」表示で入れたポジションと休憩つきの勤務を確定し、スタッフごとの宛先、本文、view linkまでを通すScenarioがない。本文と差分判定はFunction Testにある | 複数スタッフのScenarioを1本追加し、ポジションだけの変更で通知0件、時刻の変更で対象1人を完全一致で確認する |
+| `SHIFT-BOARD-DRAFT-01`の同時編集 | 未決 | 同じ募集の下書きを2つの画面から保存すると、後の保存が全体を置き換える。`expectedEditVersion`は募集条件の変更だけを検知する。現状を仕様とするか、保存時に検知して再読み込みを求めるか | 製品判断後に、仕様とする場合は機能文書へ記載し、検知する場合は古い画面からの保存を拒否するFunction Testを追加する |
 | 利用箇所のないpublic API | 一部 | `line.queries.getLinkStatusByShop`、`getQuotaStatus`を削除・internal化・互換維持のどれにするか | client利用箇所とrolling deploy終了条件を確認した変更で整理する |
 
 ## Full Regression完了条件
