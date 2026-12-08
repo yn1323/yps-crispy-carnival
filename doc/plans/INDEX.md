@@ -32,7 +32,7 @@
 
 | 計画 | 状態 | 未完了条件 | 現在の正本 |
 |---|---|---|---|
-| [リリース前結合テスト網羅方針と実装計画](2026-12-08_リリース前結合テスト網羅方針と実装計画.md) | `repository implemented` | 追加19ケース中18件、既存テスト4項目の強化、重複6項目の整理、テスト規約・横断契約表・CIワークフローの更新を実装し、ローカルの検証は成功。問い合わせのケース19は対象外とした。`release.yml`へのデプロイ後スモークの追加、スタッフを別店舗から追加したときの案内の仕様、PR PreviewでのCIの確認が残る | [テスト方針](../rules/testing-strategy.md)、[Full Regression横断契約表](../specs/full-regression-contracts.md)、[セキュリティ設計方針](../rules/security-strategy.md) |
+| [リリース前結合テスト網羅方針と実装計画](2026-12-08_リリース前結合テスト網羅方針と実装計画.md) | `repository implemented` | 追加19ケース中18件、既存テスト4項目の強化、重複6項目の整理、テスト規約・横断契約表・CIワークフローの更新を実装し、ローカルの検証は成功。問い合わせのケース19と、`release.yml`へのデプロイ後スモークの追加は対象外とした。スタッフを別店舗から追加したときの案内は、同意のお願いを送らず、募集中シフトの案内だけをLINEかメールで送る形へ直した。PR PreviewでのCIの確認が残る | [テスト方針](../rules/testing-strategy.md)、[Full Regression横断契約表](../specs/full-regression-contracts.md)、[セキュリティ設計方針](../rules/security-strategy.md) |
 | [確定後の変更の見せ方](2026-12-04_確定後の変更の見せ方_実装計画.md) | `implemented locally` | 実装とローカルの検証は完了。依頼者が画面で確かめ、Pull Requestで見た目の差分（VRT）を確認する | [シフト表](../features/shift-board.md)の「前回の通知からの変更」 |
 | [ユーザー単位の確認用データ投入（/seed、/seed-max）](2026-11-22_ユーザー単位の確認用データ投入_実装計画.md) | `repository implemented` | `/seed`は、実装、Convex Function Test、ローカルでの通しの実行まで完了。`/seed-max`は、実装、Convex Function Test、ローカルでの通しの実行まで完了し、画面での確認が残る。どちらも、PR環境とdevelopでの実行が残る | [開発用seed](../manual/development-seed.md) |
 | [パターン選択の表示と操作を整理](2026-11-22_パターン選択の表示と操作を整理.md) | `implemented locally` | 実装とローカルの検証は完了。依頼者が画面で確かめ、Pull Requestで見た目の差分（VRT）を確認する | [シフト表](../features/shift-board.md)の「パターン選択の日別」 |
