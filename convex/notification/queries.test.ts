@@ -189,6 +189,60 @@ describe("notification/queries", () => {
     });
   });
 
+  describe("getReissueEmailData", () => {
+    it("確定済みの募集と同じ店舗の有効なスタッフにだけ通知データを返し、別店舗、削除済み、未確定では返さない", async () => {
+      const t = convexTest(schema, modules);
+      const ids = await t.run(async (ctx) => {
+        const shopId = await seedShop(ctx, "再発行対象店舗");
+        const otherShopId = await seedShop(ctx, "別店舗");
+        const staffId = await seedStaff(ctx, { shopId, name: "対象スタッフ", email: "shared@example.com" });
+        const otherShopStaffId = await seedStaff(ctx, {
+          shopId: otherShopId,
+          name: "別店舗スタッフ",
+          email: "shared@example.com",
+        });
+        const deletedStaffId = await seedStaff(ctx, {
+          shopId,
+          name: "削除済みスタッフ",
+          email: "deleted-reissue@example.com",
+          isDeleted: true,
+        });
+        const insertRecruitment = (periodStart: string, overrides: { status?: "open"; isDeleted?: boolean } = {}) =>
+          ctx.db.insert("recruitments", {
+            shopId,
+            periodStart,
+            periodEnd: periodStart,
+            deadline: "2026-01-21",
+            shopClosedDates: [],
+            status: overrides.status ?? "confirmed",
+            ...(overrides.status === "open" ? {} : { confirmedAt: Date.now() }),
+            isDeleted: overrides.isDeleted ?? false,
+            submissionPattern: { kind: "time", startTime: "09:00", endTime: "22:00" },
+          });
+        return {
+          staffId,
+          otherShopStaffId,
+          deletedStaffId,
+          recruitmentId: await insertRecruitment("2026-01-26"),
+          deletedRecruitmentId: await insertRecruitment("2026-01-27", { isDeleted: true }),
+          openRecruitmentId: await insertRecruitment("2026-01-28", { status: "open" }),
+        };
+      });
+      const read = (staffId: Id<"staffs">, recruitmentId: Id<"recruitments">) =>
+        t.query(internal.notification.queries.getReissueEmailData, { staffId, recruitmentId });
+
+      await expect(read(ids.staffId, ids.recruitmentId)).resolves.toMatchObject({
+        shopName: "再発行対象店舗",
+        staffName: "対象スタッフ",
+        staffEmail: "shared@example.com",
+      });
+      await expect(read(ids.otherShopStaffId, ids.recruitmentId)).resolves.toBeNull();
+      await expect(read(ids.deletedStaffId, ids.recruitmentId)).resolves.toBeNull();
+      await expect(read(ids.staffId, ids.deletedRecruitmentId)).resolves.toBeNull();
+      await expect(read(ids.staffId, ids.openRecruitmentId)).resolves.toBeNull();
+    });
+  });
+
   describe("getConfirmationEmailData", () => {
     it("同じ日の完全隣接セグメントだけを統合し、正の空白は表示へ残す", async () => {
       const t = convexTest(schema, modules);

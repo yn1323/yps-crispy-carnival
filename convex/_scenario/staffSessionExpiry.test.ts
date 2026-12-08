@@ -2,7 +2,7 @@ import { convexTest } from "convex-test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import { seedStaff } from "../_test/scenarioBuilders";
-import { seedShop, seedUser } from "../_test/seed";
+import { seedShop } from "../_test/seed";
 import { modules, schema } from "../_test/setup.test-helper";
 import { STAFF_SESSION_TTL_MS } from "../constants";
 
@@ -83,44 +83,6 @@ describe("スタッフsession期限の状態遷移", () => {
         .unique(),
     );
     expect(storedSession).toBeNull();
-  });
-
-  it("有効sessionでもstaffと人物のuserが不一致なら閲覧を閉じ、副作用を作らない", async () => {
-    const { t, ids } = await seedShiftViewCapability();
-    const verified = await t.mutation(api.staffAuth.mutations.verifyToken, {
-      token: ids.token,
-      accessKind: "view",
-    });
-    expect(verified.status).toBe("ok");
-    if (verified.status !== "ok") throw new Error("session was not issued");
-
-    await t.run(async (ctx) => {
-      const staff = await ctx.db.get(ids.staffId);
-      if (!staff?.organizationPersonId) throw new Error("staff canonical person was not found");
-      const [staffUserId, personUserId] = await Promise.all([
-        seedUser(ctx, "session_mismatched_staff_user"),
-        seedUser(ctx, "session_mismatched_person_user"),
-      ]);
-      await ctx.db.patch(staff._id, { userId: staffUserId });
-      await ctx.db.patch(staff.organizationPersonId, { userId: personUserId, updatedAt: NOW });
-    });
-    const snapshot = async () =>
-      await t.run(async (ctx) => ({
-        sessionIds: (await ctx.db.query("sessions").collect()).map(({ _id }) => _id),
-        scheduledIds: (await ctx.db.system.query("_scheduled_functions").collect()).map(({ _id }) => _id),
-        outboxIds: (await ctx.db.query("notificationOutbox").collect()).map(({ _id }) => _id),
-      }));
-    const before = await snapshot();
-
-    await expect(
-      t.query(api.shiftView.queries.getShiftViewData, {
-        sessionToken: verified.sessionToken,
-        accessKind: "view",
-        recruitmentId: ids.recruitmentId,
-      }),
-    ).resolves.toBeNull();
-
-    await expect(snapshot()).resolves.toEqual(before);
   });
 
   it("期限予約のない既存sessionもrecoveryで物理削除される", async () => {

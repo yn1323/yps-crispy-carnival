@@ -592,6 +592,118 @@ describe("shiftView/queries", () => {
       ).resolves.toBeNull();
     });
 
+    it("実体がsubmitのsessionは、callerがviewを指定しても確定シフトを閲覧できない", async () => {
+      const t = convexTest(schema, modules);
+      const ids = await setupConfirmedShiftView(t, "submit");
+
+      await expect(
+        t.query(api.shiftView.queries.getShiftViewData, {
+          sessionToken: ids.sessionToken,
+          accessKind: "view",
+          recruitmentId: ids.recruitmentId,
+        }),
+      ).resolves.toBeNull();
+    });
+
+    it("別の募集、別店舗のスタッフ、削除済みのスタッフ、期限切れ、削除済みの募集のsessionでは、確定シフトを返さない", async () => {
+      const t = convexTest(schema, modules);
+      const ids = await setupConfirmedShiftView(t);
+      const deletedRecruitmentId = await t.run(async (ctx) => {
+        const confirmedRecruitment = {
+          shopId: ids.shopId,
+          deadline: "2026-07-24",
+          shopClosedDates: [],
+          status: "confirmed" as const,
+          confirmedAt: Date.now(),
+          submissionPattern: { kind: "time" as const, startTime: "10:00", endTime: "21:30" },
+        };
+        const otherRecruitmentId = await ctx.db.insert("recruitments", {
+          ...confirmedRecruitment,
+          periodStart: "2026-07-27",
+          periodEnd: "2026-08-02",
+          isDeleted: false,
+        });
+        const deletedId = await ctx.db.insert("recruitments", {
+          ...confirmedRecruitment,
+          periodStart: "2026-08-03",
+          periodEnd: "2026-08-09",
+          isDeleted: true,
+        });
+        const otherShopId = await seedShop(ctx, "別店舗");
+        const otherShopStaffId = await seedStaff(ctx, {
+          shopId: otherShopId,
+          name: "別店舗のスタッフ",
+          email: "other-shop-viewer@example.com",
+        });
+        const deletedStaffId = await seedStaff(ctx, {
+          shopId: ids.shopId,
+          name: "削除済みのスタッフ",
+          email: "deleted-viewer@example.com",
+          isDeleted: true,
+        });
+        const validExpiresAt = Date.now() + 14 * 24 * 60 * 60 * 1000;
+        const sessions = [
+          { sessionToken: "other-recruitment-session", staffId: ids.staffId, recruitmentId: otherRecruitmentId },
+          { sessionToken: "other-shop-staff-session", staffId: otherShopStaffId, shopId: otherShopId },
+          { sessionToken: "deleted-staff-session", staffId: deletedStaffId },
+          { sessionToken: "expired-session", staffId: ids.staffId, expiresAt: Date.now() - 1 },
+          { sessionToken: "deleted-recruitment-session", staffId: ids.staffId, recruitmentId: deletedId },
+        ];
+        for (const session of sessions) {
+          await ctx.db.insert("sessions", {
+            shopId: ids.shopId,
+            recruitmentId: ids.recruitmentId,
+            accessKind: "view",
+            expiresAt: validExpiresAt,
+            ...session,
+          });
+        }
+        return deletedId;
+      });
+      const view = (sessionToken: string, recruitmentId = ids.recruitmentId) =>
+        t.query(api.shiftView.queries.getShiftViewData, { sessionToken, accessKind: "view", recruitmentId });
+
+      // 本人の有効なsessionでは返ることを先に確かめ、下の拒否が前提の不備によるものでないことを示す。
+      await expect(view(ids.sessionToken)).resolves.not.toBeNull();
+      await expect(view("other-recruitment-session")).resolves.toBeNull();
+      await expect(view("other-shop-staff-session")).resolves.toBeNull();
+      await expect(view("deleted-staff-session")).resolves.toBeNull();
+      await expect(view("expired-session")).resolves.toBeNull();
+      await expect(view("deleted-recruitment-session", deletedRecruitmentId)).resolves.toBeNull();
+    });
+
+    it("有効なsessionでも、スタッフと人物のuserが一致しなければ確定シフトを返さず、session、予約、通知を増やさない", async () => {
+      const t = convexTest(schema, modules);
+      const ids = await setupConfirmedShiftView(t);
+      await t.run(async (ctx) => {
+        const staff = await ctx.db.get(ids.staffId);
+        if (!staff?.organizationPersonId) throw new Error("staff canonical person was not found");
+        const [staffUserId, personUserId] = await Promise.all([
+          seedUser(ctx, "view_mismatched_staff_user"),
+          seedUser(ctx, "view_mismatched_person_user"),
+        ]);
+        await ctx.db.patch(staff._id, { userId: staffUserId });
+        await ctx.db.patch(staff.organizationPersonId, { userId: personUserId, updatedAt: Date.now() });
+      });
+      const snapshot = async () =>
+        await t.run(async (ctx) => ({
+          sessionIds: (await ctx.db.query("sessions").collect()).map(({ _id }) => _id),
+          scheduledIds: (await ctx.db.system.query("_scheduled_functions").collect()).map(({ _id }) => _id),
+          outboxIds: (await ctx.db.query("notificationOutbox").collect()).map(({ _id }) => _id),
+        }));
+      const before = await snapshot();
+
+      await expect(
+        t.query(api.shiftView.queries.getShiftViewData, {
+          sessionToken: ids.sessionToken,
+          accessKind: "view",
+          recruitmentId: ids.recruitmentId,
+        }),
+      ).resolves.toBeNull();
+
+      await expect(snapshot()).resolves.toEqual(before);
+    });
+
     it("未確定の募集はview用sessionでも返さない", async () => {
       const t = convexTest(schema, modules);
       const ids = await setupConfirmedShiftView(t);

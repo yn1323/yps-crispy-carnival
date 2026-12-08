@@ -648,6 +648,53 @@ describe("shiftBoard/mutations", () => {
       expect(state.ownPositions).toEqual([]);
     });
 
+    it("別店舗のスタッフと、別店舗の削除済みのポジションを含む保存は拒否し、割当を作らない", async () => {
+      const t = convexTest(schema, modules);
+      const { shopId, recruitmentId, staffId1 } = await setupTestData(t);
+      const other = await t.run(async (ctx) => {
+        const seeded = await seedManagerShop(ctx, {
+          subject: "other_shop_boundary_manager",
+          email: "other-shop-boundary-manager@example.com",
+          shopName: "他店舗の境界",
+        });
+        const staffId = await seedStaff(ctx, {
+          shopId: seeded.shopId,
+          name: "他店舗のスタッフ",
+          email: "other-shop-boundary-staff@example.com",
+        });
+        // 同じ店舗の削除済みのポジションは、確定していない募集では受け付ける。境界として守るのは、別店舗のポジションを削除済みでも混ぜられないことである。
+        const deletedPositionId = await ctx.db.insert("positions", {
+          shopId: seeded.shopId,
+          name: "他店舗の削除済みのポジション",
+          color: "#64748b",
+          sortOrder: 1,
+          isDefault: false,
+          isDeleted: true,
+        });
+        return { staffId, deletedPositionId };
+      });
+      const save = async (assignment: { staffId: Id<"staffs">; positionId?: Id<"positions"> }) =>
+        t.withIdentity({ subject: "user_manager" }).mutation(api.shiftBoard.mutations.saveShiftAssignments, {
+          shopId,
+          expectedOrganizationId: await getExpectedOrganizationId(t, shopId),
+          recruitmentId,
+          assignments: [{ ...assignment, date: "2026-01-20", startTime: "10:00", endTime: "18:00" }],
+        });
+
+      await expect(save({ staffId: other.staffId })).rejects.toThrowError("Not found");
+      await expect(save({ staffId: staffId1, positionId: other.deletedPositionId })).rejects.toThrowError("Not found");
+
+      const state = await t.run(async (ctx) => ({
+        assignments: await ctx.db
+          .query("shiftAssignments")
+          .withIndex("by_recruitmentId", (q) => q.eq("recruitmentId", recruitmentId))
+          .collect(),
+        recruitment: await ctx.db.get(recruitmentId),
+      }));
+      expect(state.assignments).toEqual([]);
+      expect(state.recruitment?.draftSavedAt).toBeUndefined();
+    });
+
     it("保存済み割当が上限を超える場合は保存も確定も副作用なく拒否する", async () => {
       const t = convexTest(schema, modules);
       const { shopId, recruitmentId, staffId1 } = await setupTestData(t);
