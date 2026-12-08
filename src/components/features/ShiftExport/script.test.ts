@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { buildShiftCsvRows } from "./csv";
 import { createExportFixture } from "./fixtures";
 import { buildExportSchedule, getExportFileName, getExportTitle } from "./script";
 
@@ -261,5 +262,66 @@ describe("buildExportSchedule", () => {
     ]) {
       expect(() => buildExportSchedule(createExportFixture({ dateNotes }), false, true)).toThrow();
     }
+  });
+
+  it("並べ替えたあとのスタッフの順で、表、CSV、連絡事項の一覧のどれにも、本人の勤務、休憩、メモだけが並ぶ", () => {
+    // 登録した順は佐藤（staff-1）、鈴木（staff-2）、田中（staff-3）。スタッフのページで鈴木、田中、佐藤の順に並べ替えてある。
+    const data = createExportFixture({
+      recruitment: {
+        periodStart: "2026-08-03",
+        periodEnd: "2026-08-05",
+        shopClosedDates: [],
+        submissionPattern: { kind: "time", startTime: "09:00", endTime: "22:00" },
+      },
+      staffs: [
+        { id: "staff-2", name: "鈴木 一郎", isRemoved: false },
+        { id: "staff-3", name: "田中 太郎", isRemoved: false },
+        { id: "staff-1", name: "佐藤 花子", isRemoved: false },
+      ],
+      assignments: [
+        {
+          staffId: "staff-1",
+          date: "2026-08-05",
+          startTime: "17:00",
+          endTime: "22:00",
+          optionId: null,
+          breaks: [{ startTime: "19:00", endTime: "19:30" }],
+        },
+        { staffId: "staff-2", date: "2026-08-03", startTime: "09:00", endTime: "15:00", optionId: null },
+        {
+          staffId: "staff-3",
+          date: "2026-08-04",
+          startTime: "11:00",
+          endTime: "20:00",
+          optionId: null,
+          breaks: [{ startTime: "14:00", endTime: "15:00" }],
+        },
+      ],
+      dateNotes: [
+        { staffId: "staff-1", date: "2026-08-04", note: "佐藤のメモ" },
+        { staffId: "staff-3", date: "2026-08-04", note: "田中のメモ" },
+        { staffId: "staff-2", date: "2026-08-04", note: "鈴木のメモ" },
+      ],
+    });
+
+    const schedule = buildExportSchedule(data, false, true);
+
+    expect(
+      schedule.rows.map(({ staffName, cells }) => [staffName, ...cells.map((cell) => cell.lines.join("〜"))]),
+    ).toEqual([
+      ["鈴木 一郎", "09:00〜15:00", "-", "-"],
+      ["田中 太郎", "-", "11:00〜20:00", "-"],
+      ["佐藤 花子", "-", "-", "17:00〜22:00"],
+    ]);
+    expect(schedule.noteRows.map(({ dateLabel, staffName, note }) => [dateLabel, staffName, note])).toEqual([
+      ["8/4(火)", "鈴木 一郎", "鈴木のメモ"],
+      ["8/4(火)", "田中 太郎", "田中のメモ"],
+      ["8/4(火)", "佐藤 花子", "佐藤のメモ"],
+    ]);
+    expect(buildShiftCsvRows(data)).toEqual([
+      ["2026/08/03", "鈴木 一郎", "09:00", "15:00", ""],
+      ["2026/08/04", "田中 太郎", "11:00", "20:00", "14:00-15:00"],
+      ["2026/08/05", "佐藤 花子", "17:00", "22:00", "19:00-19:30"],
+    ]);
   });
 });

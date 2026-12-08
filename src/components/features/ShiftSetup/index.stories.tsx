@@ -1932,6 +1932,48 @@ export const MobileStaffLevelBehavior: Story = {
   },
 };
 
+// スタッフのページで並べ替えたあとの並び（鈴木、田中、佐藤）。登録した順（佐藤、鈴木、田中）とは違う。全員、全ポジションが一人前。
+const reorderedStaffsSetup: ShiftSetupData = {
+  ...timeSetup,
+  staffs: [
+    { _id: "staff-2" as Id<"staffs">, name: "鈴木 次郎", positionSkills: [] },
+    { _id: "staff-4" as Id<"staffs">, name: "田中 太郎", positionSkills: [] },
+    { _id: "staff-1" as Id<"staffs">, name: "佐藤 花子", positionSkills: [] },
+  ],
+};
+
+export const ReorderedStaffLevelBehavior: Story = {
+  name: "Behavior: 並べ替えたあとの表でマスを押しても、押した行のスタッフのスキルとして保存する",
+  args: { setup: reorderedStaffsSetup },
+  parameters: { screenshot: { skip: true } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+
+    // 1行目の鈴木のホールを見習い、2行目の田中のキッチンを担当外、3行目の佐藤のレジを見習いにする。
+    await pressStaffLevelCell(canvas, "鈴木 次郎", "ホール", "担当外");
+    await pressStaffLevelCell(canvas, "鈴木 次郎", "ホール", "見習い");
+    await pressStaffLevelCell(canvas, "田中 太郎", "キッチン", "担当外");
+    await pressStaffLevelCell(canvas, "佐藤 花子", "レジ", "担当外");
+    await pressStaffLevelCell(canvas, "佐藤 花子", "レジ", "見習い");
+    await saveChanges(canvasElement);
+
+    // 保存するスキルは、行の位置ではなく、その行のスタッフとポジションに結び付いている。
+    await waitFor(() => expect(readSavedStaffProfiles(canvasElement)).toHaveLength(1));
+    await expect(readSavedStaffProfiles(canvasElement)).toEqual([
+      [
+        { staffId: "staff-2", positionSkills: [{ positionId: hallId, level: "newcomer" }] },
+        { staffId: "staff-4", positionSkills: [{ positionId: kitchenId, level: "unavailable" }] },
+        { staffId: "staff-1", positionSkills: [{ positionId: registerId, level: "newcomer" }] },
+      ],
+    ]);
+    await expectSaveFinished(canvasElement);
+    // 保存したあとも、押したマスだけが変わっていて、同じ列のほかの行は一人前のままである。
+    await expect(getStaffLevelCell(canvas, "田中 太郎", "ホール")).toHaveAccessibleName("田中 太郎 ホール 一人前");
+    await expect(getStaffLevelCell(canvas, "佐藤 花子", "キッチン")).toHaveAccessibleName("佐藤 花子 キッチン 一人前");
+    await expect(getStaffLevelCell(canvas, "鈴木 次郎", "レジ")).toHaveAccessibleName("鈴木 次郎 レジ 一人前");
+  },
+};
+
 const allowUnavailableOnAllPositions: Story["play"] = async ({ canvasElement }) => {
   const canvas = within(canvasElement);
   const pressThrough = async (position: string, levels: string[]) => {
