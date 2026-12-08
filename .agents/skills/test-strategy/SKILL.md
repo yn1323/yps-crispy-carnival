@@ -1,6 +1,6 @@
 ---
 name: test-strategy
-description: シフトリの変更契約に合うテスト層を選び、テストケースを設計・実装・レビューする。Logic/Frontend Unit、Storybook Behavior/VRT、Convex Function/Scenario、E2E、Full Regressionの追加・変更・監査に使う。テストを変えない実装説明やanalytics-dashboardの変更には使わない。
+description: シフトリの変更契約に合うテスト層を選び、テストケースを設計・実装・レビューする。Logic/Frontend Unit、Storybook Behavior/VRT、Convex Function/Scenario、E2E、Full Regressionの追加・変更・監査と、機能の追加・修正に伴う契約表とE2Eの見直しに使う。テストを変えない実装説明やanalytics-dashboardの変更には使わない。
 ---
 
 # Test Strategy
@@ -27,6 +27,14 @@ security-sensitiveな変更では`shiftori-security-review`を併用する。
 6. 正常系だけでなく、対象外、件数、一意性、権限、失敗復旧など変更に関係する負のcontractを確認する。
 7. 仕様から消えたcontractを固定するtestは削除する。
 8. targeted testから実行し、最後に変更層のsuiteとrepoの必須検証を行う。
+
+## 機能の追加・修正に伴う契約表とE2Eの見直し
+
+機能を追加または修正したときは、testを追加しない変更でも、同じ変更の中で次の順に見直す。
+
+1. `doc/specs/full-regression-contracts.md`から変更した機能の契約行を探し、契約の内容、主担当層、根拠test、状態を現行の挙動に合わせる。該当する行がなければ追加する。更新する範囲は同文書の「更新方法」に従う。
+2. `scripts/assertE2ECoreResults.mjs`の期待契約から、変更した機能を通るcore E2Eを特定する。操作の手順、seed、assertionが現行の画面と仕様に合っているかを確かめ、合わなければ直す。
+3. 追加した機能にハッピーパスのE2Eがなければ、「core E2E追加Workflow」に従って一契約だけ追加する。既存機能の修正ではE2Eを増やさず、分岐とエラー系は主担当層のtestで守る。
 
 ## core E2E追加Workflow
 
