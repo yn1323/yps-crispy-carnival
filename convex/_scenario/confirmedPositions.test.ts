@@ -261,4 +261,153 @@ describe("確定した時点のポジションシナリオ", () => {
     expect(staffView?.assignments).toEqual([expect.objectContaining(kitchenShift)]);
     expect(staffView?.showsShiftDetails).toBe(true);
   });
+
+  it("削除したポジションを同じ名前で足し直すと、残っていた勤務、必要人数、スキルがそのポジションへ戻り、確定シフトにも二重に出ない", async () => {
+    const t = convexTest(schema, modules);
+    const scenario = createScenario(t);
+    const asManager = scenario.manager(MANAGER_SUBJECT);
+    const staff = scenario.staff();
+
+    // Arrange: キッチンに、必要人数、担当外のスキル、勤務が入っている店舗。
+    const ids = await t.run(async (ctx) => {
+      const { shopId } = await seedManagerShop(ctx, {
+        subject: MANAGER_SUBJECT,
+        email: "restored-position-manager@example.com",
+        shopName: "足し直すポジションの店舗",
+      });
+      const kitchenStaffId = await seedStaff(ctx, {
+        shopId,
+        name: "キッチンの人",
+        email: "restored-kitchen@example.com",
+      });
+      const hallStaffId = await seedStaff(ctx, { shopId, name: "ホールの人", email: "restored-hall@example.com" });
+      return { shopId, kitchenStaffId, hallStaffId };
+    });
+    const [hallPositionId, kitchenPositionId] = await asManager.savePositions([
+      { name: "ホール", color: "#60a5fa" },
+      { name: "キッチン", color: "#fb923c" },
+    ]);
+    const requirements = {
+      kind: "time" as const,
+      bars: [bar(hallPositionId, "09:00", "17:00"), bar(kitchenPositionId, "11:00", "22:00")],
+    };
+    await asManager.saveDayTemplates([
+      {
+        name: "毎日",
+        weekdays: ["mon", "tue", "wed", "thu", "fri", "sat", "sun"],
+        appliesToHolidays: false,
+        requirements,
+      },
+    ]);
+    await asManager.saveStaffShiftProfiles([
+      { staffId: ids.hallStaffId, positionSkills: [{ positionId: kitchenPositionId, level: "unavailable" }] },
+    ]);
+    const recruitmentId = await asManager.createRecruitment({
+      periodStart: SUNDAY,
+      periodEnd: SATURDAY,
+      deadline: scenarioDate(3),
+    });
+    const shifts = [
+      {
+        staffId: ids.kitchenStaffId,
+        date: MONDAY,
+        startTime: "11:00",
+        endTime: "15:00",
+        positionId: kitchenPositionId,
+      },
+      { staffId: ids.hallStaffId, date: MONDAY, startTime: "09:00", endTime: "17:00", positionId: hallPositionId },
+    ];
+    await asManager.saveShiftAssignments({ recruitmentId, assignments: shifts, isDetailMode: true });
+    const byStaff = (left: { staffId: Id<"staffs"> }, right: { staffId: Id<"staffs"> }) =>
+      left.staffId.localeCompare(right.staffId);
+    const readSetup = async () => {
+      const setup = await asManager.getShiftSetup();
+      if (!setup) throw new Error("shift setup is missing");
+      return {
+        positions: setup.positions.map(({ _id, name }) => ({ _id, name })),
+        requirements: setup.dayTemplates.map((template) => template.requirements),
+        skills: setup.staffs
+          .map((entry) => ({ staffId: entry._id, positionSkills: entry.positionSkills }))
+          .sort(byStaff),
+      };
+    };
+
+    // Act: ポジションの設定からキッチンを削除する。
+    await asManager.savePositions([{ id: hallPositionId, name: "ホール", color: "#60a5fa" }]);
+
+    // Assert: 必要人数設定からはキッチンの必要人数とスキルが消え、シフト表のキッチンの勤務は削除済みの印付きで残る。
+    await expect(readSetup()).resolves.toEqual({
+      positions: [{ _id: hallPositionId, name: "ホール" }],
+      requirements: [{ kind: "time", bars: [bar(hallPositionId, "09:00", "17:00")] }],
+      skills: [
+        { staffId: ids.kitchenStaffId, positionSkills: [] },
+        { staffId: ids.hallStaffId, positionSkills: [] },
+      ].sort(byStaff),
+    });
+    const boardWhileDeleted = await asManager.getShiftBoardData(recruitmentId);
+    expect(boardWhileDeleted?.positions.map(({ _id, name, isDeleted }) => ({ _id, name, isDeleted }))).toEqual([
+      { _id: hallPositionId, name: "ホール", isDeleted: undefined },
+      { _id: kitchenPositionId, name: "キッチン", isDeleted: true },
+    ]);
+    expect(
+      boardWhileDeleted?.shiftAssignments
+        .map(({ staffId, date, startTime, endTime, positionId }) => ({ staffId, date, startTime, endTime, positionId }))
+        .sort(byStaff),
+    ).toEqual([...shifts].sort(byStaff));
+
+    // Act: 同じ名前の「キッチン」を足し直す。
+    const restoredIds = await asManager.savePositions([
+      { id: hallPositionId, name: "ホール", color: "#60a5fa" },
+      { name: "キッチン", color: "#fb923c" },
+    ]);
+
+    // Assert: 新しいポジションは増えず、以前のキッチンが戻る。必要人数とスキルも、削除する前の内容へ戻る。
+    expect(restoredIds).toEqual([hallPositionId, kitchenPositionId]);
+    await expect(readSetup()).resolves.toEqual({
+      positions: [
+        { _id: hallPositionId, name: "ホール" },
+        { _id: kitchenPositionId, name: "キッチン" },
+      ],
+      requirements: [requirements],
+      skills: [
+        { staffId: ids.kitchenStaffId, positionSkills: [] },
+        { staffId: ids.hallStaffId, positionSkills: [{ positionId: kitchenPositionId, level: "unavailable" }] },
+      ].sort(byStaff),
+    });
+    const boardAfterRestore = await asManager.getShiftBoardData(recruitmentId);
+    expect(boardAfterRestore?.positions.map(({ _id, name, isDeleted }) => ({ _id, name, isDeleted }))).toEqual([
+      { _id: hallPositionId, name: "ホール", isDeleted: undefined },
+      { _id: kitchenPositionId, name: "キッチン", isDeleted: undefined },
+    ]);
+    expect(
+      boardAfterRestore?.shiftAssignments
+        .map(({ staffId, date, startTime, endTime, positionId }) => ({ staffId, date, startTime, endTime, positionId }))
+        .sort(byStaff),
+    ).toEqual([...shifts].sort(byStaff));
+
+    // Act: そのまま確定し、スタッフが確定シフトを開く。
+    vi.setSystemTime(SCENARIO_NOW + 1_000);
+    await asManager.confirmRecruitment(recruitmentId);
+    await t.run(async (ctx) =>
+      seedSession(ctx, {
+        sessionToken: "restored-position-view-session",
+        staffId: ids.kitchenStaffId,
+        shopId: ids.shopId,
+        recruitmentId,
+        accessKind: "view",
+      }),
+    );
+
+    // Assert: スタッフの確定シフトにも、キッチンは1つだけ出て、勤務は抜けも重なりもなく2件のままである。
+    const staffView = await staff.getShiftViewData({ sessionToken: "restored-position-view-session", recruitmentId });
+    expect(staffView?.positions.map(({ _id, name }) => ({ _id, name }))).toEqual([
+      { _id: hallPositionId, name: "ホール" },
+      { _id: kitchenPositionId, name: "キッチン" },
+    ]);
+    expect(
+      staffView?.assignments
+        .map(({ staffId, date, startTime, endTime, positionId }) => ({ staffId, date, startTime, endTime, positionId }))
+        .sort(byStaff),
+    ).toEqual([...shifts].sort(byStaff));
+  });
 });

@@ -1,5 +1,13 @@
 import { convexTest } from "convex-test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { getShopActivationReminderAt } from "../_lib/dateFormat";
+import { resetResendEmailQueueForTest } from "../_lib/resend";
+import {
+  advanceToAndRunScheduledFunctions,
+  deliverPendingNotifications,
+  runDueScheduledFunctions,
+  stubNotificationProviders,
+} from "../_test/notificationScenario.test-helper";
 import {
   hasScheduledJob,
   readScheduledFunctions,
@@ -25,9 +33,14 @@ describe("管理者セットアップシナリオ", () => {
     vi.stubEnv("CONVEX_CLOUD_URL", "");
     vi.stubEnv("DEBUG_MODE", "");
     vi.stubEnv("DEBUG_TRIAL_DURATION_DAYS", "");
+    vi.stubEnv("DEBUG_NOTIFICATION_DELIVERY_MODE", "");
+    resetResendEmailQueueForTest();
   });
   afterEach(() => {
+    resetResendEmailQueueForTest();
+    vi.clearAllTimers();
     vi.useRealTimers();
+    vi.unstubAllGlobals();
     vi.unstubAllEnvs();
   });
 
@@ -147,5 +160,73 @@ describe("管理者セットアップシナリオ", () => {
       email: "manager-updated@example.com",
       isManager: true,
     });
+  });
+
+  it("店舗の登録から7日後の17時に、スタッフを追加していない店舗の管理者にだけ、募集を始めるためのお知らせが出る", async () => {
+    const providers = stubNotificationProviders();
+    const t = convexTest(schema, modules);
+    const scenario = createScenario(t);
+    const soloManager = scenario.manager({
+      subject: "scenario_setup_solo_manager",
+      name: "一人の管理者",
+      email: "solo-manager@example.com",
+    });
+    const staffedManager = scenario.manager({
+      subject: "scenario_setup_staffed_manager",
+      name: "追加した管理者",
+      email: "staffed-manager@example.com",
+    });
+
+    // Arrange: 2つの店舗が同じ日に初回セットアップを終える。片方だけ、そのあとでスタッフを1名追加する。
+    const soloShopId = await soloManager.setupShopAndManager({
+      shopName: "管理者だけの店舗",
+      managerName: "一人の管理者",
+      managerEmail: "solo-manager@example.com",
+      acceptedLegal: true,
+    });
+    const staffedShopId = await staffedManager.setupShopAndManager({
+      shopName: "スタッフを追加した店舗",
+      managerName: "追加した管理者",
+      managerEmail: "staffed-manager@example.com",
+      acceptedLegal: true,
+    });
+    await staffedManager.addStaffs([{ name: "追加したスタッフ", email: "staffed-staff@example.com" }]);
+    await runDueScheduledFunctions(t);
+    await deliverPendingNotifications(t);
+    const reminderJobs = async () =>
+      (await t.run(async (ctx) => await ctx.db.query("notificationOutbox").collect()))
+        .filter((job) => job.notificationContext === "shopActivationReminder.sendReminder")
+        .map((job) => ({
+          shopId: job.shopId,
+          to: job.payload.kind === "email" ? job.payload.to : null,
+          status: job.status,
+          linksToShop:
+            job.payload.kind === "email"
+              ? [soloShopId, staffedShopId].filter(
+                  (shopId) => job.payload.kind === "email" && job.payload.html.includes(`shop=${shopId}`),
+                )
+              : [],
+        }));
+    await expect(reminderJobs()).resolves.toEqual([]);
+
+    // Act: 登録から7日後の17時になり、お知らせの配送で送信サービスが受け付けなかったことにする。
+    providers.rejectedEmailRecipients.add("solo-manager@example.com");
+    await advanceToAndRunScheduledFunctions(t, getShopActivationReminderAt(SCENARIO_NOW));
+    await deliverPendingNotifications(t);
+
+    // Assert: お知らせは管理者だけの店舗に1件だけ作られ、その店舗のダッシュボードを開くリンクが入る。スタッフを追加した店舗には作られない。
+    await expect(reminderJobs()).resolves.toEqual([
+      { shopId: soloShopId, to: "solo-manager@example.com", status: "failed", linksToShop: [soloShopId] },
+    ]);
+
+    // Assert: このお知らせは送れなくても、「送れなかった通知」には載せない。
+    await expect(soloManager.listOpenNotificationFailures()).resolves.toMatchObject({ page: [] });
+    await expect(
+      t.run(async (ctx) =>
+        (await ctx.db.query("notificationFailureInbox").collect()).filter(
+          (failure) => failure.notificationContext === "shopActivationReminder.sendReminder",
+        ),
+      ),
+    ).resolves.toEqual([]);
   });
 });

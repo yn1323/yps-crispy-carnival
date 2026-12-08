@@ -1,15 +1,13 @@
 import { convexTest } from "convex-test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { internal } from "../_generated/api";
+import { resetResendEmailQueueForTest } from "../_lib/resend";
 import {
-  hasScheduledJob,
-  MANAGER_SUBJECT,
-  readScheduledFunctions,
-  SCENARIO_NOW,
-  scenarioDate,
-  seedSession,
-  seedStaff,
-} from "../_test/scenarioBuilders";
+  deliverPendingNotifications,
+  runDueScheduledFunctions,
+  stubNotificationProviders,
+} from "../_test/notificationScenario.test-helper";
+import { MANAGER_SUBJECT, SCENARIO_NOW, scenarioDate, seedSession, seedStaff } from "../_test/scenarioBuilders";
 import { createScenario } from "../_test/scenarioFixtures";
 import { seedCanonicalStaffLineRecipient, seedManagerShop } from "../_test/seed";
 import { modules, schema } from "../_test/setup.test-helper";
@@ -18,8 +16,12 @@ describe("スタッフ管理シナリオ", () => {
   beforeEach(() => {
     vi.useFakeTimers();
     vi.setSystemTime(SCENARIO_NOW);
+    resetResendEmailQueueForTest();
   });
   afterEach(() => {
+    resetResendEmailQueueForTest();
+    vi.clearAllTimers();
+    vi.unstubAllGlobals();
     vi.unstubAllEnvs();
     vi.useRealTimers();
   });
@@ -56,22 +58,44 @@ describe("スタッフ管理シナリオ", () => {
       isLineFollowing: false,
     });
 
-    const scheduledAfterAdd = await readScheduledFunctions(t);
-    expect(hasScheduledJob(scheduledAfterAdd, "legal/actions:sendStaffConsentEmail", { staffId })).toBe(true);
-    expect(hasScheduledJob(scheduledAfterAdd, "line/actions:sendInviteEmail", { staffId })).toBe(true);
-    expect(
-      hasScheduledJob(scheduledAfterAdd, "notification/actions:sendOpenRecruitmentNotificationEmailsForStaff", {
-        staffId,
-      }),
-    ).toBe(true);
+    // Act: 追加で予約された案内を、Outboxへ入るところまで進める。
+    await runDueScheduledFunctions(t);
 
-    const { token: magicToken } = await t.mutation(internal.notification.mutations.createMagicLink, {
-      staffId,
-      shopId,
-      recruitmentId,
-      accessKind: "submit",
-    });
-    const { token: lineToken } = await t.mutation(internal.line.mutations.createLinkTokenInternal, { staffId, shopId });
+    // Assert: 追加したスタッフに、同意のお願い、LINE連携の案内、募集中シフトの案内が1件ずつ作られる。
+    const outboxAfterAdd = await t.run(async (ctx) => await ctx.db.query("notificationOutbox").collect());
+    expect(
+      outboxAfterAdd
+        .map((job) => ({
+          staffId: job.staffId,
+          context: job.notificationContext,
+          to: job.payload.kind === "email" ? job.payload.to : null,
+        }))
+        .sort((left, right) => String(left.context).localeCompare(String(right.context))),
+    ).toEqual([
+      { staffId, context: "legal.sendStaffConsentEmail", to: "new-staff@example.com" },
+      { staffId, context: "line.sendInviteEmail", to: "new-staff@example.com" },
+      {
+        staffId,
+        context: "notification.sendOpenRecruitmentNotificationEmailsForStaff",
+        to: "new-staff@example.com",
+      },
+    ]);
+    const issued = await t.run(async (ctx) => ({
+      magicLinks: await ctx.db
+        .query("magicLinks")
+        .withIndex("by_staffId", (q) => q.eq("staffId", staffId))
+        .collect(),
+      lineLinkTokens: await ctx.db
+        .query("lineLinkTokens")
+        .withIndex("by_staffId", (q) => q.eq("staffId", staffId))
+        .collect(),
+    }));
+    expect(
+      issued.magicLinks.map(({ recruitmentId: linkRecruitmentId, accessKind }) => ({ linkRecruitmentId, accessKind })),
+    ).toEqual([{ linkRecruitmentId: recruitmentId, accessKind: "submit" }]);
+    expect(issued.lineLinkTokens).toHaveLength(1);
+    const magicToken = issued.magicLinks[0].token;
+    const lineToken = issued.lineLinkTokens[0].token;
     await t.run(async (ctx) => {
       await seedSession(ctx, {
         sessionToken: "scenario-staff-delete-session",
@@ -389,9 +413,6 @@ describe("スタッフ管理シナリオ", () => {
         `email:openRecruitmentEmailChange:${recruitmentId}:${ids.lineStaffId}:${SCENARIO_NOW + 13}`,
       ].sort(),
     );
-    expect(outbox.map((job) => job.dedupeKey)).not.toContain(
-      `email:openRecruitmentEmailChange:${recruitmentId}:${ids.lineStaffId}:${SCENARIO_NOW + 11}`,
-    );
   });
 
   it("メール変更後の古い予約と対象外募集は追送outboxを作らない", async () => {
@@ -475,5 +496,138 @@ describe("スタッフ管理シナリオ", () => {
       kind: "email",
       to: "third@example.com",
     });
+  });
+
+  it("別の店舗のスタッフ3名を募集中の店舗へまとめて追加すると、案内が本人ごとに送り分けられ、店舗から外してもLINE連携は残る", async () => {
+    const providers = stubNotificationProviders();
+    const t = convexTest(schema, modules);
+    const scenario = createScenario(t);
+    const asManager = scenario.manager(MANAGER_SUBJECT);
+
+    // Arrange: 1号店にLINE未連携のA、LINEで受け取れるB、友だち解除中のCがいて、2号店はシフトを募集している。
+    const ids = await t.run(async (ctx) => {
+      const seeded = await seedManagerShop(ctx, {
+        subject: MANAGER_SUBJECT,
+        email: "bulk-add-manager@example.com",
+        shopName: "まとめて追加1号店",
+      });
+      const shopId = seeded.shopId;
+      const secondShopId = await ctx.db.insert("shops", {
+        organizationId: seeded.organizationId,
+        name: "まとめて追加2号店",
+        submissionPattern: { kind: "time", startTime: "09:00", endTime: "22:00" },
+        regularClosedDays: [],
+        isDeleted: false,
+      });
+      const staffA = await seedStaff(ctx, { shopId, name: "スタッフA", email: "bulk-add-a@example.com" });
+      const staffB = await seedStaff(ctx, { shopId, name: "スタッフB", email: "bulk-add-b@example.com" });
+      const staffC = await seedStaff(ctx, { shopId, name: "スタッフC", email: "bulk-add-c@example.com" });
+      await seedCanonicalStaffLineRecipient(ctx, { staffId: staffB, lineUserId: "U_bulk_add_b", following: true });
+      await seedCanonicalStaffLineRecipient(ctx, { staffId: staffC, lineUserId: "U_bulk_add_c", following: false });
+      const personOf = async (staffId: typeof staffA) => {
+        const personId = (await ctx.db.get(staffId))?.organizationPersonId;
+        if (!personId) throw new Error("staff person is missing");
+        return personId;
+      };
+      return {
+        shopId,
+        secondShopId,
+        staffB,
+        personA: await personOf(staffA),
+        personB: await personOf(staffB),
+        personC: await personOf(staffC),
+      };
+    });
+    asManager.selectShop(ids.secondShopId);
+    const recruitmentId = await asManager.createRecruitment({
+      periodStart: scenarioDate(7),
+      periodEnd: scenarioDate(13),
+      deadline: scenarioDate(3),
+    });
+    await runDueScheduledFunctions(t);
+    expect((await asManager.getDashboardRecruitments()).page.map((entry) => entry.totalStaffCount)).toEqual([0]);
+
+    // Act: 「組織から探して追加する」で3名をまとめて2号店へ追加し、予約された案内を配送する。
+    const { staffIds } = await asManager.addOrganizationPeopleToShop([ids.personA, ids.personB, ids.personC]);
+    const [secondShopA, secondShopB, secondShopC] = staffIds;
+    await runDueScheduledFunctions(t);
+    await deliverPendingNotifications(t);
+
+    // Assert: LINE連携の案内は未連携のAだけ、募集中シフトの案内は3名に1件ずつで、ほかの案内は作られない。
+    const outbox = await t.run(async (ctx) => await ctx.db.query("notificationOutbox").collect());
+    const describeJob = (job: (typeof outbox)[number]) => ({
+      staffId: job.staffId,
+      shopId: job.shopId,
+      context: job.notificationContext,
+      to: job.payload.kind === "email" ? job.payload.to : null,
+      status: job.status,
+    });
+    const byStaffAndContext = (
+      left: { staffId?: string; context?: string },
+      right: { staffId?: string; context?: string },
+    ) => `${left.staffId}:${left.context}`.localeCompare(`${right.staffId}:${right.context}`);
+    const consentOf = (staffId: (typeof staffIds)[number], to: string) => ({
+      staffId,
+      shopId: ids.secondShopId,
+      context: "legal.sendStaffConsentEmail",
+      to,
+      status: "sent",
+    });
+    const recruitmentOf = (staffId: (typeof staffIds)[number], to: string) => ({
+      staffId,
+      shopId: ids.secondShopId,
+      context: "notification.sendOpenRecruitmentNotificationEmailsForStaff",
+      to,
+      status: "sent",
+    });
+    expect(outbox.map(describeJob).sort(byStaffAndContext)).toEqual(
+      [
+        consentOf(secondShopA, "bulk-add-a@example.com"),
+        consentOf(secondShopB, "bulk-add-b@example.com"),
+        consentOf(secondShopC, "bulk-add-c@example.com"),
+        {
+          staffId: secondShopA,
+          shopId: ids.secondShopId,
+          context: "line.sendInviteEmail",
+          to: "bulk-add-a@example.com",
+          status: "sent",
+        },
+        recruitmentOf(secondShopA, "bulk-add-a@example.com"),
+        recruitmentOf(secondShopB, "bulk-add-b@example.com"),
+        recruitmentOf(secondShopC, "bulk-add-c@example.com"),
+      ].sort(byStaffAndContext),
+    );
+    expect(providers.lineMessages).toEqual([]);
+    const submitLinks = await t.run(async (ctx) =>
+      (await ctx.db.query("magicLinks").collect()).filter((link) => link.recruitmentId === recruitmentId),
+    );
+    expect(
+      submitLinks
+        .map(({ staffId, shopId, accessKind }) => ({ staffId, shopId, accessKind }))
+        .sort((left, right) => left.staffId.localeCompare(right.staffId)),
+    ).toEqual(
+      staffIds
+        .map((staffId) => ({ staffId, shopId: ids.secondShopId, accessKind: "submit" }))
+        .sort((left, right) => left.staffId.localeCompare(right.staffId)),
+    );
+
+    // Assert: 追加した3名は、すぐに2号店の募集の提出対象の人数に入る。
+    expect((await asManager.getDashboardRecruitments()).page.map((entry) => entry.totalStaffCount)).toEqual([3]);
+
+    // Act: Bを2号店から外す。
+    await expect(asManager.removePersonFromShop(secondShopB)).resolves.toEqual({ changed: true });
+
+    // Assert: 2号店の提出対象は2名に減り、1号店のBはLINEで受け取れるままである。
+    expect((await asManager.getDashboardRecruitments()).page.map((entry) => entry.totalStaffCount)).toEqual([2]);
+    asManager.selectShop(ids.shopId);
+    const firstShopStaffs = (await asManager.getDashboardStaffs()).page;
+    expect(
+      firstShopStaffs
+        .filter((entry) => entry._id === ids.staffB)
+        .map(({ isLineLinked, isLineFollowing }) => ({ isLineLinked, isLineFollowing })),
+    ).toEqual([{ isLineLinked: true, isLineFollowing: true }]);
+    await expect(
+      t.query(internal.notification.queries.getOpenRecruitmentNotificationDataForStaff, { staffId: ids.staffB }),
+    ).resolves.toMatchObject({ staff: { staffId: ids.staffB, lineUserId: "U_bulk_add_b", lineFollowing: true } });
   });
 });
