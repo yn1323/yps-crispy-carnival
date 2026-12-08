@@ -81,6 +81,8 @@ export const SPShiftTypeDailyView = () => {
 
   // 休み希望のまとまりは、日付を変えるたびに閉じた状態へ戻す。
   const [openRestDate, setOpenRestDate] = useState<string | null>(null);
+  // 別の日を開いた時点で閉じる。同じ日へ戻ったときも、閉じた状態から始める。
+  if (openRestDate !== null && openRestDate !== selectedDate) setOpenRestDate(null);
   const isRestOpen = openRestDate === selectedDate;
   const [dialogTarget, setDialogTarget] = useState<PositionDialogTarget | null>(null);
   // モーダルは、開いた時点の行ではなく、いまの表示内容から作る。ポジションを変えた直後の状態を出すためである。

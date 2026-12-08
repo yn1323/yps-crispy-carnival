@@ -106,6 +106,8 @@ export const SPDailyView = () => {
   const restRows = useMemo(() => offRows.filter((row) => row.staff.isSubmitted), [offRows]);
   // たたんだまとまりは、日付を変えるたびに閉じた状態へ戻す。
   const [openFoldedDate, setOpenFoldedDate] = useState<string | null>(null);
+  // 別の日を開いた時点で閉じる。同じ日へ戻ったときも、閉じた状態から始める。
+  if (openFoldedDate !== null && openFoldedDate !== selectedDate) setOpenFoldedDate(null);
   const isFoldedOpen = openFoldedDate === selectedDate;
   const unsubmittedRows = useMemo(() => offRows.filter((row) => !row.staff.isSubmitted), [offRows]);
 

@@ -130,6 +130,8 @@ export const SPDateOnlyDailyView = () => {
 
   // たたんだまとまりは、日付を変えるたびに閉じた状態へ戻す。
   const [openFoldedDate, setOpenFoldedDate] = useState<string | null>(null);
+  // 別の日を開いた時点で閉じる。同じ日へ戻ったときも、閉じた状態から始める。
+  if (openFoldedDate !== null && openFoldedDate !== activeDate) setOpenFoldedDate(null);
   const isFoldedOpen = openFoldedDate === activeDate;
   const [dialogStaffId, setDialogStaffId] = useState<string | null>(null);
   // モーダルは、開いた時点の行ではなく、いまの表示内容から作る。ポジションを変えた直後の状態を出すためである。
