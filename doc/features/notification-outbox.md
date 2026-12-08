@@ -172,6 +172,7 @@ LINE / メール通知を同期送信せず、Convex の `notificationOutbox` �
 - 最終失敗 `lastFailedAt` から30日を過ぎた行は、statusを問わず日次cronで`lastError` / `errorName` / `lastEventId`をredactする。過去の初回失敗後に新しい失敗が記録された行は保持し、`open` / `retrying` は期限到達時に `resolved/expired` としてDashboard表示と再通知対象から外す。
 - メールHTML、LINE本文、LINE Flex JSON、payload全文は複製しない。Inboxは `recruitmentId` / `staffId` / `channel` / `dedupeKey` / `notificationContext` / 最終エラーなどの要約だけを持つ。
 - `sourceType: "outbox"` は既存 outbox job を `retryFailure` で再実行できる。`sourceType: "enqueue"` / `"enqueue_preparation"` は outbox job が存在しないため、UIからの個別再送では通知種別ごとの再送処理で新しく Outbox に投入する。
+- `sourceType: "outbox"` でも、失敗した outbox job の宛先がスタッフの現在の連絡先と合わない場合は、既存 job を再実行しない。UIからの個別再送は通知種別ごとの再送処理で、現在の連絡先あての Outbox を新しく作る。失敗のあとにメールアドレスを直した場合に、古い宛先へ送り直さないためである。再送処理を持たない通知種別と、スタッフまたは募集を特定できない失敗は、既存 job を再実行する。
 - 既存データの重複open行は `m006_notification_failure_inbox_collapse_duplicates` migration で最新1件だけを残し、古い行を `resolved/superseded` にする。
 
 ## terminal payload / errorの保持と移行
