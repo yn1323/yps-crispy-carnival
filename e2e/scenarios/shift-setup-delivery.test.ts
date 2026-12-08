@@ -24,10 +24,10 @@ const NEW_POSITION_NAME = "キッチン";
 test.use({ trace: "off", screenshot: "off", video: "off" });
 
 test.describe("ポジションを分けたシフトの確定と閲覧", { tag: ["@e2e-core", "@capability"] }, () => {
-  // 設定ページの保存、シフト表の割当、確定、匿名閲覧の4境界を含む。近い契約の実測へcleanup余裕を加えた失敗上限。
+  // 設定ページの保存、シフト表の割当、下書き保存と再読込、確定、匿名閲覧の5境界を含む。近い契約の実測へcleanup余裕を加えた失敗上限。
   test.setTimeout(120_000);
 
-  test("[E2E-STAFFING-03] 設定ページで足したポジションで入れた勤務を確定すると、スタッフ向けの確定シフトにそのポジションで表示される", async ({
+  test("[E2E-STAFFING-03] 設定ページで足したポジションで入れた勤務が、下書き保存と再読込のあとも残り、確定するとスタッフ向けの確定シフトにそのポジションで表示される", async ({
     baseURL,
     browser,
     e2eClerkUser,
@@ -47,13 +47,20 @@ test.describe("ポジションを分けたシフトの確定と閲覧", { tag: [
       await setupPage.addPosition(NEW_POSITION_NAME);
     });
 
-    await test.step("シフト表で足したポジションの勤務を入れて確定する", async () => {
+    const shiftBoard = new ShiftBoardPage(page);
+    const cells = new ShiftFormCells(page);
+
+    await test.step("シフト表で足したポジションを選び、勤務を入れて下書きを保存する", async () => {
       const appShifts = new AppShiftsPage(page);
-      const shiftBoard = new ShiftBoardPage(page);
-      const cells = new ShiftFormCells(page);
       await appShifts.goto(seed.organizationId);
       await appShifts.openRecruitment({ ...dates, shopName: SCENARIO_SHOP_NAME });
       await cells.assignDateOnlyWithPosition(STAFF_NAME, firstDate, NEW_POSITION_NAME);
+      await shiftBoard.saveDraft();
+    });
+
+    await test.step("再読込しても、入れた勤務が足したポジションで表示され、そのまま確定できる", async () => {
+      await page.reload();
+      await cells.expectDateOnlyPosition(STAFF_NAME, firstDate, NEW_POSITION_NAME);
       await shiftBoard.confirm();
       await shiftBoard.expectConfirmedStatus();
     });

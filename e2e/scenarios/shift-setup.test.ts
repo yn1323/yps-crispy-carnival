@@ -19,42 +19,8 @@ const NEW_POSITION_NAME = "キッチン";
 const REQUIRED_KITCHEN_COUNT = 2;
 
 test.describe("必要人数設定", { tag: ["@e2e-core"] }, () => {
-  // 設定ページの保存、シフト表の読み込み、下書き保存と再読込を含む。近い契約の実測へ余裕を加えた失敗上限。
+  // 設定ページの保存とシフト表の読み込みを含む。近い契約の実測へ余裕を加えた失敗上限。
   test.setTimeout(90_000);
-
-  test("[E2E-STAFFING-01] 設定ページで足したポジションをシフト表で選んで勤務を入れ、再読込後もそのポジションで表示される", async ({
-    page,
-  }) => {
-    const dates = getNextWeekDates();
-    const firstDate = formatDateWithWeekday(dates.dates[0]);
-    const seed = seedManagerScenario<OpenRecruitmentSeed>("testing:seedOpenRecruitmentNotificationScenario", {
-      dates,
-      dateOnly: true,
-    });
-    assertNotificationDeliverySuppressed(seed.shopId);
-
-    await test.step("設定ページでポジションを足して保存する", async () => {
-      const setupPage = new ShiftSetupPage(page);
-      await setupPage.goto(seed.organizationId, seed.shopId);
-      await setupPage.addPosition(NEW_POSITION_NAME);
-    });
-
-    const appShifts = new AppShiftsPage(page);
-    const shiftBoard = new ShiftBoardPage(page);
-    const cells = new ShiftFormCells(page);
-
-    await test.step("シフト表で足したポジションを選び、勤務を入れて下書きを保存する", async () => {
-      await appShifts.goto(seed.organizationId);
-      await appShifts.openRecruitment({ ...dates, shopName: SCENARIO_SHOP_NAME });
-      await cells.assignDateOnlyWithPosition(STAFF_NAME, firstDate, NEW_POSITION_NAME);
-      await shiftBoard.saveDraft();
-    });
-
-    await test.step("再読込しても、入れた勤務が足したポジションで表示される", async () => {
-      await page.reload();
-      await cells.expectDateOnlyPosition(STAFF_NAME, firstDate, NEW_POSITION_NAME);
-    });
-  });
 
   test("[E2E-STAFFING-02] 設定ページで保存したテンプレートの必要人数が、シフト表の日付の見出しに「配置/必要」で出て、割り当てた日だけ配置が増える", async ({
     page,

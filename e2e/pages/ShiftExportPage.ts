@@ -51,6 +51,37 @@ export class ShiftExportPage {
     }
   }
 
+  /** 形の切り替えで「ポジション」を選ぶと、プレビューの勤務が○の代わりにポジション名になる。 */
+  async selectPositions() {
+    await this.page
+      .getByRole("group", { name: "出力する形" })
+      .getByRole("button", { name: "ポジション", exact: true })
+      .click();
+    await expect(this.page.getByRole("table", { name: "シフト表" })).toBeVisible();
+  }
+
+  /**
+   * プレビューのシフト表が、上から`rows`の順にスタッフを並べ、それぞれの行に`cells`の内容を日付の順で出すことを確認する。
+   * 勤務のない日は「-」になる。
+   */
+  async expectScheduleRows(rows: Array<{ staffName: string; cells: string[] }>) {
+    const table = this.page.getByRole("table", { name: "シフト表" });
+    await expect(table.getByRole("rowheader")).toHaveText(rows.map(({ staffName }) => staffName));
+    for (const { staffName, cells } of rows) {
+      await expect(
+        table.getByRole("row", { name: new RegExp(`^${escapeRegExp(staffName)}`) }).getByRole("cell"),
+      ).toHaveText(cells);
+    }
+  }
+
+  /** CSVのプレビューが、項目名の行に続けて、`rows`の日付とスタッフ名の行を上からその順で出すことを確認する。 */
+  async expectCsvRows(rows: Array<{ date: string; staffName: string }>) {
+    await expect(this.page.getByRole("table", { name: "CSVの中身" }).getByRole("row")).toHaveText([
+      "日付スタッフ名開始終了休憩",
+      ...rows.map(({ date, staffName }) => `${date.replaceAll("-", "/")}${staffName}`),
+    ]);
+  }
+
   /** 形の切り替えで「CSV」を選ぶと、プレビューがCSVの中身の表になり、保存のボタンが「CSV」だけになる。 */
   async selectCsv() {
     await this.page
@@ -66,4 +97,8 @@ export class ShiftExportPage {
     await expect(this.page.getByRole("button", { name: "PDF", exact: true })).not.toBeVisible();
     await expect(this.page.getByRole("button", { name: "Excel", exact: true })).not.toBeVisible();
   }
+}
+
+function escapeRegExp(value: string) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }

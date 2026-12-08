@@ -45,3 +45,11 @@ export async function waitForMagicLinkToken(args: MagicLinkArgs): Promise<Create
     throw error;
   }
 }
+
+/**
+ * いまの時点で発行されているリンクを1回だけ引く。発行されていなければtokenはnullになる。
+ * 「発行されていないこと」は待っても確かめられないため、同じ操作で発行されるはずのリンクを先に待ってから呼ぶ。
+ */
+export function readLatestMagicLinkToken(args: MagicLinkArgs): MagicLinkResult {
+  return convexRunJson<MagicLinkResult>("testing:getLatestMagicLinkToken", args);
+}

@@ -58,6 +58,17 @@ export class ShiftFormCells {
     ).toHaveAccessibleDescription(new RegExp(escapeRegExp(notice)), { timeout: SHIFT_FORM_DATA_TIMEOUT });
   }
 
+  /** 日付選択の週表で、スタッフの行が上から`staffNames`の順に並ぶことを確認する。 */
+  async expectDateOnlyStaffOrder(staffNames: string[]) {
+    const staffRows = this.page
+      .getByRole("row")
+      .filter({ hasText: new RegExp(staffNames.map(escapeRegExp).join("|")) });
+    await expect(staffRows).toHaveText(
+      staffNames.map((name) => new RegExp(escapeRegExp(name))),
+      { timeout: SHIFT_FORM_DATA_TIMEOUT },
+    );
+  }
+
   async selectDailyDate(isoDate: string) {
     const chip = this.page.getByRole("tablist", { name: "日付選択" }).locator(`[data-date-chip="${isoDate}"]`);
     await expect(chip).toBeVisible({ timeout: SHIFT_FORM_DATA_TIMEOUT });

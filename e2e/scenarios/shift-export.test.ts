@@ -1,12 +1,23 @@
 import { expect, test } from "../fixtures/e2eTest";
 import { expectAppHydrated } from "../helpers/appReadiness";
-import { getNextWeekDates } from "../helpers/date";
+import { formatDateWithWeekday, getNextWeekDates } from "../helpers/date";
 import { runWithE2ERuntimeSignalMonitoring } from "../helpers/runtimeSignals";
 import { resetCurrentManagerScenarioData, seedManagerScenario } from "../helpers/scenarioSeeds";
 import { AuthPage } from "../pages/AuthPage";
 import { ShiftExportPage } from "../pages/ShiftExportPage";
+import { ShiftFormCells } from "../pages/ShiftFormCells";
 
-type OpenRecruitmentSeed = { shopId: string; recruitmentId: string; staffId: string };
+type StaffOrderShiftSeed = { shopId: string; recruitmentId: string };
+
+const TANAKA = "田中太郎";
+const SATO = "佐藤花子";
+const SUZUKI = "鈴木一郎";
+// 3名の店舗で、2人目の佐藤の2日目にだけ勤務を入れる。出力の行と日付の列がずれると、○の位置が変わる。
+const EXPECTED_SCHEDULE_ROWS = [
+  { staffName: TANAKA, cells: ["-", "-", "-", "-", "-", "-", "-"] },
+  { staffName: SATO, cells: ["-", "○", "-", "-", "-", "-", "-"] },
+  { staffName: SUZUKI, cells: ["-", "-", "-", "-", "-", "-", "-"] },
+];
 
 // スタッフの勤務予定を扱うため、別タブを含めbrowser artifactへ保存しない。
 test.use({ trace: "off", screenshot: "off", video: "off" });
@@ -17,28 +28,24 @@ test.describe("シフト表出力", { tag: ["@e2e-core", "@shift-export"] }, () 
       await resetCurrentManagerScenarioData();
     });
 
-    test("[E2E-EXPORT-01] シフト表から別タブを開きPDFとExcelをダウンロードする", async ({
+    test("[E2E-EXPORT-01] シフト表で入れた勤務が、別タブの出力でそのスタッフの行とその日付の列に出て、PDFとExcelとCSVをダウンロードできる", async ({
       page,
       baseURL,
     }, testInfo) => {
       // 初回認証済み画面、別タブ、reload、2形式の生成までを同じ契約で検証する。
       test.setTimeout(60_000);
-      const seed = seedManagerScenario<OpenRecruitmentSeed>("testing:seedOpenRecruitmentNotificationScenario", {
-        dates: getNextWeekDates(),
-        dateOnly: true,
-      });
+      const dates = getNextWeekDates();
+      const seed = seedManagerScenario<StaffOrderShiftSeed>("testing:seedStaffOrderShiftScenario", { dates });
 
-      await test.step("管理者が未保存の勤務を追加する", async () => {
+      await test.step("管理者が、佐藤の2日目に未保存の勤務を追加する", async () => {
         await page.goto(`/shifts/${encodeURIComponent(seed.recruitmentId)}/board`, { waitUntil: "domcontentloaded" });
         await expectAppHydrated(page);
         await expect(page.getByRole("button", { name: "下書き保存", exact: true })).toBeEnabled();
-        const cell = page
-          .getByRole("button", { name: /勤務なし$/ })
-          .filter({ visible: true })
-          .first();
-        await expect(cell).toBeEnabled();
-        await cell.click();
-        await expect(page.getByRole("button", { name: /勤務あり$/ }).first()).toBeVisible();
+        await new ShiftFormCells(page).assignDateOnlyWithPosition(
+          SATO,
+          formatDateWithWeekday(dates.dates[1]),
+          "キッチン",
+        );
       });
 
       await expect(page).toHaveURL(
@@ -61,17 +68,18 @@ test.describe("シフト表出力", { tag: ["@e2e-core", "@shift-export"] }, () 
         attachmentName: "e2e-safe-browser-signals-shift-export",
         action: async () => {
           await exportPage.expectReady(organizationId, seed.recruitmentId);
-          await expect(exportTab.getByRole("cell", { name: "○", exact: true })).toHaveCount(1);
+          await exportPage.expectScheduleRows(EXPECTED_SCHEDULE_ROWS);
           await page.close();
           await test.step("PDFをダウンロードする", () => exportPage.download("pdf"));
           await test.step("出力ページを再読み込みしてExcelをダウンロードする", async () => {
             await exportTab.reload({ waitUntil: "domcontentloaded" });
             await exportPage.expectReady(organizationId, seed.recruitmentId);
-            await expect(exportTab.getByRole("cell", { name: "○", exact: true })).toHaveCount(1);
+            await exportPage.expectScheduleRows(EXPECTED_SCHEDULE_ROWS);
             await exportPage.download("xlsx");
           });
           await test.step("CSVを選んでCSVをダウンロードする", async () => {
             await exportPage.selectCsv();
+            await exportPage.expectCsvRows([{ date: dates.dates[1], staffName: SATO }]);
             await exportPage.download("csv");
           });
         },
