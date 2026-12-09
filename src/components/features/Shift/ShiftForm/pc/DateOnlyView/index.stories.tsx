@@ -331,8 +331,9 @@ export const PositionMenuInteractive: Story = {
   args: detailArgs,
   globals: desktopGlobals,
   parameters: { screenshot: { skip: true } },
+  // 前のStoryが覚えたポジションは、表を出す前に消す。表は、出すときに覚えたポジションを読むためである。
+  beforeEach: () => localStorage.removeItem(lastPositionStorageKey(detailArgs.shopId)),
   play: async ({ canvasElement }) => {
-    localStorage.removeItem(lastPositionStorageKey(detailArgs.shopId));
     const canvas = within(canvasElement);
     const body = within(document.body);
     const cellName = (state: string) => `山田 一郎 6/3(水) ${state}`;

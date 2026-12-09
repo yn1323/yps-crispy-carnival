@@ -7,6 +7,7 @@ import { timeToMinutes } from "@/src/domains/shift/time";
 import type { PositionType, ShiftData, StaffSortMode, TimeRange } from "@/src/domains/shift/types";
 import { ShiftForm } from "..";
 import { TIME_AXIS_PADDING_PX } from "../constants";
+import { lastPositionStorageKey } from "../lastPositionStorage";
 import {
   allPatternsArgs,
   dateOnlyArgs,
@@ -30,11 +31,20 @@ const StaffSortHarness = (args: ShiftFormArgs) => {
   return <ShiftForm {...args} staffSortMode={staffSortMode} detailActions={detailActions} />;
 };
 
+/** 勤務を入れるStoryは、選んだポジションを端末に覚える。同じ店舗を使うほかのStoryへ残さないよう、前後で消す。 */
+const clearRememberedPosition = () => {
+  localStorage.removeItem(lastPositionStorageKey(allPatternsArgs.shopId));
+};
+
 const meta = {
   title: "Features/Shift/ShiftForm/Staff Sort",
   component: ShiftForm,
   parameters: { ...fullscreenParameters, screenshot: { skip: true } },
   decorators: shiftFormDecorators,
+  beforeEach: () => {
+    clearRememberedPosition();
+    return clearRememberedPosition;
+  },
   render: (args) => <StaffSortHarness {...args} />,
 } satisfies Meta<typeof ShiftForm>;
 

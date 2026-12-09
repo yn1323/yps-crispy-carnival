@@ -35,6 +35,8 @@ describe("スタッフ参加QRシナリオ", () => {
   });
 
   it("店舗QRから参加申請し、シフト担当者承認後にスタッフ一覧・法務同意・通知予約へ反映される", async () => {
+    // LINE連携の案内メールは、LINEログインの設定値がないと作られない。CIには値がないため、ここで仮の値を入れる。
+    vi.stubEnv("LINE_LOGIN_CHANNEL_ID", "test-line-channel");
     const t = convexTest(schema, modules);
     const scenario = createScenario(t);
     const asManager = scenario.manager(MANAGER_SUBJECT);
@@ -241,6 +243,8 @@ describe("スタッフ参加QRシナリオ", () => {
   });
 
   it("確認コードを再送してから申請し、承認されたスタッフが、届いた提出リンクから同意の確認なしで希望を提出できる", async () => {
+    // LINE連携の案内メールは、LINEログインの設定値がないと作られない。CIには値がないため、ここで仮の値を入れる。
+    vi.stubEnv("LINE_LOGIN_CHANNEL_ID", "test-line-channel");
     const origin = "https://shiftori.app";
     vi.stubEnv("APP_URL", origin);
     vi.stubEnv("STAFF_REGISTRATION_ALLOWED_ORIGINS", "");
@@ -521,6 +525,8 @@ describe("スタッフ参加QRシナリオ", () => {
   });
 
   it("組織から削除済みの人物も通常のQR承認で新しいstaffだけを作り、旧履歴・認証・LINE連携を戻さない", async () => {
+    // LINE連携の案内メールは、LINEログインの設定値がないと作られない。CIには値がないため、ここで仮の値を入れる。
+    vi.stubEnv("LINE_LOGIN_CHANNEL_ID", "test-line-channel");
     const t = convexTest(schema, modules);
     const seeded = await t.run(async (ctx) => {
       const manager = await seedManagerShop(ctx, {

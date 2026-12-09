@@ -27,6 +27,8 @@ describe("スタッフ管理シナリオ", () => {
   });
 
   it("募集中の店舗でスタッフ追加すると一覧・提出依頼・法務/LINE案内に反映され、削除で関連トークンを無効化する", async () => {
+    // LINE連携の案内メールは、LINEログインの設定値がないと作られない。CIには値がないため、ここで仮の値を入れる。
+    vi.stubEnv("LINE_LOGIN_CHANNEL_ID", "test-line-channel");
     const t = convexTest(schema, modules);
     const scenario = createScenario(t);
     const asManager = scenario.manager(MANAGER_SUBJECT);
@@ -499,6 +501,8 @@ describe("スタッフ管理シナリオ", () => {
   });
 
   it("別の店舗のスタッフ3名を募集中の店舗へまとめて追加すると、案内が本人ごとに送り分けられ、店舗から外してもLINE連携は残る", async () => {
+    // LINE連携の案内メールは、LINEログインの設定値がないと作られない。CIには値がないため、ここで仮の値を入れる。
+    vi.stubEnv("LINE_LOGIN_CHANNEL_ID", "test-line-channel");
     const providers = stubNotificationProviders();
     const t = convexTest(schema, modules);
     const scenario = createScenario(t);
