@@ -1,8 +1,8 @@
-import { Menu, Portal, Stack, Text } from "@chakra-ui/react";
+import { Flex, Menu, Portal, Stack, Text, VisuallyHidden } from "@chakra-ui/react";
 import { useId, useRef } from "react";
-import { LuChevronDown, LuFileDown, LuSave, LuSend } from "react-icons/lu";
+import { LuChevronDown, LuFileDown, LuSave, LuSend, LuSparkles } from "react-icons/lu";
 import { Button } from "@/src/components/ui/Button";
-import type { ShiftFormExportAction } from "../components";
+import { ChangedStaffCountPill, changedStaffCountDescription, type ShiftFormExportAction } from "../components";
 
 type Props = {
   isConfirmed: boolean;
@@ -11,15 +11,31 @@ type Props = {
   onSaveDraft?: () => void;
   onConfirm?: () => void;
   exportAction?: ShiftFormExportAction;
+  /** 渡した場合だけ、メニューの先頭に自動作成を出す。 */
+  onAutoCreate?: () => void;
+  /** 確定済みの募集で、前回の通知からシフトが変わった人数。1人以上のときだけ、メニューの「変更を通知」の横に出す。 */
+  changedStaffCount?: number;
 };
 
-export function ActionsMenu({ isConfirmed, isSavingDraft, isConfirming, onSaveDraft, onConfirm, exportAction }: Props) {
+export function ActionsMenu({
+  isConfirmed,
+  isSavingDraft,
+  isConfirming,
+  onSaveDraft,
+  onConfirm,
+  exportAction,
+  onAutoCreate,
+  changedStaffCount = 0,
+}: Props) {
   const descriptionId = useId();
+  // スマートフォンでは上の行に場所がないため、人数はメニューの中だけに出す。
+  const showsChangedStaffCount = isConfirmed && changedStaffCount > 0;
   const isBusy = isSavingDraft || isConfirming;
   const triggerRef = useRef<HTMLButtonElement>(null);
   const returnExportFocus = useRef(false);
-  const label = `保存・${isConfirmed ? "再送" : "確定"}${exportAction ? "・出力" : ""}`;
-  const confirmLabel = isConfirmed ? "確定シフトを再送" : "シフトを確定";
+  // エクスポートはボタンの名前に入れず、開いたメニューの項目にだけ置く。幅の狭い画面で上の行が折れないようにするためである。
+  const label = `保存・${isConfirmed ? "変更を通知" : "確定"}`;
+  const confirmLabel = isConfirmed ? "変更を通知" : "シフトを確定";
 
   return (
     <Menu.Root
@@ -47,6 +63,7 @@ export function ActionsMenu({ isConfirmed, isSavingDraft, isConfirming, onSaveDr
           flexShrink={0}
           whiteSpace="nowrap"
           aria-label={label}
+          data-tour="sp-actions-menu"
           aria-busy={isBusy}
           disabled={isBusy}
           loading={isBusy}
@@ -58,6 +75,30 @@ export function ActionsMenu({ isConfirmed, isSavingDraft, isConfirming, onSaveDr
       <Portal>
         <Menu.Positioner>
           <Menu.Content w="min(320px, calc(100vw - 24px))" maxH="calc(100dvh - 96px)" overflowY="auto">
+            {onAutoCreate && (
+              <>
+                <Menu.Item
+                  value="auto-create"
+                  aria-label="シフトを自動作成"
+                  aria-describedby={`${descriptionId}-auto-create`}
+                  disabled={isBusy}
+                  onClick={isBusy ? undefined : onAutoCreate}
+                  gap={3}
+                  px={3}
+                  py={3}
+                  cursor="pointer"
+                >
+                  <LuSparkles aria-hidden />
+                  <Stack gap={1} minW={0}>
+                    <Menu.ItemText fontWeight="semibold">シフトを自動作成</Menu.ItemText>
+                    <Text id={`${descriptionId}-auto-create`} fontSize="xs" color="fg.muted" whiteSpace="normal">
+                      ルールかAIを選んで、期間の勤務を作ります
+                    </Text>
+                  </Stack>
+                </Menu.Item>
+                <Menu.Separator />
+              </>
+            )}
             <Menu.Item
               value="save-draft"
               aria-label="下書きを保存"
@@ -80,7 +121,11 @@ export function ActionsMenu({ isConfirmed, isSavingDraft, isConfirming, onSaveDr
             <Menu.Item
               value="confirm"
               aria-label={confirmLabel}
-              aria-describedby={`${descriptionId}-confirm`}
+              aria-describedby={
+                showsChangedStaffCount
+                  ? `${descriptionId}-confirm ${descriptionId}-changed`
+                  : `${descriptionId}-confirm`
+              }
               data-tour="confirm-button"
               disabled={isBusy || !onConfirm}
               onClick={isBusy ? undefined : onConfirm}
@@ -91,7 +136,15 @@ export function ActionsMenu({ isConfirmed, isSavingDraft, isConfirming, onSaveDr
             >
               <LuSend aria-hidden />
               <Stack gap={1} minW={0}>
-                <Menu.ItemText fontWeight="semibold">{confirmLabel}</Menu.ItemText>
+                <Flex align="center" gap={2}>
+                  <Menu.ItemText fontWeight="semibold">{confirmLabel}</Menu.ItemText>
+                  {showsChangedStaffCount && <ChangedStaffCountPill count={changedStaffCount} />}
+                </Flex>
+                {showsChangedStaffCount && (
+                  <VisuallyHidden id={`${descriptionId}-changed`}>
+                    {changedStaffCountDescription(changedStaffCount)}
+                  </VisuallyHidden>
+                )}
                 <Text id={`${descriptionId}-confirm`} fontSize="xs" color="fg.muted" whiteSpace="normal">
                   編集内容を保存し、対象スタッフへ通知します
                 </Text>
@@ -102,7 +155,7 @@ export function ActionsMenu({ isConfirmed, isSavingDraft, isConfirming, onSaveDr
                 <Menu.Separator />
                 <Menu.Item
                   value="export"
-                  aria-label="PDF・Excel出力"
+                  aria-label="エクスポート"
                   aria-describedby={`${descriptionId}-export`}
                   disabled={isBusy || exportAction.isDisabled}
                   onClick={
@@ -120,7 +173,7 @@ export function ActionsMenu({ isConfirmed, isSavingDraft, isConfirming, onSaveDr
                 >
                   <LuFileDown aria-hidden />
                   <Stack gap={1} minW={0}>
-                    <Menu.ItemText fontWeight="semibold">PDF・Excel出力</Menu.ItemText>
+                    <Menu.ItemText fontWeight="semibold">エクスポート</Menu.ItemText>
                     <Text id={`${descriptionId}-export`} fontSize="xs" color="fg.muted" whiteSpace="normal">
                       表示中のシフトの出力画面を別タブで開きます
                     </Text>

@@ -82,7 +82,7 @@ test.describe("提出方法ごとのシフト導線", { tag: ["@e2e-core", "@cap
       await appShifts.openRecruitment(recruitment);
       await boardCells.expectDateOnlyAssignment(STAFF_NAME, firstDateLabel, true);
       await boardCells.toggleDateOnlyAssignment(STAFF_NAME, secondDateLabel, true);
-      await shiftBoard.confirm(1);
+      await shiftBoard.confirm();
       await shiftBoard.expectConfirmedStatus();
     });
 
@@ -165,7 +165,7 @@ test.describe("提出方法ごとのシフト導線", { tag: ["@e2e-core", "@cap
       await boardCells.selectDailyDate(firstDate);
       await boardCells.expectShiftTypeAssignment(STAFF_NAME, CUSTOM_PATTERN_NAME, true);
       await boardCells.toggleShiftTypeAssignment(STAFF_NAME, DEFAULT_SECOND_PATTERN_NAME, true);
-      await shiftBoard.confirm(1);
+      await shiftBoard.confirm();
       await shiftBoard.expectConfirmedStatus();
     });
 

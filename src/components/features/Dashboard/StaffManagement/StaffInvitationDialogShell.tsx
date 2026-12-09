@@ -16,7 +16,7 @@ export function StaffInvitationDialogShell({ invitation, isReadOnly = false, chi
   const isManualMethod = selectedMethod === "manual";
   const isConfirmingRotation = invitation.isConfirmingRegistrationLinkRotation;
   const isBusy =
-    invitation.isAddingStaffs || invitation.isAddingOrganizationPerson || invitation.isRotatingRegistrationLink;
+    invitation.isAddingStaffs || invitation.isAddingOrganizationPeople || invitation.isRotatingRegistrationLink;
   const cancelRotationRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
@@ -52,9 +52,26 @@ export function StaffInvitationDialogShell({ invitation, isReadOnly = false, chi
       colorPalette="teal"
       loading={invitation.isAddingStaffs}
       loadingText="登録する"
-      disabled={isReadOnly || invitation.isAddingOrganizationPerson}
+      disabled={isReadOnly || invitation.isAddingOrganizationPeople}
     >
       登録する
+    </Button>
+  );
+  // 選んだ人は「追加する」を押すまで追加しないため、前の段階へ戻らずに選択ごと取りやめる。
+  const organizationCancelAction = (
+    <Button variant="outline" onClick={handleCloseRequest} disabled={isBusy}>
+      キャンセル
+    </Button>
+  );
+  const organizationSubmitAction = (
+    <Button
+      colorPalette="teal"
+      loading={invitation.isAddingOrganizationPeople}
+      loadingText="追加する"
+      onClick={invitation.onAddOrganizationPeople}
+      disabled={isReadOnly || invitation.isAddingStaffs || invitation.selectedOrganizationPersonIds.length === 0}
+    >
+      追加する
     </Button>
   );
   const rotationConfirmationFooter = (
@@ -100,6 +117,12 @@ export function StaffInvitationDialogShell({ invitation, isReadOnly = false, chi
       footer={
         isConfirmingRotation ? (
           rotationConfirmationFooter
+        ) : selectedMethod === "organization" ? (
+          <DialogActionArea
+            layout="standard"
+            startAction={organizationCancelAction}
+            endAction={organizationSubmitAction}
+          />
         ) : (
           <DialogActionArea
             layout={selectedMethod === null ? "standard" : "flow"}

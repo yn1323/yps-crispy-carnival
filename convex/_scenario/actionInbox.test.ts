@@ -298,7 +298,7 @@ describe("組織の対応一覧シナリオ", () => {
     });
   });
 
-  it("管理者招待のResend失敗を表示し、より新しい配信成功で解消する", async () => {
+  it("管理者招待のResend失敗をbounceの理由付きで表示し、より新しい配信成功で解消する", async () => {
     const t = convexTest(schema, modules);
     const ids = await t.run(async (ctx) => {
       const base = await seedOrganizationManagerShop(ctx, {
@@ -354,6 +354,7 @@ describe("組織の対応一覧シナリオ", () => {
         outboxIdTag: ids.outboxId,
         occurredAt: NOW + 1_000,
         errorMessage: "email_delivery_bounced",
+        bounceReason: "permanent",
       }),
     ).resolves.toEqual({ recorded: true, inboxed: false, reason: "suppressed" });
 
@@ -375,6 +376,7 @@ describe("組織の対応一覧シナリオ", () => {
           expiresAt: NOW + 7 * 24 * 60 * 60 * 1_000,
           canResend: true,
           canRevoke: true,
+          bounceReason: "permanent",
           occurredAt: NOW + 7 * 24 * 60 * 60 * 1_000,
         },
       ],

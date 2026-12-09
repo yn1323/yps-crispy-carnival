@@ -56,7 +56,7 @@ export function HelpShiftExport() {
             <List.Root as="ol" gap={4} ps={5} color="gray.700">
               <List.Item lineHeight="1.8">シフト一覧から、ダウンロードしたいシフトを開きます。</List.Item>
               <List.Item lineHeight="1.8">
-                <strong>PDF・Excel</strong>を選択します。別タブでシフト表のプレビューが開きます。
+                <strong>エクスポート</strong>を選択します。別タブでシフト表のプレビューが開きます。
                 <Box mt={4}>
                   <Image
                     src={exportButtonImage}
@@ -86,7 +86,17 @@ export function HelpShiftExport() {
                 プレビューで、店舗名・期間・スタッフの勤務内容を確認します。スタッフはダッシュボードと同じ順に並びます。
               </List.Item>
               <List.Item lineHeight="1.8">
+                1日ごとの勤務を時間のバーで出す場合は、<strong>日別</strong>を選択します。<strong>日別</strong>
+                は時間指定とパターン選択のシフトで選べます。
+              </List.Item>
+              <List.Item lineHeight="1.8">
                 印刷用なら<strong>PDF</strong>、表を編集して使うなら<strong>Excel</strong>を選択して保存します。
+                <strong>日別</strong>はPDFだけで保存できます。
+              </List.Item>
+              <List.Item lineHeight="1.8">
+                データとして使う場合は、<strong>CSV</strong>
+                を選択します。プレビューがCSVの中身の表に変わるので、確認してから
+                <strong>CSV</strong>で保存します。CSVには、日付・スタッフ名・開始・終了・休憩の5つの列が入ります。
               </List.Item>
             </List.Root>
           </Stack>
@@ -102,7 +112,7 @@ export function HelpShiftExport() {
           <Stack as="section" gap={5} aria-labelledby="export-examples-title">
             <Stack gap={3}>
               <Heading id="export-examples-title" as="h2" color="gray.950" fontSize={{ base: "xl", lg: "2xl" }}>
-                Excel・Google スプレッドシートにも対応！
+                Excel・Google スプレッドシートにも対応
               </Heading>
               <Text color="gray.700" lineHeight="1.8">
                 ダウンロードしたExcelファイルは、ExcelやGoogle スプレッドシートで開いて編集できます。

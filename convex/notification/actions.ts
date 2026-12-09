@@ -1071,128 +1071,172 @@ export const sendOpenRecruitmentNotificationEmailsForStaffEmailChange = internal
   },
 });
 
+type OpenRecruitmentNotificationVariant = {
+  /** メールの本文、Outbox、準備の失敗の記録に付ける送信の文脈。 */
+  context: string;
+  emailDedupeKey: (recruitmentId: Id<"recruitments">, staffId: Id<"staffs">) => string;
+  lineDedupeKey: (recruitmentId: Id<"recruitments">, staffId: Id<"staffs">) => string;
+  failureLogMessage: string;
+};
+
+/**
+ * 1スタッフへ、現在送れる募集中シフトを通常の LINE / メール振り分けで送る。
+ * LINEで受け取れる人にはLINEで送り、届かなかったときのメールを予備に持たせる。
+ */
+async function enqueueOpenRecruitmentNotificationsByChannel(
+  ctx: ActionCtx,
+  args: { staffId: Id<"staffs">; organizationBillingVersionAtOrigin?: number },
+  variant: OpenRecruitmentNotificationVariant,
+) {
+  const notificationOrigin = businessNotificationOriginFrom({
+    organizationBillingVersionAtOrigin: args.organizationBillingVersionAtOrigin,
+  });
+  const data = await ctx.runQuery(internal.notification.queries.getOpenRecruitmentNotificationDataForStaff, {
+    staffId: args.staffId,
+  });
+  if (!data || data.recruitments.length === 0) return;
+
+  const quota = await ctx.runQuery(internal.line.queries.getQuotaStatusInternal, {});
+  const suppressDelivery = await ctx.runQuery(
+    internal._lib.notificationDeliveryQueries.isNotificationDeliverySuppressedForShop,
+    { shopId: data.shopId },
+  );
+
+  for (const recruitment of data.recruitments) {
+    const lineRecipient = selectLineRecipient(data.staff.lineRecipient, quota);
+    const selectedChannel = lineRecipient ? "line" : "email";
+    const emailDedupeKey = variant.emailDedupeKey(recruitment.recruitmentId, data.staff.staffId);
+    const lineDedupeKey = variant.lineDedupeKey(recruitment.recruitmentId, data.staff.staffId);
+    const dedupeKey = selectedChannel === "line" ? lineDedupeKey : emailDedupeKey;
+    if (selectedChannel === "email" && !data.staff.email) continue;
+
+    try {
+      const { token } = await ctx.runMutation(internal.notification.mutations.getOrCreateSubmitMagicLink, {
+        staffId: data.staff.staffId,
+        shopId: data.shopId,
+        recruitmentId: recruitment.recruitmentId,
+        expiresAt: getSubmitLinkCutoff(recruitment.periodStart),
+      });
+      const magicLinkUrl = `${APP_URL}/shifts/submit?token=${token}`;
+
+      if (lineRecipient) {
+        const lineParams = {
+          staffName: data.staff.name,
+          shopName: data.shopName,
+          periodLabel: recruitment.periodLabel,
+          deadline: formatDeadlineLabel(recruitment.deadline),
+          magicLinkUrl,
+        };
+        const fallbackEmail = data.staff.email
+          ? await buildRecruitmentEmail({
+              ctx,
+              shopId: data.shopId,
+              shopName: data.shopName,
+              staff: data.staff,
+              recruitmentId: recruitment.recruitmentId,
+              periodLabel: recruitment.periodLabel,
+              deadline: recruitment.deadline,
+              magicLinkUrl,
+              suppressDelivery,
+              context: variant.context,
+              dedupeKey: emailDedupeKey,
+            })
+          : null;
+        await enqueueLine(ctx, {
+          shopId: data.shopId,
+          ...notificationOrigin,
+          ...lineRecipientOutboxSnapshot(lineRecipient),
+          purpose: "business",
+          recruitmentId: recruitment.recruitmentId,
+          staffId: data.staff.staffId,
+          history: {
+            notificationKind: SHIFT_RECRUITMENT_NOTIFICATION_KIND,
+            displayTitle: formatShiftPeriodHistoryTitle("シフト募集のお知らせ", recruitment.periodLabel),
+          },
+          dedupeKey: lineDedupeKey,
+          payload: linePayload({
+            toUserId: lineRecipient.lineUserId,
+            text: buildRecruitmentLineText(lineParams),
+            message: buildRecruitmentLineFlexMessage(lineParams),
+            suppressDelivery,
+            ...(fallbackEmail ? { fallbackEmail } : {}),
+          }),
+        });
+        continue;
+      }
+
+      const email = await buildRecruitmentEmail({
+        ctx,
+        shopId: data.shopId,
+        shopName: data.shopName,
+        staff: data.staff,
+        recruitmentId: recruitment.recruitmentId,
+        periodLabel: recruitment.periodLabel,
+        deadline: recruitment.deadline,
+        magicLinkUrl,
+        suppressDelivery,
+        context: variant.context,
+        dedupeKey: emailDedupeKey,
+      });
+      if (!email) continue;
+      await enqueueEmail(ctx, {
+        shopId: data.shopId,
+        ...notificationOrigin,
+        purpose: "business",
+        recruitmentId: recruitment.recruitmentId,
+        staffId: data.staff.staffId,
+        history: email.history,
+        dedupeKey: email.dedupeKey,
+        payload: email.payload,
+      });
+    } catch (e) {
+      await recordNotificationPreparationFailure(
+        ctx,
+        {
+          shopId: data.shopId,
+          recruitmentId: recruitment.recruitmentId,
+          staffId: data.staff.staffId,
+          channel: selectedChannel,
+          dedupeKey,
+          notificationContext: variant.context,
+        },
+        e,
+        variant.failureLogMessage,
+      );
+    }
+  }
+}
+
 /**
  * 手動再送: 1スタッフへ、現在送れる募集中シフトを通常の LINE / メール振り分けで送る。
  */
 export const sendOpenRecruitmentNotificationsForStaff = internalAction({
   args: { staffId: v.id("staffs"), ...businessNotificationOriginArgs },
-  handler: async (ctx, { staffId, organizationBillingVersionAtOrigin }) => {
-    const notificationOrigin = businessNotificationOriginFrom({ organizationBillingVersionAtOrigin });
-    const data = await ctx.runQuery(internal.notification.queries.getOpenRecruitmentNotificationDataForStaff, {
-      staffId,
-    });
-    if (!data || data.recruitments.length === 0) return;
-
-    const quota = await ctx.runQuery(internal.line.queries.getQuotaStatusInternal, {});
-    const suppressDelivery = await ctx.runQuery(
-      internal._lib.notificationDeliveryQueries.isNotificationDeliverySuppressedForShop,
-      { shopId: data.shopId },
-    );
+  handler: async (ctx, args) => {
     const manualRunId = Date.now();
+    await enqueueOpenRecruitmentNotificationsByChannel(ctx, args, {
+      context: "notification.sendOpenRecruitmentNotificationsForStaff",
+      emailDedupeKey: (recruitmentId, staffId) => `email:manualRecruitment:${recruitmentId}:${staffId}:${manualRunId}`,
+      lineDedupeKey: (recruitmentId, staffId) => `line:manualRecruitment:${recruitmentId}:${staffId}:${manualRunId}`,
+      failureLogMessage: "Manual recruitment notification preparation failed",
+    });
+  },
+});
 
-    for (const recruitment of data.recruitments) {
-      const lineRecipient = selectLineRecipient(data.staff.lineRecipient, quota);
-      const selectedChannel = lineRecipient ? "line" : "email";
-      const emailDedupeKey = `email:manualRecruitment:${recruitment.recruitmentId}:${data.staff.staffId}:${manualRunId}`;
-      const lineDedupeKey = `line:manualRecruitment:${recruitment.recruitmentId}:${data.staff.staffId}:${manualRunId}`;
-      const dedupeKey = selectedChannel === "line" ? lineDedupeKey : emailDedupeKey;
-      if (selectedChannel === "email" && !data.staff.email) continue;
-
-      try {
-        const { token } = await ctx.runMutation(internal.notification.mutations.getOrCreateSubmitMagicLink, {
-          staffId: data.staff.staffId,
-          shopId: data.shopId,
-          recruitmentId: recruitment.recruitmentId,
-          expiresAt: getSubmitLinkCutoff(recruitment.periodStart),
-        });
-        const magicLinkUrl = `${APP_URL}/shifts/submit?token=${token}`;
-
-        if (lineRecipient) {
-          const lineParams = {
-            staffName: data.staff.name,
-            shopName: data.shopName,
-            periodLabel: recruitment.periodLabel,
-            deadline: formatDeadlineLabel(recruitment.deadline),
-            magicLinkUrl,
-          };
-          const fallbackEmail = data.staff.email
-            ? await buildRecruitmentEmail({
-                ctx,
-                shopId: data.shopId,
-                shopName: data.shopName,
-                staff: data.staff,
-                recruitmentId: recruitment.recruitmentId,
-                periodLabel: recruitment.periodLabel,
-                deadline: recruitment.deadline,
-                magicLinkUrl,
-                suppressDelivery,
-                context: "notification.sendOpenRecruitmentNotificationsForStaff",
-                dedupeKey: emailDedupeKey,
-              })
-            : null;
-          await enqueueLine(ctx, {
-            shopId: data.shopId,
-            ...notificationOrigin,
-            ...lineRecipientOutboxSnapshot(lineRecipient),
-            purpose: "business",
-            recruitmentId: recruitment.recruitmentId,
-            staffId: data.staff.staffId,
-            history: {
-              notificationKind: SHIFT_RECRUITMENT_NOTIFICATION_KIND,
-              displayTitle: formatShiftPeriodHistoryTitle("シフト募集のお知らせ", recruitment.periodLabel),
-            },
-            dedupeKey: lineDedupeKey,
-            payload: linePayload({
-              toUserId: lineRecipient.lineUserId,
-              text: buildRecruitmentLineText(lineParams),
-              message: buildRecruitmentLineFlexMessage(lineParams),
-              suppressDelivery,
-              ...(fallbackEmail ? { fallbackEmail } : {}),
-            }),
-          });
-          continue;
-        }
-
-        const email = await buildRecruitmentEmail({
-          ctx,
-          shopId: data.shopId,
-          shopName: data.shopName,
-          staff: data.staff,
-          recruitmentId: recruitment.recruitmentId,
-          periodLabel: recruitment.periodLabel,
-          deadline: recruitment.deadline,
-          magicLinkUrl,
-          suppressDelivery,
-          context: "notification.sendOpenRecruitmentNotificationsForStaff",
-          dedupeKey: emailDedupeKey,
-        });
-        if (!email) continue;
-        await enqueueEmail(ctx, {
-          shopId: data.shopId,
-          ...notificationOrigin,
-          purpose: "business",
-          recruitmentId: recruitment.recruitmentId,
-          staffId: data.staff.staffId,
-          history: email.history,
-          dedupeKey: email.dedupeKey,
-          payload: email.payload,
-        });
-      } catch (e) {
-        await recordNotificationPreparationFailure(
-          ctx,
-          {
-            shopId: data.shopId,
-            recruitmentId: recruitment.recruitmentId,
-            staffId: data.staff.staffId,
-            channel: selectedChannel,
-            dedupeKey,
-            notificationContext: "notification.sendOpenRecruitmentNotificationsForStaff",
-          },
-          e,
-          "Manual recruitment notification preparation failed",
-        );
-      }
-    }
+/**
+ * 登録済みの人を店舗へ追加したとき: LINEで受け取れる人へ、現在募集中の希望シフト提出リンクを
+ * 通常の LINE / メール振り分けで送る。
+ * dedupeKeyとメールの文脈は、追加時のメールと、LINE連携・follow時のLINEにそろえ、重ねて届かないようにする。
+ */
+export const sendOpenRecruitmentNotificationsForAddedStaff = internalAction({
+  args: { staffId: v.id("staffs"), ...businessNotificationOriginArgs },
+  handler: async (ctx, args) => {
+    await enqueueOpenRecruitmentNotificationsByChannel(ctx, args, {
+      context: "notification.sendOpenRecruitmentNotificationEmailsForStaff",
+      emailDedupeKey: (recruitmentId, staffId) => `email:recruitment:${recruitmentId}:${staffId}`,
+      lineDedupeKey: (recruitmentId, staffId) => `line:openRecruitment:${recruitmentId}:${staffId}`,
+      failureLogMessage: "Recruitment notification preparation failed for added staff",
+    });
   },
 });
 

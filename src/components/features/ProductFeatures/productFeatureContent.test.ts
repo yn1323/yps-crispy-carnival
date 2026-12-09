@@ -12,6 +12,21 @@ describe("機能ページの内容", () => {
     expect(getProductFeature("unknown-feature")).toBeUndefined();
   });
 
+  it("困りごとと良くなることの組を2つか3つ持ち、組で説明していないできることも持つ", () => {
+    for (const feature of PRODUCT_FEATURES) {
+      expect([2, 3], feature.slug).toContain(feature.changes.length);
+      for (const change of feature.changes) {
+        expect(change.pain, feature.slug).not.toBe("");
+        expect(change.title, feature.slug).not.toBe("");
+        expect(change.screen.src, `${feature.slug} -> ${change.title}`).not.toBe("");
+      }
+      // 「ほかにもできること」に出す項目が1つもない機能ページは、見出しだけの節になる。
+      expect(feature.capabilities.filter((capability) => !capability.inChanges).length, feature.slug).toBeGreaterThan(
+        0,
+      );
+    }
+  });
+
   it("関連する機能は自分以外の公開済みの機能を重複なく指す", () => {
     for (const feature of PRODUCT_FEATURES) {
       expect(feature.related).not.toContain(feature.slug);
@@ -33,8 +48,7 @@ describe("機能ページの内容", () => {
   });
 
   it("画面に表示するFAQと同じ内容からFAQPage構造化データを作る", () => {
-    for (const feature of PRODUCT_FEATURES) {
-      expect(feature.faqs.length).toBeGreaterThan(0);
+    for (const feature of PRODUCT_FEATURES.filter(({ faqs }) => faqs.length > 0)) {
       expect(createProductFeatureFaqPageJsonLd(feature)).toEqual({
         "@context": "https://schema.org",
         "@type": "FAQPage",

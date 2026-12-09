@@ -169,7 +169,7 @@ LPでは動画が縮小されて表示されるため、書き出し解像度で
 - 通知は受け手の視点で「届きます」と書き、主語のない「送ります」を避ける。
 - 動画にはLINEのロゴ、LINEの画面や吹き出しに似せたデザイン、LINEの名前を出さない。名前を載せた動画はLINEヤフーの事前確認が必須になる。届く先は「スタッフのスマホに届く」のように書く。LPの本文では「LINE」と書いてよい。
 - アプリの画面や通知の文言には、不自然なものが含まれる。動画に映す前に確かめる。
-- LPの動画は`src/components/features/LandingPage/IntroVideoSection/`にあり、元データは`apps/video`で作る。
+- LPと機能ページの動画は`src/components/shared/IntroVideo/`にあり、元データは`apps/video`で作る。
 - 壊れたフレームは`pnpm --filter @shiftori/video check:frames <動画>`で調べる。
 - 料金やトライアルの条件を入れる場合は、現在の値を実装と`doc/features/organization-billing.md`で確認し、6章に従う。
 - 本体（`src/`）のcomponentは動画からimportせず、見た目を合わせた簡略UIを`apps/video`内に作る。本体の変更で動画の書き出しが壊れないようにするためである。

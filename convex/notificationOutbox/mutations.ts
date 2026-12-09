@@ -67,6 +67,7 @@ import {
   getResendDelayedFailureDeadline,
 } from "./resendDelayedFailure";
 import {
+  type ResendBounceReason,
   type ResendProviderEventType,
   type ResendProviderIssueEventType,
   resendProviderDeliveryStatus,
@@ -79,6 +80,7 @@ import {
   notificationHistoryInputValidator,
   notificationPayloadValidator,
   notificationPurposeValidator,
+  resendBounceReasonValidator,
   resendProviderIssueEventTypeValidator,
   NOTIFICATION_OUTBOX_TERMINAL_STATUSES as TERMINAL_STATUSES,
 } from "./schemas";
@@ -481,6 +483,7 @@ export const recordResendProviderIssue = internalMutation({
     outboxIdTag: v.optional(v.string()),
     occurredAt: v.number(),
     errorMessage: v.string(),
+    bounceReason: v.optional(resendBounceReasonValidator),
   },
   handler: async (ctx, args) => {
     const safeArgs = {
@@ -1876,15 +1879,21 @@ async function requestFailureResend(
     return { scheduled: false, reason: "notRetryable" as const };
   }
 
+  const resendKind = getNotificationFailureResendKind(failure.notificationContext);
   if (failure.sourceType === "outbox") {
-    return await retryOutboxFailure(ctx, failure, { throwOnNotFound: false });
+    // 失敗した通知を送信待ちへ戻すのは、宛先がスタッフのいまの連絡先と合っている間だけにする。
+    // 連絡先を直したあとは、古い宛先の通知を戻しても送信の直前の確認で取り消され、直した宛先には届かない。
+    // その場合は下の処理で、いまの連絡先あての通知を作り直す。
+    const canRegenerate = Boolean(failure.staffId && failure.recruitmentId && resendKind);
+    if (!canRegenerate || !(await hasStaleOutboxRecipient(ctx, failure))) {
+      return await retryOutboxFailure(ctx, failure, { throwOnNotFound: false });
+    }
   }
 
   if (failure.shopId !== ctx.shop._id || failure.status !== "open" || !failure.staffId || !failure.recruitmentId) {
     return { scheduled: false, reason: "notRetryable" as const };
   }
 
-  const resendKind = getNotificationFailureResendKind(failure.notificationContext);
   if (!resendKind) return { scheduled: false, reason: "notRetryable" as const };
 
   const staff = await ctx.db.get(failure.staffId);
@@ -1950,6 +1959,21 @@ async function requestFailureResend(
 
   await markFailureRetrying(ctx, failure._id, now);
   return { scheduled: true as const };
+}
+
+/**
+ * 送信に失敗した通知の宛先が、スタッフのいまの連絡先（メールアドレス、LINEの連携先）と合わなくなっているかを返す。
+ * 判定は、送信の直前の確認と同じ処理で行う。
+ */
+async function hasStaleOutboxRecipient(
+  ctx: ManagerNotificationOutboxMutationCtx,
+  failure: Doc<"notificationFailureInbox">,
+) {
+  if (!failure.outboxId) return false;
+  const outbox = await ctx.db.get(failure.outboxId);
+  if (!outbox || outbox.shopId !== ctx.shop._id || outbox.status !== "failed" || !outbox.staffId) return false;
+  const organizationId = outbox.organizationId ?? ctx.shop.organizationId;
+  return (await getStaffRecipientCancellationReason(ctx, outbox, organizationId)) === "recipient_inactive";
 }
 
 async function requestLineInviteResend(
@@ -2264,6 +2288,7 @@ type RecordResendProviderIssueArgs = {
   outboxIdTag?: string;
   occurredAt: number;
   errorMessage: string;
+  bounceReason?: ResendBounceReason;
 };
 
 type RecordResendProviderDeliveryUpdateArgs = {
@@ -2371,6 +2396,8 @@ async function patchOutboxResendProviderState(
     resendLastEventType: args.providerEventType,
     resendLastEventAt: args.occurredAt,
     resendDeliveryStatus: resendProviderDeliveryStatus(args.providerEventType),
+    // 理由は最後のeventがbounceのときだけ残し、ほかのeventでは前の値を消す。
+    resendBounceReason: args.providerEventType === "email.bounced" ? args.bounceReason : undefined,
     updatedAt: Date.now(),
   });
 }
@@ -2385,6 +2412,7 @@ async function patchOutboxResendProviderEventAt(
     resendLastEventType: undefined,
     resendLastEventAt: args.occurredAt,
     resendDeliveryStatus: undefined,
+    resendBounceReason: undefined,
     updatedAt: Date.now(),
   });
 }

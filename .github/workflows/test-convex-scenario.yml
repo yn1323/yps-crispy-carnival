@@ -1,7 +1,13 @@
 name: test-convex-scenario
 
 on:
-  - push
+  # pushはブランチ単体の状態を、pull_requestはマージ先の最新と合わせた状態を検査する。
+  push:
+  pull_request:
+    branches: [develop, main]
+
+permissions:
+  contents: read
 
 jobs:
   convex-scenario-test:

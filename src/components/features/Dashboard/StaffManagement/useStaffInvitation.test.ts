@@ -9,7 +9,7 @@ const registrationLinkId = (value: string) => value as Id<"shopRegistrationLinks
 
 const mocks = vi.hoisted(() => ({
   addStaffs: vi.fn(),
-  addOrganizationPersonToShop: vi.fn(),
+  addOrganizationPeopleToShop: vi.fn(),
   ensureShopRegistrationLink: vi.fn(),
   rotateShopRegistrationLink: vi.fn(),
   showErrorToast: vi.fn(),
@@ -22,7 +22,7 @@ vi.mock("@/src/hooks/useShopMutation", () => ({
     const mutationIndex = mocks.shopMutationCallCount % 4;
     mocks.shopMutationCallCount += 1;
     if (mutationIndex === 0) return mocks.addStaffs;
-    if (mutationIndex === 1) return mocks.addOrganizationPersonToShop;
+    if (mutationIndex === 1) return mocks.addOrganizationPeopleToShop;
     if (mutationIndex === 2) return mocks.ensureShopRegistrationLink;
     return mocks.rotateShopRegistrationLink;
   },
@@ -37,7 +37,7 @@ import { useStaffInvitation } from "./useStaffInvitation";
 
 beforeEach(() => {
   mocks.addStaffs.mockReset();
-  mocks.addOrganizationPersonToShop.mockReset();
+  mocks.addOrganizationPeopleToShop.mockReset();
   mocks.ensureShopRegistrationLink.mockReset();
   mocks.rotateShopRegistrationLink.mockReset();
   mocks.showErrorToast.mockReset();
@@ -449,13 +449,14 @@ describe("useStaffInvitation", () => {
       addition = result.current.onAddStaffs({ entries: [{ name: "追加対象", email: "target@example.com" }] });
       result.current.onBackToMethods();
       result.current.onSelectMethod("organization");
-      void result.current.onAddOrganizationPerson(personId("person-1"));
+      result.current.onToggleOrganizationPerson(personId("person-1"));
+      void result.current.onAddOrganizationPeople();
     });
 
     expect(result.current.selectedMethod).toBe("manual");
     expect(result.current.dialog.isOpen).toBe(true);
     expect(mocks.addStaffs).toHaveBeenCalledOnce();
-    expect(mocks.addOrganizationPersonToShop).not.toHaveBeenCalled();
+    expect(mocks.addOrganizationPeopleToShop).not.toHaveBeenCalled();
 
     await act(async () => {
       resolveAddition?.({ status: "added", staffIds: ["staff-1"] });
@@ -463,9 +464,75 @@ describe("useStaffInvitation", () => {
     });
   });
 
-  it("登録済みスタッフの連打を一度の追加にまとめ、成功時だけモーダルを閉じる", async () => {
-    let resolveAddition: ((value: { staffId: string }) => void) | undefined;
-    mocks.addOrganizationPersonToShop.mockImplementation(
+  it("登録済みスタッフは押しても追加せず、もう一度押すと選択から外れる", () => {
+    const { result } = renderHook(() => useStaffInvitation(false, true));
+
+    act(() => {
+      result.current.onOpen();
+      result.current.onSelectMethod("organization");
+    });
+    act(() => result.current.onToggleOrganizationPerson(personId("person-1")));
+    act(() => result.current.onToggleOrganizationPerson(personId("person-2")));
+
+    expect(result.current.selectedOrganizationPersonIds).toEqual(["person-1", "person-2"]);
+    expect(result.current.dialog.isOpen).toBe(true);
+    expect(mocks.addOrganizationPeopleToShop).not.toHaveBeenCalled();
+
+    act(() => result.current.onToggleOrganizationPerson(personId("person-1")));
+    expect(result.current.selectedOrganizationPersonIds).toEqual(["person-2"]);
+  });
+
+  it("候補から消えた人を選択から外す", () => {
+    const { result } = renderHook(() => useStaffInvitation(false, true));
+
+    act(() => {
+      result.current.onOpen();
+      result.current.onSelectMethod("organization");
+    });
+    act(() => result.current.onToggleOrganizationPerson(personId("person-1")));
+    act(() => result.current.onToggleOrganizationPerson(personId("person-2")));
+    act(() => result.current.onSyncOrganizationPersonCandidates([personId("person-2"), personId("person-3")]));
+
+    expect(result.current.selectedOrganizationPersonIds).toEqual(["person-2"]);
+  });
+
+  it("選んだ人を閉じたり戻ったりすると選択を破棄し、開き直すと空になる", () => {
+    const { result } = renderHook(() => useStaffInvitation(false, true));
+
+    act(() => {
+      result.current.onOpen();
+      result.current.onSelectMethod("organization");
+    });
+    act(() => result.current.onToggleOrganizationPerson(personId("person-1")));
+    act(() => result.current.onClose());
+    expect(result.current.selectedOrganizationPersonIds).toEqual([]);
+
+    act(() => {
+      result.current.onOpen();
+      result.current.onSelectMethod("organization");
+    });
+    expect(result.current.selectedOrganizationPersonIds).toEqual([]);
+    expect(mocks.addOrganizationPeopleToShop).not.toHaveBeenCalled();
+  });
+
+  it("選んだ人がいなければ追加しない", async () => {
+    const { result } = renderHook(() => useStaffInvitation(false, true));
+
+    act(() => {
+      result.current.onOpen();
+      result.current.onSelectMethod("organization");
+    });
+    await act(async () => {
+      await result.current.onAddOrganizationPeople();
+    });
+
+    expect(mocks.addOrganizationPeopleToShop).not.toHaveBeenCalled();
+    expect(result.current.dialog.isOpen).toBe(true);
+  });
+
+  it("選んだ登録済みスタッフを一度にまとめて追加し、成功時だけモーダルを閉じる", async () => {
+    let resolveAddition: ((value: { staffIds: string[] }) => void) | undefined;
+    mocks.addOrganizationPeopleToShop.mockImplementation(
       () =>
         new Promise((resolve) => {
           resolveAddition = resolve;
@@ -477,50 +544,56 @@ describe("useStaffInvitation", () => {
       result.current.onOpen();
       result.current.onSelectMethod("organization");
     });
+    act(() => result.current.onToggleOrganizationPerson(personId("person-1")));
+    act(() => result.current.onToggleOrganizationPerson(personId("person-2")));
 
     let firstAddition: Promise<unknown> | undefined;
     let secondAddition: Promise<unknown> | undefined;
     act(() => {
-      firstAddition = result.current.onAddOrganizationPerson(personId("person-1"));
-      secondAddition = result.current.onAddOrganizationPerson(personId("person-1"));
+      firstAddition = result.current.onAddOrganizationPeople();
+      secondAddition = result.current.onAddOrganizationPeople();
+      result.current.onToggleOrganizationPerson(personId("person-1"));
       result.current.onClose();
     });
 
-    expect(mocks.addOrganizationPersonToShop).toHaveBeenCalledOnce();
-    expect(mocks.addOrganizationPersonToShop).toHaveBeenCalledWith({
-      personId: "person-1",
+    expect(mocks.addOrganizationPeopleToShop).toHaveBeenCalledOnce();
+    expect(mocks.addOrganizationPeopleToShop).toHaveBeenCalledWith({
+      personIds: ["person-1", "person-2"],
       requestId: "3fe27945-d0b8-4ea4-bd24-5ce95738af27",
     });
     expect(result.current.dialog.isOpen).toBe(true);
-    expect(result.current.addingOrganizationPersonId).toBe("person-1");
+    expect(result.current.isAddingOrganizationPeople).toBe(true);
+    expect(result.current.selectedOrganizationPersonIds).toEqual(["person-1", "person-2"]);
 
     await act(async () => {
-      resolveAddition?.({ staffId: "staff-1" });
+      resolveAddition?.({ staffIds: ["staff-1", "staff-2"] });
       await Promise.all([firstAddition, secondAddition]);
     });
 
     expect(result.current.dialog.isOpen).toBe(false);
-    expect(result.current.addingOrganizationPersonId).toBeNull();
+    expect(result.current.selectedOrganizationPersonIds).toEqual([]);
     expect(mocks.showSuccessToast).toHaveBeenCalledWith({
       title: "スタッフを追加しました",
-      description: "この店舗のスタッフとして追加しました。",
+      description: "2人をこの店舗のスタッフとして追加しました。",
     });
   });
 
-  it("登録済みスタッフの追加に失敗した場合はモーダルを閉じない", async () => {
+  it("登録済みスタッフの追加に失敗した場合はモーダルを閉じず、選択を残す", async () => {
     const error = new Error("追加できませんでした");
-    mocks.addOrganizationPersonToShop.mockRejectedValue(error);
+    mocks.addOrganizationPeopleToShop.mockRejectedValue(error);
     const { result } = renderHook(() => useStaffInvitation(false, true));
 
     act(() => {
       result.current.onOpen();
       result.current.onSelectMethod("organization");
     });
+    act(() => result.current.onToggleOrganizationPerson(personId("person-1")));
     await act(async () => {
-      await result.current.onAddOrganizationPerson(personId("person-1"));
+      await result.current.onAddOrganizationPeople();
     });
 
     expect(result.current.dialog.isOpen).toBe(true);
+    expect(result.current.selectedOrganizationPersonIds).toEqual(["person-1"]);
     expect(mocks.showErrorToast).toHaveBeenCalledWith(error);
     expect(mocks.showSuccessToast).not.toHaveBeenCalled();
   });
@@ -530,29 +603,31 @@ describe("useStaffInvitation", () => {
       ({ showOrganizationPeopleAddition }) => useStaffInvitation(false, showOrganizationPeopleAddition),
       { initialProps: { showOrganizationPeopleAddition: true } },
     );
-    const previousAddOrganizationPerson = result.current.onAddOrganizationPerson;
 
     act(() => {
       result.current.onOpen();
       result.current.onSelectMethod("organization");
     });
+    act(() => result.current.onToggleOrganizationPerson(personId("person-1")));
+    const previousAddOrganizationPeople = result.current.onAddOrganizationPeople;
     expect(result.current.selectedMethod).toBe("organization");
     rerender({ showOrganizationPeopleAddition: false });
     expect(result.current.selectedMethod).toBeNull();
+    expect(result.current.selectedOrganizationPersonIds).toEqual([]);
 
     act(() => result.current.onSelectMethod("organization"));
     await act(async () => {
-      await previousAddOrganizationPerson(personId("person-1"));
+      await previousAddOrganizationPeople();
     });
 
     expect(result.current.selectedMethod).toBeNull();
     expect(result.current.showOrganizationPeopleAddition).toBe(false);
-    expect(mocks.addOrganizationPersonToShop).not.toHaveBeenCalled();
+    expect(mocks.addOrganizationPeopleToShop).not.toHaveBeenCalled();
   });
 
   it("登録済みスタッフ追加の処理中に表示対象から外れた場合はDialogを閉じずtoastを表示しない", async () => {
-    let resolveAddition: ((value: { staffId: string }) => void) | undefined;
-    mocks.addOrganizationPersonToShop.mockImplementation(
+    let resolveAddition: ((value: { staffIds: string[] }) => void) | undefined;
+    mocks.addOrganizationPeopleToShop.mockImplementation(
       () =>
         new Promise((resolve) => {
           resolveAddition = resolve;
@@ -566,14 +641,15 @@ describe("useStaffInvitation", () => {
       result.current.onOpen();
       result.current.onSelectMethod("organization");
     });
+    act(() => result.current.onToggleOrganizationPerson(personId("person-1")));
 
     let addition: Promise<unknown> | undefined;
     act(() => {
-      addition = result.current.onAddOrganizationPerson(personId("person-1"));
+      addition = result.current.onAddOrganizationPeople();
     });
     rerender({ showOrganizationPeopleAddition: false });
     await act(async () => {
-      resolveAddition?.({ staffId: "staff-1" });
+      resolveAddition?.({ staffIds: ["staff-1"] });
       await addition;
     });
 

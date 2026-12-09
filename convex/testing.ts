@@ -12,13 +12,13 @@ import { isNotificationDeliverySuppressed } from "./_lib/notificationDelivery";
 import { resetRateLimit } from "./_lib/rateLimits";
 import { normalizeSubmissionPattern } from "./_lib/submissionPattern";
 import { generateUUID } from "./_lib/uuid";
-import { MAGIC_LINK_DEFAULT_TTL_MS, ORGANIZATION_NAME_SUFFIX } from "./constants";
+import { MAGIC_LINK_DEFAULT_TTL_MS, ORGANIZATION_NAME_SUFFIX, POSITION_COLOR_PALETTE } from "./constants";
 import { getLegalConsentVersions, type LegalAudience } from "./legal/documents";
 import { upsertStaffLineAccount } from "./line/service";
 import { clearResendDelayedFailureDeadline } from "./notificationOutbox/resendDelayedFailure";
 import { isOrganizationInvitationIssued } from "./organizationInvitation/lifecycle";
 import { deriveInvitationToken, digestInvitationToken, invitationRateLimitKey } from "./organizationInvitation/token";
-import { ensureDefaultPosition } from "./position/service";
+import { createInitialPositions, ensureDefaultPosition } from "./position/service";
 import schema from "./schema";
 import { resolveStaffRegistrationCapability } from "./staffRegistration/capability";
 
@@ -170,7 +170,7 @@ async function seedLegalConsentState(
 }
 
 async function deleteRecruitmentGraph(ctx: MutationCtx, recruitmentId: Id<"recruitments">) {
-  const [slots, dates, dateNotes, submissions, assignments, snapshots, stats] = await Promise.all([
+  const [slots, dates, dateNotes, submissions, assignments, snapshots, staffingSnapshots, stats] = await Promise.all([
     ctx.db
       .query("shiftSubmissionSlots")
       .withIndex("by_recruitmentId", (q) => q.eq("recruitmentId", recruitmentId))
@@ -196,12 +196,25 @@ async function deleteRecruitmentGraph(ctx: MutationCtx, recruitmentId: Id<"recru
       .withIndex("by_recruitmentId", (q) => q.eq("recruitmentId", recruitmentId))
       .collect(),
     ctx.db
+      .query("recruitmentStaffingSnapshots")
+      .withIndex("by_recruitmentId_and_date", (q) => q.eq("recruitmentId", recruitmentId))
+      .collect(),
+    ctx.db
       .query("recruitmentStats")
       .withIndex("by_recruitmentId", (q) => q.eq("recruitmentId", recruitmentId))
       .collect(),
   ]);
 
-  for (const doc of [...slots, ...dates, ...dateNotes, ...submissions, ...assignments, ...snapshots, ...stats]) {
+  for (const doc of [
+    ...slots,
+    ...dates,
+    ...dateNotes,
+    ...submissions,
+    ...assignments,
+    ...snapshots,
+    ...staffingSnapshots,
+    ...stats,
+  ]) {
     await ctx.db.delete(doc._id);
   }
 }
@@ -454,6 +467,21 @@ async function deleteShopGraph(
     .collect();
   for (const position of positions) {
     await ctx.db.delete(position._id);
+  }
+
+  const dayTemplates = await ctx.db
+    .query("shiftDayTemplates")
+    .withIndex("by_shopId", (q) => q.eq("shopId", shopId))
+    .collect();
+  for (const template of dayTemplates) {
+    await ctx.db.delete(template._id);
+  }
+  const dayTemplateOverrides = await ctx.db
+    .query("shiftDayTemplateOverrides")
+    .withIndex("by_shopId_and_date", (q) => q.eq("shopId", shopId))
+    .collect();
+  for (const override of dayTemplateOverrides) {
+    await ctx.db.delete(override._id);
   }
 
   await ctx.db.delete(shopId);
@@ -854,6 +882,8 @@ async function createScenarioShop(ctx: MutationCtx, args: { organizationId: Id<"
     regularClosedDays: [],
     isDeleted: false,
   });
+  // 画面から作った店舗と同じく、「シフト」と「勤務」の2件を持たせる。
+  await createInitialPositions(ctx, shopId);
   return shopId;
 }
 
@@ -1477,6 +1507,12 @@ export const seedOpenRecruitmentNotificationScenario = internalMutation({
     managerEmail: v.optional(v.string()),
     dates: scenarioDatesValidator,
     dateOnly: v.optional(v.boolean()),
+    // 店舗の集め方も日付選択にする。設定ページの必要人数は、店舗の集め方で入力する。
+    shopDateOnly: v.optional(v.boolean()),
+    // 店舗のシフト表を「くわしく」で開く。休憩など、くわしく表示でだけ入れられる内容の前提にする。
+    shopDetailMode: v.optional(v.boolean()),
+    // 管理者自身のスタッフが、募集の全日に日付選択の希望を提出済みの状態にする。希望から勤務を作る操作の前提にする。
+    managerStaffSubmittedDates: v.optional(v.boolean()),
     managerLineState: v.optional(lineDeliveryStateValidator),
     managerLegalConsentState: v.optional(legalConsentStateValidator),
     managerStaffLegalConsentState: v.optional(legalConsentStateValidator),
@@ -1489,6 +1525,12 @@ export const seedOpenRecruitmentNotificationScenario = internalMutation({
       managerLegalConsentState: args.managerLegalConsentState,
       managerStaffLegalConsentState: args.managerStaffLegalConsentState,
     });
+    if (args.shopDateOnly) {
+      await ctx.db.patch(shopId, { submissionPattern: { kind: "dateOnly" } });
+    }
+    if (args.shopDetailMode) {
+      await ctx.db.patch(shopId, { shiftDetailMode: true });
+    }
     const recruitmentId = await createRecruitment(ctx, {
       shopId,
       dates: args.dates,
@@ -1496,6 +1538,18 @@ export const seedOpenRecruitmentNotificationScenario = internalMutation({
       ...(args.dateOnly ? { submissionPattern: { kind: "dateOnly" as const } } : {}),
       reminderScheduledAt: getReminderScheduledAt(args.dates.deadline),
     });
+    if (args.managerStaffSubmittedDates) {
+      const submittedAt = Date.now();
+      const submissionId = await ctx.db.insert("shiftSubmissions", {
+        recruitmentId,
+        staffId: managerStaffId,
+        firstSubmittedAt: submittedAt,
+        submittedAt,
+      });
+      for (const date of args.dates.dates) {
+        await ctx.db.insert("shiftSubmissionDates", { submissionId, recruitmentId, staffId: managerStaffId, date });
+      }
+    }
     await setStaffLineDeliveryState(ctx, {
       staffId: managerStaffId,
       shopId,
@@ -1506,6 +1560,82 @@ export const seedOpenRecruitmentNotificationScenario = internalMutation({
   },
 });
 
+/**
+ * スタッフの並べ替えとシフト表のE2Eで使う、スタッフ3名（管理者を含む）とポジション2つの店舗に、日付選択の募集がある前提を作る。
+ * シフト表は「くわしく」で開く。並べ替え、勤務の割当、確定はブラウザ操作から通す。
+ */
+export const seedStaffOrderShiftScenario = internalMutation({
+  args: {
+    managerAuthTokenIdentifier: v.string(),
+    managerEmail: v.optional(v.string()),
+    dates: scenarioDatesValidator,
+  },
+  returns: v.object({
+    organizationId: v.id("organizations"),
+    shopId: v.id("shops"),
+    recruitmentId: v.id("recruitments"),
+    shopName: v.string(),
+    managerStaffName: v.string(),
+    staffNames: v.array(v.string()),
+    positionNames: v.array(v.string()),
+  }),
+  handler: async (ctx, args) => {
+    const shopName = "並び順テスト店舗";
+    const { organizationId, shopId } = await createManagerScenario(ctx, {
+      managerAuthTokenIdentifier: args.managerAuthTokenIdentifier,
+      managerEmail: args.managerEmail,
+      shopName,
+    });
+    await ctx.db.patch(shopId, { submissionPattern: { kind: "dateOnly" }, shiftDetailMode: true });
+
+    // 店舗を作ると入る「勤務」を「ホール」にし、「キッチン」を足す。設定ページで保存した並びと同じく、「シフト」のあとに置く。
+    const positions = await ctx.db
+      .query("positions")
+      .withIndex("by_shopId_isDeleted", (q) => q.eq("shopId", shopId).eq("isDeleted", false))
+      .take(3);
+    const initialDetailPosition = positions.find((position) => !position.isDefault);
+    if (positions.length !== 2 || !initialDetailPosition) {
+      throw new Error("E2E scenario shop does not have the initial positions");
+    }
+    const positionNames = ["ホール", "キッチン"];
+    await ctx.db.patch(initialDetailPosition._id, { name: positionNames[0] });
+    await ctx.db.insert("positions", {
+      shopId,
+      name: positionNames[1],
+      color: POSITION_COLOR_PALETTE[1],
+      sortOrder: initialDetailPosition.sortOrder + 1,
+      isDefault: false,
+      isDeleted: false,
+    });
+
+    const staffNames = ["佐藤花子", "鈴木一郎"];
+    for (const [index, name] of staffNames.entries()) {
+      await createScenarioStaff(ctx, {
+        organizationId,
+        shopId,
+        name,
+        email: `e2e-staff-order-${index + 1}@example.test`,
+      });
+    }
+    const recruitmentId = await createRecruitment(ctx, {
+      shopId,
+      dates: args.dates,
+      status: "open",
+      submissionPattern: { kind: "dateOnly" },
+    });
+
+    return {
+      organizationId,
+      shopId,
+      recruitmentId,
+      shopName,
+      managerStaffName: DEFAULT_MANAGER.name,
+      staffNames,
+      positionNames,
+    };
+  },
+});
+
 /** 募集の編集・削除E2Eで使う、同じ店舗に募集中の募集2件だけがある前提を作る。 */
 export const seedRecruitmentManagementScenario = internalMutation({
   args: {
@@ -1513,6 +1643,8 @@ export const seedRecruitmentManagementScenario = internalMutation({
     managerEmail: v.optional(v.string()),
     dates: scenarioDatesValidator,
     otherDates: scenarioDatesValidator,
+    // 2件とも日付選択の募集にする。
+    dateOnly: v.optional(v.boolean()),
   },
   returns: v.object({
     organizationId: v.id("organizations"),
@@ -1526,8 +1658,19 @@ export const seedRecruitmentManagementScenario = internalMutation({
       managerEmail: args.managerEmail,
       shopName: "募集管理テスト店舗",
     });
-    const recruitmentId = await createRecruitment(ctx, { shopId, dates: args.dates, status: "open" });
-    const otherRecruitmentId = await createRecruitment(ctx, { shopId, dates: args.otherDates, status: "open" });
+    const submissionPattern = args.dateOnly ? { submissionPattern: { kind: "dateOnly" as const } } : {};
+    const recruitmentId = await createRecruitment(ctx, {
+      shopId,
+      dates: args.dates,
+      status: "open",
+      ...submissionPattern,
+    });
+    const otherRecruitmentId = await createRecruitment(ctx, {
+      shopId,
+      dates: args.otherDates,
+      status: "open",
+      ...submissionPattern,
+    });
 
     // 編集・削除とその通知はブラウザ操作から通す。
     return { organizationId, shopId, recruitmentId, otherRecruitmentId };
@@ -1587,7 +1730,9 @@ export const seedNotificationFailureScenario = internalMutation({
     organizationId: v.id("organizations"),
     shopId: v.id("shops"),
     retryStaffName: v.string(),
+    retryStaffEmail: v.string(),
     dismissStaffName: v.string(),
+    dismissStaffEmail: v.string(),
   }),
   handler: async (ctx, args) => {
     const { organizationId, shopId } = await createManagerScenario(ctx, {
@@ -1597,11 +1742,13 @@ export const seedNotificationFailureScenario = internalMutation({
     });
     const recruitmentId = await createRecruitment(ctx, { shopId, dates: args.dates, status: "open" });
     const retryStaffName = "E2E再送スタッフ";
+    const retryStaffEmail = "e2e-notification-retry-staff@example.test";
     const dismissStaffName = "E2E破棄スタッフ";
+    const dismissStaffEmail = "e2e-notification-dismiss-staff@example.test";
 
     for (const [name, email] of [
-      [retryStaffName, "e2e-notification-retry-staff@example.test"],
-      [dismissStaffName, "e2e-notification-dismiss-staff@example.test"],
+      [retryStaffName, retryStaffEmail],
+      [dismissStaffName, dismissStaffEmail],
     ] as const) {
       const { staffId } = await createScenarioStaff(ctx, { organizationId, shopId, name, email });
       await ctx.runMutation(internal.notificationOutbox.mutations.recordDeliveryEvent, {
@@ -1616,8 +1763,8 @@ export const seedNotificationFailureScenario = internalMutation({
       });
     }
 
-    // 再送と破棄はブラウザ操作から通す。
-    return { organizationId, shopId, retryStaffName, dismissStaffName };
+    // 再送と破棄はブラウザ操作から通す。メールアドレスは、再送で発行された提出リンクを本人の分として引くために返す。
+    return { organizationId, shopId, retryStaffName, retryStaffEmail, dismissStaffName, dismissStaffEmail };
   },
 });
 

@@ -2,7 +2,15 @@ import { convexTest } from "convex-test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
+import { getReminderScheduledAt } from "../_lib/dateFormat";
 import { resetResendEmailQueueForTest } from "../_lib/resend";
+import {
+  advanceToAndRunScheduledFunctions,
+  deliverPendingNotifications,
+  drainDueScheduledFunctions,
+  runDueScheduledFunctions,
+  stubNotificationProviders,
+} from "../_test/notificationScenario.test-helper";
 import type { ScenarioTest } from "../_test/scenarioBuilders";
 import { MANAGER_SUBJECT, SCENARIO_NOW, scenarioDate, seedStaff } from "../_test/scenarioBuilders";
 import { createScenario } from "../_test/scenarioFixtures";
@@ -27,6 +35,25 @@ async function getMagicLinks(t: ScenarioTest) {
   return await t.run(async (ctx) => await ctx.db.query("magicLinks").collect());
 }
 
+type OutboxJob = Awaited<ReturnType<typeof getOutboxJobs>>[number];
+
+/** 通知1件を、だれあてに、どの手段で、どの種類を、どの状態で持っているかへ写す。 */
+function describeOutboxJob(job: OutboxJob) {
+  return {
+    dedupeKey: job.dedupeKey,
+    staffId: job.staffId,
+    channel: job.channel,
+    status: job.status,
+    to: job.payload.kind === "line" ? job.payload.toUserId : job.payload.kind === "email" ? job.payload.to : null,
+    context: job.notificationContext,
+    fallbackDedupeKey: job.payload.kind === "line" ? (job.payload.fallbackEmail?.dedupeKey ?? null) : null,
+  };
+}
+
+function byDedupeKey(a: { dedupeKey: string }, b: { dedupeKey: string }) {
+  return a.dedupeKey < b.dedupeKey ? -1 : a.dedupeKey > b.dedupeKey ? 1 : 0;
+}
+
 describe("通知配送outboxシナリオ", () => {
   beforeEach(() => {
     vi.useFakeTimers();
@@ -44,7 +71,7 @@ describe("通知配送outboxシナリオ", () => {
     vi.restoreAllMocks();
   });
 
-  it("募集作成通知actionはスタッフごとのemail/LINE outboxと提出リンクを作る", async () => {
+  it("募集を作ると、スタッフごとのemail/LINE outboxと提出リンクが実schedulerで作られる", async () => {
     const t = convexTest(schema, modules);
     const scenario = createScenario(t);
     const asManager = scenario.manager(MANAGER_SUBJECT);
@@ -79,37 +106,34 @@ describe("通知配送outboxシナリオ", () => {
       deadline: scenarioDate(3),
     });
 
-    await t.action(internal.notification.actions.sendRecruitmentNotificationEmails, { recruitmentId });
+    // Act: 募集の作成で予約された通知の処理を、予約のまま最後まで進める。
+    await runDueScheduledFunctions(t);
 
     const [jobs, magicLinks, histories] = await Promise.all([
       getOutboxJobs(t),
       getMagicLinks(t),
       t.run(async (ctx) => await ctx.db.query("notificationHistory").collect()),
     ]);
-    expect(jobs.map((job) => job.dedupeKey).sort()).toEqual([
-      `email:recruitment:${recruitmentId}:${ids.emailStaffId}`,
-      `line:recruitment:${recruitmentId}:${ids.lineStaffId}`,
-    ]);
-    expect(jobs.find((job) => job.staffId === ids.emailStaffId)).toMatchObject({
-      channel: "email",
-      status: "pending",
-      payload: expect.objectContaining({
-        kind: "email",
+    expect(jobs.map(describeOutboxJob).sort(byDedupeKey)).toEqual([
+      {
+        dedupeKey: `email:recruitment:${recruitmentId}:${ids.emailStaffId}`,
+        staffId: ids.emailStaffId,
+        channel: "email",
+        status: "pending",
         to: "email-staff@example.com",
         context: "notification.sendRecruitmentNotificationEmails",
-      }),
-    });
-    expect(jobs.find((job) => job.staffId === ids.lineStaffId)).toMatchObject({
-      channel: "line",
-      status: "pending",
-      payload: expect.objectContaining({
-        kind: "line",
-        toUserId: "U_recruitment_line",
-        fallbackEmail: expect.objectContaining({
-          dedupeKey: `email:recruitment:${recruitmentId}:${ids.lineStaffId}`,
-        }),
-      }),
-    });
+        fallbackDedupeKey: null,
+      },
+      {
+        dedupeKey: `line:recruitment:${recruitmentId}:${ids.lineStaffId}`,
+        staffId: ids.lineStaffId,
+        channel: "line",
+        status: "pending",
+        to: "U_recruitment_line",
+        context: "notification.sendRecruitmentNotificationEmails",
+        fallbackDedupeKey: `email:recruitment:${recruitmentId}:${ids.lineStaffId}`,
+      },
+    ]);
     expect(
       histories
         .filter((history) => history.channel === "line")
@@ -728,7 +752,7 @@ describe("通知配送outboxシナリオ", () => {
       deadline: scenarioDate(3),
     });
 
-    await t.action(internal.notification.actions.sendRecruitmentNotificationEmails, { recruitmentId });
+    await runDueScheduledFunctions(t);
     const jobs = await getOutboxJobs(t);
     const emailJob = jobs.find((job) => job.channel === "email" && job.staffId === ids.staffId);
     if (!emailJob) throw new Error("email outbox was not created");
@@ -852,7 +876,7 @@ describe("通知配送outboxシナリオ", () => {
     });
 
     await asManager.sendOpenRecruitmentNotifications(ids.staffId);
-    await t.action(internal.notification.actions.sendOpenRecruitmentNotificationsForStaff, { staffId: ids.staffId });
+    await runDueScheduledFunctions(t);
 
     const jobs = await getOutboxJobs(t);
     expect(jobs.map((job) => job.dedupeKey)).toEqual([
@@ -896,13 +920,14 @@ describe("通知配送outboxシナリオ", () => {
         lineLinkGeneration: person.lineLinkGeneration ?? 0,
       };
     });
-    const recruitmentId = await asManager.createRecruitment({
+    await asManager.createRecruitment({
       periodStart: scenarioDate(7),
       periodEnd: scenarioDate(13),
       deadline: scenarioDate(3),
     });
 
-    await t.action(internal.notification.actions.sendRecruitmentNotificationEmails, { recruitmentId });
+    await runDueScheduledFunctions(t);
+    // LINE連携の案内は、スタッフを画面から追加したときに予約される。ここではスタッフを直接用意しているため、処理を直接呼ぶ。
     await t.action(internal.line.actions.sendInviteEmail, {
       staffId: ids.staffId,
       organizationPersonId: ids.organizationPersonId,
@@ -943,7 +968,7 @@ describe("通知配送outboxシナリオ", () => {
     ).resolves.toEqual(beforeRejection);
   });
 
-  it("自動催促actionは未提出者だけに通常submitリンクを再利用して通知する", async () => {
+  it("提出期限の前日の催促は、未提出者だけに、はじめの提出リンクを再利用して実schedulerで作られる", async () => {
     const t = convexTest(schema, modules);
     const scenario = createScenario(t);
     const asManager = scenario.manager(MANAGER_SUBJECT);
@@ -981,7 +1006,7 @@ describe("通知配送outboxシナリオ", () => {
       periodEnd: scenarioDate(13),
       deadline: scenarioDate(3),
     });
-    await t.action(internal.notification.actions.sendRecruitmentNotificationEmails, { recruitmentId });
+    await runDueScheduledFunctions(t);
     const linksBeforeReminder = await getMagicLinks(t);
     const submitTokenByStaff = new Map(
       linksBeforeReminder
@@ -998,32 +1023,31 @@ describe("通知配送outboxシナリオ", () => {
       });
     });
 
-    await t.action(internal.notification.reminderActions.sendReminderEmails, { recruitmentId });
+    // Act: 募集の作成で予約された催促の時刻（提出期限の前日）まで進める。
+    await advanceToAndRunScheduledFunctions(t, getReminderScheduledAt(scenarioDate(3)));
 
     const [jobs, linksAfterReminder] = await Promise.all([getOutboxJobs(t), getMagicLinks(t)]);
     const reminderJobs = jobs.filter((job) => job.dedupeKey.includes(":reminder:"));
-    expect(reminderJobs.map((job) => job.dedupeKey).sort()).toEqual([
-      `email:reminder:${recruitmentId}:${ids.emailStaffId}`,
-      `line:reminder:${recruitmentId}:${ids.lineStaffId}`,
-    ]);
-    expect(reminderJobs.find((job) => job.staffId === ids.emailStaffId)).toMatchObject({
-      channel: "email",
-      payload: expect.objectContaining({
-        kind: "email",
+    expect(reminderJobs.map(describeOutboxJob).sort(byDedupeKey)).toEqual([
+      {
+        dedupeKey: `email:reminder:${recruitmentId}:${ids.emailStaffId}`,
+        staffId: ids.emailStaffId,
+        channel: "email",
+        status: "pending",
         to: "reminder-email@example.com",
         context: "notification.sendReminderEmails",
-      }),
-    });
-    expect(reminderJobs.find((job) => job.staffId === ids.lineStaffId)).toMatchObject({
-      channel: "line",
-      payload: expect.objectContaining({
-        kind: "line",
-        toUserId: "U_reminder_line",
-        fallbackEmail: expect.objectContaining({
-          dedupeKey: `email:reminder:${recruitmentId}:${ids.lineStaffId}`,
-        }),
-      }),
-    });
+        fallbackDedupeKey: null,
+      },
+      {
+        dedupeKey: `line:reminder:${recruitmentId}:${ids.lineStaffId}`,
+        staffId: ids.lineStaffId,
+        channel: "line",
+        status: "pending",
+        to: "U_reminder_line",
+        context: "notification.sendReminderEmails",
+        fallbackDedupeKey: `email:reminder:${recruitmentId}:${ids.lineStaffId}`,
+      },
+    ]);
     expect(linksAfterReminder).toHaveLength(linksBeforeReminder.length);
     expect(
       new Map(
@@ -1036,12 +1060,13 @@ describe("通知配送outboxシナリオ", () => {
     const recruitment = await t.run(async (ctx) => await ctx.db.get(recruitmentId));
     expect(recruitment?.lastReminderSentAt).toBeTypeOf("number");
 
+    // 同じ催促の処理がもう一度実行されても、通知は増えない。予約は1回きりなので、ここだけ処理を直接呼ぶ。
     await t.action(internal.notification.reminderActions.sendReminderEmails, { recruitmentId });
     const jobsAfterSecondRun = await getOutboxJobs(t);
     expect(jobsAfterSecondRun.filter((job) => job.dedupeKey.includes(":reminder:"))).toEqual(reminderJobs);
   });
 
-  it("シフト確定通知actionは確定シフト閲覧用outboxとviewリンクを作る", async () => {
+  it("シフトを確定すると、確定シフト閲覧用outboxとviewリンクが実schedulerで作られる", async () => {
     const t = convexTest(schema, modules);
     const scenario = createScenario(t);
     const asManager = scenario.manager(MANAGER_SUBJECT);
@@ -1083,36 +1108,40 @@ describe("通知配送outboxシナリオ", () => {
     });
     await asManager.confirmRecruitment(recruitmentId);
 
-    await t.action(internal.notification.actions.sendShiftConfirmationEmails, { recruitmentId, isResend: false });
+    // Act: 確定で予約された通知の処理を、予約のまま最後まで進める。
+    await drainDueScheduledFunctions(t);
 
     const [jobs, magicLinks, histories] = await Promise.all([
       getOutboxJobs(t),
       getMagicLinks(t),
       t.run(async (ctx) => await ctx.db.query("notificationHistory").collect()),
     ]);
-    expect(jobs.map((job) => job.dedupeKey).sort()).toEqual([
-      `email:confirmation:${recruitmentId}:${ids.emailStaffId}:confirm`,
-      `line:confirmation:${recruitmentId}:${ids.lineStaffId}:confirm`,
-    ]);
-    expect(jobs.find((job) => job.staffId === ids.emailStaffId)).toMatchObject({
-      channel: "email",
-      payload: expect.objectContaining({
-        kind: "email",
+    // 確定の前に予約された募集の案内は、確定済みの募集には作られない。残るのは確定の通知だけになる。
+    expect(jobs.map(describeOutboxJob).sort(byDedupeKey)).toEqual([
+      {
+        dedupeKey: `email:confirmation:${recruitmentId}:${ids.emailStaffId}:confirm`,
+        staffId: ids.emailStaffId,
+        channel: "email",
+        status: "pending",
         to: "confirmation-email@example.com",
-        subject: expect.stringContaining("シフト確定のお知らせ"),
         context: "notification.sendConfirmationEmail",
-      }),
-    });
-    expect(jobs.find((job) => job.staffId === ids.lineStaffId)).toMatchObject({
-      channel: "line",
-      payload: expect.objectContaining({
-        kind: "line",
-        toUserId: "U_confirmation_line",
-        fallbackEmail: expect.objectContaining({
-          dedupeKey: `email:confirmation:${recruitmentId}:${ids.lineStaffId}:confirm`,
-        }),
-      }),
-    });
+        fallbackDedupeKey: null,
+      },
+      {
+        dedupeKey: `line:confirmation:${recruitmentId}:${ids.lineStaffId}:confirm`,
+        staffId: ids.lineStaffId,
+        channel: "line",
+        status: "pending",
+        to: "U_confirmation_line",
+        context: "notification.sendConfirmationEmail",
+        fallbackDedupeKey: `email:confirmation:${recruitmentId}:${ids.lineStaffId}:confirm`,
+      },
+    ]);
+    expect(
+      jobs
+        .filter((job) => job.channel === "email")
+        .map((job) => (job.payload.kind === "email" ? job.payload.subject : null)),
+    ).toEqual(["【シフトリ：確定通知店舗】5/17(日)〜5/19(火) シフト確定のお知らせ"]);
     expect(
       histories
         .filter((history) => history.channel === "line")
@@ -2252,5 +2281,194 @@ describe("通知配送outboxシナリオ", () => {
 
     const jobsAfterApproval = await getOutboxJobs(t);
     expect(jobsAfterApproval).toEqual(jobsBeforeApproval);
+  });
+
+  it("送れなかった通知を、連絡先を直しての再送、破棄、そのままの再送で続けて扱っても、相手を取り違えない", async () => {
+    const providers = stubNotificationProviders();
+    const t = convexTest(schema, modules);
+    const scenario = createScenario(t);
+    const asManager = scenario.manager(MANAGER_SUBJECT);
+
+    // Arrange: メールで受け取る4名の店舗で募集を作る。Cへのメールだけ、送信サービスが受け付けない。
+    const ids = await t.run(async (ctx) => {
+      const { shopId } = await seedManagerShop(ctx, {
+        subject: MANAGER_SUBJECT,
+        email: "failure-recovery-manager@example.com",
+        shopName: "不達対応店舗",
+      });
+      const staffA = await seedStaff(ctx, { shopId, name: "スタッフA", email: "recovery-a-old@example.com" });
+      const staffB = await seedStaff(ctx, { shopId, name: "スタッフB", email: "recovery-b@example.com" });
+      const staffC = await seedStaff(ctx, { shopId, name: "スタッフC", email: "recovery-c@example.com" });
+      const staffD = await seedStaff(ctx, { shopId, name: "スタッフD", email: "recovery-d-old@example.com" });
+      return { shopId, staffA, staffB, staffC, staffD };
+    });
+    providers.rejectedEmailRecipients.add("recovery-c@example.com");
+    const recruitmentId = await asManager.createRecruitment({
+      periodStart: scenarioDate(7),
+      periodEnd: scenarioDate(13),
+      deadline: scenarioDate(3),
+    });
+    await runDueScheduledFunctions(t);
+
+    // Act: 募集の通知が送信待ちの間にDのメールアドレスを変え、そのあと配送する。
+    await asManager.editStaff({ staffId: ids.staffD, name: "スタッフD", email: "recovery-d-new@example.com" });
+    await runDueScheduledFunctions(t);
+    await deliverPendingNotifications(t);
+
+    // Assert: Dの以前の宛先への通知は送信の直前に止まり、新しい宛先への通知だけが送られる。
+    const toDelivery = (job: Awaited<ReturnType<typeof getOutboxJobs>>[number]) => ({
+      staffId: job.staffId,
+      to: job.payload.kind === "email" ? job.payload.to : null,
+      status: job.status,
+      cancelReason: job.cancelReason,
+    });
+    const byRecipient = (left: { to: string | null }, right: { to: string | null }) =>
+      String(left.to).localeCompare(String(right.to));
+    const outboxAfterFirstDelivery = await getOutboxJobs(t);
+    expect(outboxAfterFirstDelivery.map(toDelivery).sort(byRecipient)).toEqual(
+      [
+        { staffId: ids.staffA, to: "recovery-a-old@example.com", status: "sent", cancelReason: undefined },
+        { staffId: ids.staffB, to: "recovery-b@example.com", status: "sent", cancelReason: undefined },
+        { staffId: ids.staffC, to: "recovery-c@example.com", status: "failed", cancelReason: undefined },
+        { staffId: ids.staffD, to: "recovery-d-new@example.com", status: "sent", cancelReason: undefined },
+        {
+          staffId: ids.staffD,
+          to: "recovery-d-old@example.com",
+          status: "cancelled",
+          cancelReason: "recipient_inactive",
+        },
+      ].sort(byRecipient),
+    );
+    expect(providers.emails.map((email) => email.to).sort()).toEqual([
+      "recovery-a-old@example.com",
+      "recovery-b@example.com",
+      "recovery-d-new@example.com",
+    ]);
+
+    // Arrange: AとBのメールが宛先に届かずに戻り、Cと合わせて3件が「送れなかった通知」に並ぶ。
+    for (const staffId of [ids.staffA, ids.staffB]) {
+      const sentJob = outboxAfterFirstDelivery.find((job) => job.staffId === staffId);
+      if (!sentJob?.resendEmailId) throw new Error("sent email was not recorded");
+      await expect(
+        t.mutation(internal.notificationOutbox.mutations.recordResendProviderIssue, {
+          providerEventId: `svix_recovery_bounce_${staffId}`,
+          providerEventType: "email.bounced",
+          providerEmailId: sentJob.resendEmailId,
+          occurredAt: Date.now(),
+          errorMessage: "Resend reported email bounced",
+          bounceReason: "permanent",
+        }),
+      ).resolves.toMatchObject({ recorded: true, inboxed: true });
+    }
+    const openFailures = (await asManager.listOpenNotificationFailures()).page;
+    const failureOf = (staffId: Id<"staffs">) => {
+      const matches = openFailures.filter((failure) => failure.staffId === staffId);
+      if (matches.length !== 1) throw new Error("staff must have exactly one open failure");
+      return matches[0];
+    };
+    expect(
+      openFailures
+        .map(({ staffId, sourceType, canRetry }) => ({ staffId, sourceType, canRetry }))
+        .sort((left, right) => String(left.staffId).localeCompare(String(right.staffId))),
+    ).toEqual(
+      [
+        { staffId: ids.staffA, sourceType: "provider", canRetry: true },
+        { staffId: ids.staffB, sourceType: "provider", canRetry: true },
+        { staffId: ids.staffC, sourceType: "outbox", canRetry: true },
+      ].sort((left, right) => String(left.staffId).localeCompare(String(right.staffId))),
+    );
+
+    // Act: Aはメールアドレスを直してから「再送する」、Bは「破棄」、Cはそのまま「再送する」を続けて行う。
+    providers.emails.length = 0;
+    providers.rejectedEmailRecipients.clear();
+    vi.setSystemTime(Date.now() + 60_000);
+    await asManager.editStaff({ staffId: ids.staffA, name: "スタッフA", email: "recovery-a-new@example.com" });
+    await runDueScheduledFunctions(t);
+    await expect(asManager.resendNotificationFailure(failureOf(ids.staffA)._id)).resolves.toEqual({ scheduled: true });
+    await expect(asManager.dismissNotificationFailure(failureOf(ids.staffB)._id)).resolves.toEqual({ resolved: true });
+    await expect(asManager.resendNotificationFailure(failureOf(ids.staffC)._id)).resolves.toEqual({ scheduled: true });
+    await runDueScheduledFunctions(t);
+    await deliverPendingNotifications(t);
+
+    // Assert: Aには新しい宛先だけ、CにはCの宛先だけへ本人の提出リンクで届き、破棄したBと以前のAの宛先には1通も出ない。
+    const submitTokenOf = new Map(
+      (await getMagicLinks(t))
+        .filter((link) => link.recruitmentId === recruitmentId && link.accessKind === "submit" && !link.revokedAt)
+        .map((link) => [link.staffId, link.token]),
+    );
+    const tokensIn = (html: string) => [...new Set([...html.matchAll(/[?&]token=([A-Za-z0-9_-]+)/g)].map((m) => m[1]))];
+    expect(
+      [
+        ...new Set(providers.emails.map((email) => JSON.stringify({ to: email.to, tokens: tokensIn(email.html) }))),
+      ].sort(),
+    ).toEqual(
+      [
+        JSON.stringify({ to: "recovery-a-new@example.com", tokens: [submitTokenOf.get(ids.staffA)] }),
+        JSON.stringify({ to: "recovery-c@example.com", tokens: [submitTokenOf.get(ids.staffC)] }),
+      ].sort(),
+    );
+    const earlierOutboxIds = new Set(outboxAfterFirstDelivery.map((job) => job._id));
+    const outboxAfterRecovery = await getOutboxJobs(t);
+    expect(
+      outboxAfterRecovery
+        .filter((job) => !earlierOutboxIds.has(job._id))
+        .map((job) => ({ staffId: job.staffId, to: job.payload.kind === "email" ? job.payload.to : null }))
+        .filter((job, index, all) => all.findIndex((other) => other.to === job.to) === index),
+    ).toEqual([{ staffId: ids.staffA, to: "recovery-a-new@example.com" }]);
+    expect(outboxAfterRecovery.filter((job) => job.staffId === ids.staffC).map(toDelivery)).toEqual([
+      { staffId: ids.staffC, to: "recovery-c@example.com", status: "sent", cancelReason: undefined },
+    ]);
+    expect(outboxAfterRecovery.filter((job) => job.staffId === ids.staffB && !earlierOutboxIds.has(job._id))).toEqual(
+      [],
+    );
+    await expect(asManager.listOpenNotificationFailures()).resolves.toMatchObject({ page: [] });
+  });
+
+  it("送信に失敗した通知は、スタッフのメールアドレスを直してから再送すると、新しい宛先へ届く", async () => {
+    const providers = stubNotificationProviders();
+    const t = convexTest(schema, modules);
+    const scenario = createScenario(t);
+    const asManager = scenario.manager(MANAGER_SUBJECT);
+
+    // Arrange: 提出期限の催促が、送信サービスに受け付けられず「送れなかった通知」に載っている。
+    const ids = await t.run(async (ctx) => {
+      const { shopId } = await seedManagerShop(ctx, {
+        subject: MANAGER_SUBJECT,
+        email: "stale-recipient-manager@example.com",
+        shopName: "宛先修正店舗",
+      });
+      const staffId = await seedStaff(ctx, { shopId, name: "宛先修正スタッフ", email: "stale-old@example.com" });
+      return { shopId, staffId };
+    });
+    const recruitmentId = await asManager.createRecruitment({
+      periodStart: scenarioDate(7),
+      periodEnd: scenarioDate(13),
+      deadline: scenarioDate(3),
+    });
+    await runDueScheduledFunctions(t);
+    await deliverPendingNotifications(t);
+    providers.rejectedEmailRecipients.add("stale-old@example.com");
+    await t.action(internal.notification.reminderActions.sendReminderEmails, { recruitmentId });
+    await deliverPendingNotifications(t);
+    const [failure] = (await asManager.listOpenNotificationFailures()).page;
+    expect(failure).toMatchObject({ staffId: ids.staffId, sourceType: "outbox", notificationKind: "reminder" });
+
+    // Act: メールアドレスを直し、その通知の「再送する」を押す。
+    providers.emails.length = 0;
+    providers.rejectedEmails.length = 0;
+    vi.setSystemTime(Date.now() + 60_000);
+    await asManager.editStaff({ staffId: ids.staffId, name: "宛先修正スタッフ", email: "stale-new@example.com" });
+    await runDueScheduledFunctions(t);
+    await deliverPendingNotifications(t);
+    const emailsBeforeResend = providers.emails.length;
+    await expect(asManager.resendNotificationFailure(failure._id)).resolves.toEqual({ scheduled: true });
+    await runDueScheduledFunctions(t);
+    await deliverPendingNotifications(t);
+
+    // Assert: 再送した催促は新しい宛先へ届き、以前の宛先には何も送られず、一覧からも消える。
+    const resentEmails = providers.emails.slice(emailsBeforeResend);
+    expect(resentEmails.map((email) => email.to)).toEqual(["stale-new@example.com"]);
+    expect(providers.rejectedEmails).toEqual([]);
+    await expect(asManager.listOpenNotificationFailures()).resolves.toMatchObject({ page: [] });
   });
 });

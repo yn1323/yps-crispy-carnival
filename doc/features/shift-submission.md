@@ -38,7 +38,7 @@
 | `api.shiftSubmission.queries.getSubmissionPageData` | query | 提出画面データ、提出方法、既存提出、本人の日付メモ、前回シフトあり週パターンを取得 |
 | `api.shiftSubmission.queries.getSubmissionResult` | query | 保存済みsubmit session、募集、店舗、スタッフ、提出recordを照合し、提出完了画面用の最小結果を返す |
 | `api.shiftSubmission.mutations.submitShiftRequests` | mutation | 提出方法別の入力を保存形式へ変換し、希望シフトと日付メモを提出・再提出する |
-| `api.shiftView.queries.getShiftViewData` | query | 確定シフト閲覧用に提出方法スナップショット、確定割当、定休日を取得 |
+| `api.shiftView.queries.getShiftViewData` | query | 確定シフト閲覧用に提出方法スナップショット、確定割当、定休日を取得。スタッフは店舗と同じ並び順で返し、店舗が選んだ並べ方も返す。並びの決まりは[シフト表](shift-board.md)の「スタッフの並び」の節に書く |
 
 ## 日付メモ
 
@@ -71,6 +71,7 @@
 - `time` は提出方法内の開始/終了時間を入力範囲として使い、`shiftType` は選択されたパターン時間を `shiftSubmissionSlots` に保存する。勤務パターンは同じ日に複数選べるが、同じ日の同じパターンは重複登録しない。
 - `dateOnly` は出勤可能日だけを `shiftSubmissionDates` に保存し、時間スロットは作らない。管理側PCシフト表では日付ごとの○×テーブルで割当し、保存時は既存の `shiftAssignments` に募集時間帯全体の割当として保存する。
 - 確定通知メール/LINEと確定シフト閲覧画面は募集作成時点の提出方法スナップショットを使う。`dateOnly` は通知上 `出勤` として表示し、`shiftType` は `遅番（15:00-22:00）` のようにパターン名と時間を表示する。  時間指定の確定閲覧は`shiftAssignments`をread-timeで正規化し、同一スタッフ・同一日・同一ポジションの完全隣接区間を一つの時間帯として返す。  読み込みだけで既存DBの行は書き換えない。
+- 確定シフト閲覧画面は管理者のシフト表と同じ表を閲覧専用で出す。  見え方は管理者が作ったときのままにし、シフト表の「表示設定」メニューは、どの提出方法でもPCとスマートフォンの両方で出さない。
 - 今回募集より前の日付だけを対象に、月曜始まりで「シフトが1件以上ある最新週」を参照する。
 - 全休み提出しか履歴がない、または提出経験がないスタッフには「前回と同じシフトを適用」を表示しない。
 - 適用はフォーム入力だけを更新し、提出はスタッフが明示的に押す。

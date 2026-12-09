@@ -3,6 +3,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
+import { resetResendEmailQueueForTest } from "../_lib/resend";
+import {
+  deliverPendingNotifications,
+  runDueScheduledFunctions,
+  stubNotificationProviders,
+} from "../_test/notificationScenario.test-helper";
 import { getTestOrganizationId, seedOrganizationManagerShop, seedUser } from "../_test/seed";
 import { modules, schema } from "../_test/setup.test-helper";
 
@@ -89,9 +95,13 @@ describe("事業者課金ライフサイクル", () => {
   beforeEach(() => {
     vi.useFakeTimers();
     vi.clearAllMocks();
+    resetResendEmailQueueForTest();
   });
   afterEach(() => {
+    resetResendEmailQueueForTest();
+    vi.clearAllTimers();
     vi.useRealTimers();
+    vi.unstubAllGlobals();
     vi.unstubAllEnvs();
   });
 
@@ -577,5 +587,82 @@ describe("事業者課金ライフサイクル", () => {
     }));
     expect(result.billing?.state).toEqual({ kind: "active", plan: "free" });
     expect(result.operations).toEqual([]);
+  });
+
+  it("支払いのお知らせ先を変えると、すぐに切り替わり、有効な管理者の全員にだけ変更のお知らせが1通ずつ届く", async () => {
+    const providers = stubNotificationProviders();
+    const t = convexTest(schema, modules);
+    const now = new Date("2026-09-01T00:00:00+09:00");
+    vi.setSystemTime(now);
+
+    // Arrange: 有効な管理者が2名、管理者から外れた人が1名いるグループ。
+    const ids = await t.run(async (ctx) => {
+      const seeded = await seedOrganizationManagerShop(ctx, {
+        subject: "billing_contact_owner",
+        email: "billing-contact-owner@example.com",
+        plan: "pro",
+      });
+      await addManager(ctx, seeded.organizationId, "billing_contact_second");
+      const former = await addManager(ctx, seeded.organizationId, "billing_contact_former");
+      await ctx.db.patch(former.memberId, { status: "removed", updatedAt: Date.now() });
+      return seeded;
+    });
+    const owner = t.withIdentity({ subject: "billing_contact_owner" });
+    const readBillingEmail = async () =>
+      (
+        await owner.query(api.organization.queries.getSettings, {
+          expectedOrganizationId: ids.organizationId,
+          shopId: ids.shopId,
+        })
+      )?.billing.billingEmail;
+    await expect(readBillingEmail()).resolves.toBe("billing-contact-owner@example.com");
+
+    // Act: 支払いのお知らせ先を変え、通信のやり直しで同じ操作がもう一度届く。予約されたお知らせを配送する。
+    const change = {
+      organizationId: ids.organizationId,
+      email: "billing-contact-new@example.com",
+      requestId: "00000000-0000-4000-8000-000000000018",
+    };
+    await expect(
+      owner.mutation(api.organizationBilling.mutations.updateBillingEmailForOrganization, change),
+    ).resolves.toEqual({ changed: true });
+    await expect(
+      owner.mutation(api.organizationBilling.mutations.updateBillingEmailForOrganization, change),
+    ).resolves.toEqual({ changed: false });
+    await runDueScheduledFunctions(t);
+    await deliverPendingNotifications(t);
+
+    // Assert: お知らせ先は押した時点で新しいアドレスになる。確認のリンクを踏む手順はない。
+    await expect(readBillingEmail()).resolves.toBe("billing-contact-new@example.com");
+
+    // Assert: 変更のお知らせは有効な管理者2名のシフト連絡先へ1通ずつで、管理者から外れた人と新しいお知らせ先には届かない。
+    const outbox = await t.run(async (ctx) => await ctx.db.query("notificationOutbox").collect());
+    expect(
+      outbox
+        .map((job) => ({
+          context: job.notificationContext,
+          purpose: job.purpose,
+          to: job.payload.kind === "email" ? job.payload.to : null,
+          status: job.status,
+        }))
+        .sort((left, right) => (String(left.to) < String(right.to) ? -1 : 1)),
+    ).toEqual([
+      {
+        context: "organizationBilling.billingEmailChanged",
+        purpose: "billing",
+        to: "billing-contact-owner@example.com",
+        status: "sent",
+      },
+      {
+        context: "organizationBilling.billingEmailChanged",
+        purpose: "billing",
+        to: "billing_contact_second@example.com",
+        status: "sent",
+      },
+    ]);
+    expect(providers.emails.map((email) => email.to).sort()).toEqual([
+      "billing-contact-owner@example.com",
+      "billing_contact_second@example.com",
+    ]);
   });
 });

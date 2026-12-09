@@ -91,6 +91,9 @@ LINE / メール通知を同期送信せず、Convex の `notificationOutbox` �
 - `RESEND_WEBHOOK_SECRET` と `svix-*` headersで上限内のraw bodyを変更せずに署名検証し、検証後だけJSON objectをparseしてDBへ反映する。
   `email.delivered`はメールサーバー到達として履歴へ反映する。
   `email.failed` / `email.bounced` / `email.suppressed`は要対応Inboxへ即時反映し、`email.delivery_delayed`は対応する履歴へ即時反映したうえで30分の猶予を開始する。
+- `email.bounced`では`data.bounce`の`type`と`subType`だけを読み、要対応のカードで案内する2種類に当たる場合だけ、`notificationOutbox.resendBounceReason`へ`permanent`または`mailbox_full`を保存する。
+  受信側サーバーの文（`message`、`diagnosticCode`）は読まない。
+  表示する条件は[通知不達Dashboard](./notification-failure-dashboard.md)の表示ルールを参照する。
 - 配送遅延の猶予期限は最初の`email.delivery_delayed`の`occurredAt`から30分後で固定し、同じOutboxの遅延eventを再受信しても延長しない。
   猶予中はFailureInboxや管理者招待の`sendFailed`を作らず、1分間隔cronが期限切れを回収した時点で既存の失敗経路へ昇格する。
 - 猶予中により新しい`email.delivered`を受信した場合は期限を削除して失敗扱いにしない。
@@ -108,7 +111,7 @@ LINE / メール通知を同期送信せず、Convex の `notificationOutbox` �
 - `DEBUG_MODE=true`かつ`DEBUG_NOTIFICATION_DELIVERY_MODE=dry-run`の場合、メールとLINEをproviderへ送信しない。`force-failure`の場合もproviderを呼ばず、非リトライの失敗にする。設定方法は[デバッグ環境変数の運用](../manual/debug-mode.md)を参照する。
 - `dedupeKey` が同じ active ジョブ（`pending` / `processing`）は重複作成しない。
 - 募集・確定fanoutは対象スタッフを最大50人で固定し、10人ずつ処理する。確定通知の各batchは`targetStaffIds`ごとの`by_recruitmentId_staffId` indexだけを読み、募集全体のassignmentを毎回走査しない。
-- 時間指定の新しい確定通知は、同一スタッフ・同一日・同一ポジションの完全隣接assignmentだけをread-timeで一つの時間帯へ統合する。  正の空白、異なるポジション、option付き割当、overlap、不正値は自動統合しない。  この読み込みで既存`shiftAssignments`は書き換えない。
+- 時間指定の新しい確定通知の文面では、同一スタッフ・同一日の完全隣接assignmentを、ポジションが違ってもread-timeで一つの時間帯へ統合する。  正の空白、option付き割当、overlap、不正値は自動統合しない。  前回の通知と比べるsnapshotは、同一ポジションの完全隣接assignmentだけを統合し、保存したポジションのまま持つ。  この読み込みで既存`shiftAssignments`は書き換えない。
 - 募集・確定のdurable fanoutは `fanoutTargetKey`（semantic operation × staff）でchannelをまたいで同じOutboxを再利用する。`sent` / `failed` / `cancelled`後やemail/LINE選択の変更後にactionが再開しても、outbox ID由来のprovider idempotency keyを変えない。Widen前のrowはemail/LINE両方の旧dedupe keyを照合し、`fanoutTargetKey`と`fanoutOperationId`をlazy付与する。
 - 確定fanoutの新規Outbox作成は、その本文に対応する`shiftConfirmationSnapshots`更新と同じtransactionで行う。通常のdedupe時は現在のsnapshotを上書きせず、先に固定済みのOutbox Aへ再開時のBを誤対応させない。例外としてatomic導入前の現在canonical Outboxにsnapshotだけが欠落した場合は、rolling互換のevidence gateが現在の割当・operation・Outboxの一致を確認できたときだけ修復する。
 - `fanoutOperationId`を持つOutboxはprovider呼び出し直前にoperation、募集、店舗、対象スタッフを再照合する。確定通知は募集の`lastConfirmationNotificationOperationKey`と一致する最新世代だけを許可し、完走済みでも旧世代なら`notification_superseded`でcancelする。
@@ -169,6 +172,7 @@ LINE / メール通知を同期送信せず、Convex の `notificationOutbox` �
 - 最終失敗 `lastFailedAt` から30日を過ぎた行は、statusを問わず日次cronで`lastError` / `errorName` / `lastEventId`をredactする。過去の初回失敗後に新しい失敗が記録された行は保持し、`open` / `retrying` は期限到達時に `resolved/expired` としてDashboard表示と再通知対象から外す。
 - メールHTML、LINE本文、LINE Flex JSON、payload全文は複製しない。Inboxは `recruitmentId` / `staffId` / `channel` / `dedupeKey` / `notificationContext` / 最終エラーなどの要約だけを持つ。
 - `sourceType: "outbox"` は既存 outbox job を `retryFailure` で再実行できる。`sourceType: "enqueue"` / `"enqueue_preparation"` は outbox job が存在しないため、UIからの個別再送では通知種別ごとの再送処理で新しく Outbox に投入する。
+- `sourceType: "outbox"` でも、失敗した outbox job の宛先がスタッフの現在の連絡先と合わない場合は、既存 job を再実行しない。UIからの個別再送は通知種別ごとの再送処理で、現在の連絡先あての Outbox を新しく作る。失敗のあとにメールアドレスを直した場合に、古い宛先へ送り直さないためである。再送処理を持たない通知種別と、スタッフまたは募集を特定できない失敗は、既存 job を再実行する。
 - 既存データの重複open行は `m006_notification_failure_inbox_collapse_duplicates` migration で最新1件だけを残し、古い行を `resolved/superseded` にする。
 
 ## terminal payload / errorの保持と移行

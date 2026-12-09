@@ -55,9 +55,9 @@ export function PricingSection({ prices }: PricingSectionProps) {
           <VStack gap={3} textAlign="center">
             <SectionHeading phrases={["料金プラン"]} textAlign="center" />
             <Text color="gray.700" fontSize={{ base: "md", md: "lg" }} fontWeight="semibold" lineHeight="1.8">
-              どのプランでも基本機能は同じです。
+              全プランで同じ機能が利用できます。
               <br />
-              違いは人数・店舗数・管理者数の上限です。
+              人数、店舗数の上限が異なります。
             </Text>
           </VStack>
 
@@ -140,13 +140,8 @@ function ProTrialNotice() {
       >
         Proプランを無料でお試し
       </Text>
-      <Flex
-        align="center"
-        justify="center"
-        direction={{ base: "column", md: "row" }}
-        gap={{ base: 3, md: 5 }}
-        color="gray.800"
-      >
+      {/* PCでもスマートフォンと同じく2行に分け、チップと条件の文が1行に続いて見えないようにする。 */}
+      <Flex align="center" justify="center" direction="column" gap={3} color="gray.800">
         <Flex align="center" gap={2} bg="teal.50" borderRadius="full" px={4} py={2} fontSize="sm" fontWeight="bold">
           <Icon as={LuCheck} boxSize={4} color="teal.700" flexShrink={0} aria-hidden />
           <Text as="span">クレジットカード不要</Text>
@@ -183,7 +178,6 @@ function PlanCard({
       as="article"
       position="relative"
       h="full"
-      minH={{ lg: "350px" }}
       bg={featured ? "teal.50" : "white"}
       borderWidth="1px"
       borderColor={featured ? "teal.600" : "gray.200"}
@@ -214,7 +208,7 @@ function PlanCard({
       )}
 
       <Stack align="center" gap={3} textAlign="center">
-        <Stack align="center" w="full" pb={4} borderBottomWidth="1px" borderColor={featured ? "teal.200" : "gray.200"}>
+        <Stack align="center" w="full" pb={4} borderBottomWidth="1px" borderColor={featured ? "teal.500" : "gray.200"}>
           <Heading as="h3" color="teal.600" fontSize={{ base: "2xl", lg: "3xl" }} lineHeight="1.2" letterSpacing="0">
             {name}
           </Heading>
@@ -224,10 +218,11 @@ function PlanCard({
         </Flex>
       </Stack>
 
-      <Stack as="ul" gap={3} listStyle="none" p={0} mt={3}>
+      {/* 行ごとに中央へ寄せるとアイコンの位置がずれるため、一覧の塊を中央に置き、行頭はそろえる。 */}
+      <Stack as="ul" gap={3} listStyle="none" p={0} mt={3} mx="auto" w="fit-content">
         <PlanLimit icon={LuUsers} label={`利用人数 ${limits.maxPeople}名まで`} description="管理者を含む" />
         <PlanLimit icon={LuStore} label={`${limits.maxShops}店舗まで`} />
-        <PlanLimit icon={LuUserRoundCog} label={`管理者数 ${limits.maxActiveManagers}名まで`} />
+        <PlanLimit icon={LuUserRoundCog} label={`管理者${limits.maxActiveManagers}名まで`} />
       </Stack>
     </Box>
   );

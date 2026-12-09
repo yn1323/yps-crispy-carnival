@@ -8,24 +8,28 @@ import {
   Icon,
   Image,
   Link,
+  LinkBox,
+  LinkOverlay,
   SimpleGrid,
   Stack,
   Text,
   VStack,
 } from "@chakra-ui/react";
 import type { ReactNode } from "react";
-import { LuArrowLeft, LuArrowRight, LuBookOpen, LuCheck, LuCircleAlert, LuNewspaper } from "react-icons/lu";
+import { LuArrowLeft, LuArrowRight, LuBird, LuCheck, LuCircleAlert } from "react-icons/lu";
 import { articleMetas } from "@/src/components/features/ArticleSite/articleMeta";
 import { TrialReassurance } from "@/src/components/shared/TrialReassurance";
 import { PublicPageLayout } from "@/src/components/templates/PublicPageLayout";
 import { Empty } from "@/src/components/ui/Empty";
 import { FeatureBreadcrumbs } from "./FeatureBreadcrumbs";
-import { FeatureCard } from "./FeatureCard";
-import { FeatureCtaBand, FeatureSignupButton } from "./FeatureSignupCta";
+import { FeatureDemoButton, FeatureDemoCard, FeatureSignupButton } from "./FeatureSignupCta";
+import { FeatureVideoAndCta } from "./FeatureVideoAndCta";
 import {
   getProductFeature,
   type ProductFeature,
   type ProductFeatureCapability,
+  type ProductFeatureChange,
+  type ProductFeatureFaq,
   type ProductFeatureLink,
   type ProductFeatureScreen,
 } from "./productFeatureContent";
@@ -40,8 +44,7 @@ export function FeatureDetail({ slug }: { slug: string }) {
 }
 
 function FeatureDetailView({ feature }: { feature: ProductFeature }) {
-  const showcased = feature.capabilities.filter((capability) => capability.screen);
-  const others = feature.capabilities.filter((capability) => !capability.screen);
+  const otherCapabilities = feature.capabilities.filter((capability) => !capability.inChanges);
   const relatedFeatures = feature.related
     .map((slug) => getProductFeature(slug))
     .filter((related): related is ProductFeature => related !== undefined);
@@ -52,8 +55,8 @@ function FeatureDetailView({ feature }: { feature: ProductFeature }) {
 
   return (
     <PublicPageLayout color="gray.950">
-      <Box as="section" bg="white" pt={{ base: 4, md: 6 }} pb={{ base: 10, md: 14 }}>
-        <Container maxW="7xl">
+      <Box as="section" bg="white" pt={{ base: 4, md: 6 }} pb={{ base: 10, md: 16 }}>
+        <Container maxW="6xl">
           <FeatureBreadcrumbs
             items={[
               { label: "シフトリ", href: "/" },
@@ -62,12 +65,17 @@ function FeatureDetailView({ feature }: { feature: ProductFeature }) {
             ]}
           />
           <Grid
-            templateColumns={{ base: "1fr", lg: "minmax(0, 1fr) minmax(0, 1fr)" }}
+            templateColumns={{ base: "minmax(0, 1fr)", lg: "minmax(0, 1fr) minmax(0, 1fr)" }}
             gap={{ base: 6, lg: 12 }}
             alignItems="center"
             mt={{ base: 5, md: 8 }}
           >
-            <VStack align="start" gap={{ base: 4, md: 5 }}>
+            {/* 1列で表示する幅では、イラストと中心をそろえるため中央寄せにする。 */}
+            <VStack
+              align={{ base: "center", lg: "start" }}
+              textAlign={{ base: "center", lg: "start" }}
+              gap={{ base: 4, md: 5 }}
+            >
               <Flex align="center" gap={2} color="teal.700" fontSize="sm" fontWeight="bold">
                 <Flex align="center" justify="center" boxSize={8} bg="teal.50" borderRadius="full">
                   <Icon as={feature.icon} boxSize={4} aria-hidden />
@@ -84,12 +92,21 @@ function FeatureDetailView({ feature }: { feature: ProductFeature }) {
               >
                 <PhraseLines phrases={feature.heading} />
               </Heading>
-              <Text color="gray.800" fontSize={{ base: "md", md: "lg" }} lineHeight="1.9" fontWeight="semibold">
-                <SentenceLines text={feature.lead} />
-              </Text>
-              <VStack align={{ base: "stretch", md: "start" }} gap={3} w="full" pt={2}>
-                <FeatureSignupButton position="hero" />
-                <TrialReassurance />
+              {feature.lead && (
+                <Text color="gray.800" fontSize={{ base: "md", md: "lg" }} lineHeight="1.9" fontWeight="semibold">
+                  <SentenceLines text={feature.lead} />
+                </Text>
+              )}
+              <VStack align={{ base: "stretch", md: "center", lg: "start" }} gap={3} w="full" pt={2}>
+                <Stack
+                  direction={{ base: "column", md: "row" }}
+                  gap={{ base: 3, md: 4 }}
+                  w={{ base: "full", md: "auto" }}
+                >
+                  <FeatureSignupButton position="hero" />
+                  {feature.demo && <FeatureDemoButton href={feature.demo.href} position="hero" />}
+                </Stack>
+                <TrialReassurance justify={{ base: "center", lg: "flex-start" }} />
               </VStack>
             </VStack>
             <Image
@@ -105,189 +122,90 @@ function FeatureDetailView({ feature }: { feature: ProductFeature }) {
         </Container>
       </Box>
 
-      {/* 困りごとは「できること」の前置きのため、大きなsectionにせず帯にまとめる。 */}
-      <Box as="section" bg="gray.50" py={{ base: 8, md: 10 }}>
+      {/* 検索から来た人が最初に知りたい「自分の困りごとが解決するか」に、最初の画面のすぐ下で答える。 */}
+      <Box as="section" bg="gray.50" py={{ base: 11, md: 16 }}>
         <Container maxW="6xl">
-          <Heading as="h2" fontSize={{ base: "lg", md: "xl" }} lineHeight="1.5" letterSpacing="0" textAlign="center">
-            こんなことに困っていませんか
-          </Heading>
-          <SimpleGrid as="ul" columns={{ base: 1, md: 3 }} gap={3} mt={{ base: 4, md: 5 }} listStyleType="none" p={0}>
-            {feature.pains.map((pain) => (
-              <Flex
-                as="li"
-                key={pain}
-                align="flex-start"
-                gap={3}
-                bg="white"
-                borderWidth="1px"
-                borderColor="gray.200"
-                borderRadius="lg"
-                px={4}
-                py={3.5}
-              >
-                <Icon as={LuCircleAlert} boxSize={5} mt={0.5} color="orange.500" flexShrink={0} aria-hidden />
-                <Text color="gray.900" fontSize="sm" fontWeight="bold" lineHeight="1.7">
-                  {pain}
-                </Text>
-              </Flex>
-            ))}
-          </SimpleGrid>
-        </Container>
-      </Box>
-
-      <Box as="section" bg="white" py={{ base: 12, md: 16 }}>
-        <Container maxW="6xl">
-          <SectionTitle>できること</SectionTitle>
-          <VStack align="stretch" gap={{ base: 10, md: 12 }} mt={{ base: 6, md: 10 }}>
-            {showcased.map((capability, index) => (
-              <ShowcaseRow key={capability.title} capability={capability} reverse={index % 2 === 1} />
+          <SectionTitle textAlign="center">シフトリで変わること</SectionTitle>
+          <VStack align="stretch" gap={5} mt={{ base: 6, md: 9 }}>
+            {feature.changes.map((change) => (
+              <ChangeRow key={change.title} change={change} />
             ))}
           </VStack>
-          {others.length > 0 && (
-            // 画面のない項目は短い説明だけのため、カードを大きくせず2列の一覧にする。
-            <SimpleGrid columns={{ base: 1, md: 2 }} gap={{ base: 3, md: 4 }} mt={{ base: 10, md: 12 }}>
-              {others.map((capability) => (
-                <CapabilityCard key={capability.title} capability={capability} />
-              ))}
-            </SimpleGrid>
-          )}
         </Container>
       </Box>
 
-      <Box as="section" bg="#fbfefe" py={{ base: 12, md: 16 }}>
+      {(otherCapabilities.length > 0 || feature.demo) && (
+        <Box as="section" bg="white" py={{ base: 11, md: 16 }}>
+          <Container maxW="6xl">
+            {otherCapabilities.length > 0 && (
+              <>
+                <Heading as="h2" fontSize={{ base: "xl", md: "2xl" }} lineHeight="1.5" letterSpacing="0">
+                  ほかにもできること
+                </Heading>
+                <SimpleGrid columns={{ base: 1, md: 2 }} gap={{ base: 0, md: 5 }} mt={{ base: 2, md: 6 }}>
+                  {otherCapabilities.map((capability) => (
+                    <CapabilityItem key={capability.title} capability={capability} />
+                  ))}
+                </SimpleGrid>
+              </>
+            )}
+            {feature.demo && (
+              <Box mt={otherCapabilities.length > 0 ? { base: 8, md: 10 } : 0}>
+                <FeatureDemoCard demo={feature.demo} />
+              </Box>
+            )}
+          </Container>
+        </Box>
+      )}
+
+      <FeatureVideoAndCta signupCtaId="feature_video_signup" helpCtaId="feature_video_help" pt={0} />
+
+      {/* 質問がない機能では、見出しだけの節を出さない。 */}
+      {feature.faqs.length > 0 && (
+        <Box as="section" bg="white" py={{ base: 11, md: 16 }} borderTopWidth="1px" borderColor="gray.100">
+          <Container maxW="6xl">
+            <SectionTitle>よくある質問</SectionTitle>
+            <FaqList faqs={feature.faqs} />
+          </Container>
+        </Box>
+      )}
+
+      <Box as="section" bg="gray.50" py={{ base: 11, md: 16 }}>
         <Container maxW="6xl">
-          <SectionTitle>使い方</SectionTitle>
-          {/* PCでは3つの手順を線でつなぎ、順番に進むことを見せる。 */}
-          <SimpleGrid
-            as="ol"
-            columns={{ base: 1, md: 3 }}
-            gap={{ base: 3, md: 8 }}
-            mt={{ base: 6, md: 8 }}
-            p={0}
-            listStyleType="none"
-          >
-            {feature.steps.map((step, index) => (
-              <Flex
-                as="li"
-                key={step.title}
-                position="relative"
-                align="flex-start"
-                gap={3}
-                bg="white"
-                borderWidth="1px"
-                borderColor="gray.200"
-                borderRadius="xl"
-                p={{ base: 4, md: 5 }}
-                _after={{
-                  content: '""',
-                  display: { base: "none", md: "block" },
-                  position: "absolute",
-                  top: "50%",
-                  left: "calc(100% + 1px)",
-                  w: 8,
-                  h: "2px",
-                  bg: "gray.300",
-                }}
-                _last={{ _after: { display: "none" } }}
+          <SimpleGrid columns={{ base: 1, md: 3 }} gap={{ base: 9, md: 10 }} alignItems="start">
+            <Box>
+              <LinkGroupTitle>関連する機能</LinkGroupTitle>
+              <Stack as="ul" gap={0} mt={2} listStyleType="none" p={0}>
+                {relatedFeatures.map((related) => (
+                  <RelatedFeatureItem key={related.slug} feature={related} />
+                ))}
+              </Stack>
+              <Link
+                href={PRODUCT_FEATURES_HREF}
+                mt={4}
+                minH={11}
+                color="teal.700"
+                fontSize="sm"
+                fontWeight="bold"
+                display="inline-flex"
+                alignItems="center"
+                gap={2}
               >
-                <Flex
-                  align="center"
-                  justify="center"
-                  flexShrink={0}
-                  boxSize={8}
-                  bg="teal.600"
-                  color="white"
-                  borderRadius="full"
-                  fontSize="sm"
-                  fontWeight="bold"
-                  aria-hidden
-                >
-                  {index + 1}
-                </Flex>
-                <Box minW={0}>
-                  <Heading as="h3" wordBreak="auto-phrase" fontSize={{ base: "md", md: "lg" }} lineHeight="1.5">
-                    {step.title}
-                  </Heading>
-                  <Text mt={1} color="gray.700" fontSize="sm" lineHeight="1.8">
-                    <SentenceLines text={step.body} />
-                  </Text>
-                </Box>
-              </Flex>
-            ))}
+                すべての機能を見る
+                <Icon as={LuArrowRight} boxSize={4} aria-hidden />
+              </Link>
+            </Box>
+            {/* 操作の手順はヘルプが持つため、機能ページからはリンクだけを置く。 */}
+            <LinkList title="ヘルプ" links={feature.helpLinks} />
+            <LinkList title="関連する記事" links={articleLinks} />
           </SimpleGrid>
         </Container>
       </Box>
-
-      <Box as="section" bg="white" py={{ base: 12, md: 16 }}>
-        <Container maxW="4xl">
-          <SectionTitle>よくある質問</SectionTitle>
-          <Accordion.Root collapsible multiple variant="plain" mt={{ base: 6, md: 8 }}>
-            <VStack align="stretch" gap={2.5}>
-              {feature.faqs.map((faq) => (
-                <Accordion.Item
-                  key={faq.q}
-                  value={faq.q}
-                  bg="white"
-                  borderWidth="1px"
-                  borderColor="gray.200"
-                  borderRadius="md"
-                  overflow="hidden"
-                >
-                  <Accordion.ItemTrigger px={4} py={3} cursor="pointer" textAlign="left" _hover={{ bg: "gray.50" }}>
-                    <Text as="span" flex="1" color="gray.950" fontSize="sm" fontWeight="bold" lineHeight="1.6">
-                      {faq.q}
-                    </Text>
-                    <Accordion.ItemIndicator color="teal.600" />
-                  </Accordion.ItemTrigger>
-                  <Accordion.ItemContent borderTopWidth="1px" borderTopColor="gray.100">
-                    <Accordion.ItemBody px={4} py={4}>
-                      <Text color="gray.700" fontSize="sm" lineHeight="1.8" fontWeight="semibold">
-                        <SentenceLines text={faq.a} />
-                      </Text>
-                    </Accordion.ItemBody>
-                  </Accordion.ItemContent>
-                </Accordion.Item>
-              ))}
-            </VStack>
-          </Accordion.Root>
-        </Container>
-      </Box>
-
-      <Box as="section" bg="gray.50" py={{ base: 12, md: 16 }}>
-        <Container maxW="6xl">
-          <SectionTitle>関連する機能</SectionTitle>
-          <SimpleGrid columns={{ base: 1, md: 3 }} gap={5} mt={{ base: 6, md: 8 }}>
-            {relatedFeatures.map((related) => (
-              <FeatureCard key={related.slug} feature={related} />
-            ))}
-          </SimpleGrid>
-          <SimpleGrid columns={{ base: 1, md: 2 }} gap={{ base: 8, md: 10 }} mt={{ base: 10, md: 12 }}>
-            {/* 手順のsection「使い方」と区別するため、ヘルプへのリンクは「ヘルプ」と呼ぶ。 */}
-            <LinkList title="ヘルプ" icon={LuBookOpen} links={feature.helpLinks} />
-            <LinkList title="関連する記事" icon={LuNewspaper} links={articleLinks} />
-          </SimpleGrid>
-          <Flex justify="center" mt={{ base: 10, md: 12 }}>
-            <Link
-              href={PRODUCT_FEATURES_HREF}
-              color="teal.700"
-              fontWeight="bold"
-              display="inline-flex"
-              alignItems="center"
-              gap={2}
-            >
-              すべての機能を見る
-              <Icon as={LuArrowRight} boxSize={4} aria-hidden />
-            </Link>
-          </Flex>
-        </Container>
-      </Box>
-
-      <FeatureCtaBand />
     </PublicPageLayout>
   );
 }
 
-function SectionTitle({ children }: { children: ReactNode }) {
+function SectionTitle({ children, textAlign }: { children: ReactNode; textAlign?: "center" }) {
   return (
     <Heading
       as="h2"
@@ -295,7 +213,7 @@ function SectionTitle({ children }: { children: ReactNode }) {
       fontSize={{ base: "2xl", md: "3xl" }}
       lineHeight="1.5"
       letterSpacing="0"
-      textAlign="center"
+      textAlign={textAlign}
       textWrap="balance"
     >
       {children}
@@ -303,14 +221,85 @@ function SectionTitle({ children }: { children: ReactNode }) {
   );
 }
 
-function ShowcaseRow({ capability, reverse }: { capability: ProductFeatureCapability; reverse: boolean }) {
+/**
+ * 困りごと1つと、良くなること1つを組にして見せる。
+ * PCでは左から、スマホでは上から、困りごと、良くなること、製品の画面の順に並べる。
+ */
+function ChangeRow({ change }: { change: ProductFeatureChange }) {
   return (
     <Grid
-      templateColumns={{ base: "1fr", md: "minmax(0, 1fr) minmax(0, 1fr)" }}
-      gap={{ base: 6, md: 12 }}
-      alignItems="center"
+      as="article"
+      templateColumns={{
+        base: "minmax(0, 1fr)",
+        md: "minmax(0, 2fr) minmax(0, 3fr)",
+        lg: "300px minmax(0, 1fr) 340px",
+      }}
+      bg="white"
+      borderWidth="1px"
+      borderColor="gray.200"
+      borderRadius="2xl"
+      overflow="hidden"
     >
-      <VStack align="start" gap={3} order={{ base: 0, md: reverse ? 1 : 0 }}>
+      <Flex
+        position="relative"
+        direction="column"
+        justify="center"
+        align="center"
+        textAlign="center"
+        gap={{ base: 2, md: 3 }}
+        bg="white"
+        borderColor="gray.200"
+        borderBottomWidth={{ base: "1px", md: 0 }}
+        borderRightWidth={{ base: 0, md: "1px" }}
+        px={{ base: 4, md: 8 }}
+        pt={{ base: 5, md: 8 }}
+        pb={{ base: 8, md: 8 }}
+      >
+        <ChangeTag colorPalette="orange">
+          <Icon as={LuCircleAlert} boxSize={4} aria-hidden />
+          困りごと
+        </ChangeTag>
+        <Text
+          color="gray.800"
+          fontSize={{ base: "md", md: "lg" }}
+          fontWeight="bold"
+          lineHeight="1.6"
+          wordBreak="auto-phrase"
+          textWrap="balance"
+        >
+          {change.pain}
+        </Text>
+        {/* 困りごとから良くなることへ読み進める向きを、境目の矢印で示す。 */}
+        <Flex
+          position="absolute"
+          insetBlockEnd={{ base: "-20px", md: "auto" }}
+          insetBlockStart={{ base: "auto", md: "calc(50% - 20px)" }}
+          insetInlineEnd={{ base: "calc(50% - 20px)", md: "-20px" }}
+          align="center"
+          justify="center"
+          boxSize={10}
+          bg="teal.600"
+          color="white"
+          borderRadius="full"
+          aria-hidden
+        >
+          <Icon as={LuArrowRight} boxSize={5} transform={{ base: "rotate(90deg)", md: "none" }} />
+        </Flex>
+      </Flex>
+      <VStack
+        align="center"
+        justify="center"
+        textAlign="center"
+        gap={{ base: 2, md: 2.5 }}
+        pt={{ base: 8, md: 8 }}
+        pb={{ base: 5, md: 8 }}
+        ps={{ base: 4, md: 12 }}
+        pe={{ base: 4, md: 8 }}
+      >
+        <ChangeTag colorPalette="teal">
+          <Icon as={LuBird} boxSize={4} aria-hidden />
+          シフトリなら
+        </ChangeTag>
         <Heading
           as="h3"
           wordBreak="auto-phrase"
@@ -318,14 +307,51 @@ function ShowcaseRow({ capability, reverse }: { capability: ProductFeatureCapabi
           lineHeight="1.45"
           letterSpacing="0"
         >
-          {capability.title}
+          {change.title}
         </Heading>
-        <Text color="gray.700" fontSize={{ base: "sm", md: "md" }} lineHeight="1.9">
-          <SentenceLines text={capability.body} />
-        </Text>
+        {change.body && (
+          <Text color="gray.700" fontSize={{ base: "sm", md: "md" }} lineHeight="1.9">
+            <SentenceLines text={change.body} withoutPeriod />
+          </Text>
+        )}
       </VStack>
-      {capability.screen && <ScreenVisual screen={capability.screen} />}
+      <Box gridColumn={{ base: "auto", md: "1 / -1", lg: "auto" }} p={{ base: 3, lg: 0 }} pt={{ base: 0, lg: 0 }}>
+        {change.mobileScreen ? (
+          <>
+            <Box hideFrom="md" h="full">
+              <ScreenVisual screen={change.mobileScreen} />
+            </Box>
+            <Box hideBelow="md" h="full">
+              <ScreenVisual screen={change.screen} />
+            </Box>
+          </>
+        ) : (
+          <ScreenVisual screen={change.screen} />
+        )}
+      </Box>
     </Grid>
+  );
+}
+
+function ChangeTag({ colorPalette, children }: { colorPalette: "orange" | "teal"; children: ReactNode }) {
+  return (
+    <Flex
+      align="center"
+      gap={1.5}
+      alignSelf="center"
+      // バッジが直下の文に寄って見えないよう、下だけ間を足す。
+      mb={{ base: 1.5, md: 2 }}
+      h={7}
+      px={3}
+      bg={`${colorPalette}.50`}
+      color={colorPalette === "orange" ? "orange.800" : "teal.700"}
+      borderRadius="full"
+      fontSize="xs"
+      fontWeight="bold"
+      lineHeight="1"
+    >
+      {children}
+    </Flex>
   );
 }
 
@@ -335,10 +361,11 @@ function ScreenVisual({ screen }: { screen: ProductFeatureScreen }) {
       <Flex
         align="center"
         justify="center"
+        h="full"
+        minH={{ lg: "268px" }}
         bg="#eaf8f6"
-        borderRadius="2xl"
-        px={{ base: 4, md: 8 }}
-        py={{ base: 6, md: 8 }}
+        borderRadius={{ base: "xl", lg: 0 }}
+        p={{ base: 4, md: 5 }}
       >
         <Image src={screen.src} alt={screen.alt} w="full" objectFit="contain" loading="lazy" decoding="async" />
       </Flex>
@@ -350,27 +377,31 @@ function ScreenVisual({ screen }: { screen: ProductFeatureScreen }) {
     <Flex
       align="flex-start"
       justify="center"
-      h={{ base: "300px", md: "360px" }}
+      h={{ base: "232px", md: "268px", lg: "full" }}
+      minH={{ lg: "268px" }}
       bg="#eaf8f6"
-      borderRadius="2xl"
-      pt={{ base: 6, md: 8 }}
+      borderRadius={{ base: "xl", lg: 0 }}
+      pt={{ base: 6, md: 7 }}
       overflow="hidden"
     >
-      <Image
-        src={screen.src}
-        alt={screen.alt}
-        w={{ base: "240px", md: "290px" }}
-        objectFit="contain"
-        loading="lazy"
-        decoding="async"
-      />
+      <Image src={screen.src} alt={screen.alt} w="236px" objectFit="contain" loading="lazy" decoding="async" />
     </Flex>
   );
 }
 
-function CapabilityCard({ capability }: { capability: ProductFeatureCapability }) {
+/** PCでは枠付きのカード、スマホでは線で区切った一覧にして、縦の長さを抑える。 */
+function CapabilityItem({ capability }: { capability: ProductFeatureCapability }) {
   return (
-    <Flex align="flex-start" gap={3} borderWidth="1px" borderColor="gray.200" borderRadius="xl" p={{ base: 4, md: 5 }}>
+    <Flex
+      align="flex-start"
+      gap={3}
+      borderColor="gray.200"
+      borderWidth={{ base: 0, md: "1px" }}
+      borderBottomWidth="1px"
+      borderRadius={{ base: 0, md: "xl" }}
+      px={{ base: 0, md: 5 }}
+      py={{ base: 4, md: 5 }}
+    >
       <Flex
         align="center"
         justify="center"
@@ -394,16 +425,111 @@ function CapabilityCard({ capability }: { capability: ProductFeatureCapability }
   );
 }
 
-function LinkList({ title, icon, links }: { title: string; icon: typeof LuBookOpen; links: ProductFeatureLink[] }) {
+/**
+ * PCは幅に余裕があるため、押さなくても読めるように質問と回答を2列に並べる。
+ * スマホは縦に長くなるため、閉じたアコーディオンにする。画面に出るのはどちらか一方だけである。
+ */
+function FaqList({ faqs }: { faqs: ProductFeatureFaq[] }) {
+  return (
+    <>
+      <SimpleGrid hideBelow="md" columns={2} gap={5} mt={8}>
+        {faqs.map((faq) => (
+          <Box key={faq.q} bg="white" borderWidth="1px" borderColor="gray.200" borderRadius="xl" px={7} py={6}>
+            <Heading as="h3" color="gray.950" fontSize="md" lineHeight="1.6">
+              {faq.q}
+            </Heading>
+            <Text mt={2.5} color="gray.700" fontSize="sm" lineHeight="1.8" fontWeight="semibold">
+              <SentenceLines text={faq.a} />
+            </Text>
+          </Box>
+        ))}
+      </SimpleGrid>
+      <Accordion.Root hideFrom="md" collapsible multiple variant="plain" mt={5}>
+        <VStack align="stretch" gap={2.5}>
+          {faqs.map((faq) => (
+            <Accordion.Item
+              key={faq.q}
+              value={faq.q}
+              bg="white"
+              borderWidth="1px"
+              borderColor="gray.200"
+              borderRadius="md"
+              overflow="hidden"
+            >
+              <Accordion.ItemTrigger px={4} py={3} cursor="pointer" textAlign="left" _hover={{ bg: "gray.50" }}>
+                <Text as="span" flex="1" color="gray.950" fontSize="sm" fontWeight="bold" lineHeight="1.6">
+                  {faq.q}
+                </Text>
+                <Accordion.ItemIndicator color="teal.600" />
+              </Accordion.ItemTrigger>
+              <Accordion.ItemContent borderTopWidth="1px" borderTopColor="gray.100">
+                <Accordion.ItemBody px={4} py={4}>
+                  <Text color="gray.700" fontSize="sm" lineHeight="1.8" fontWeight="semibold">
+                    <SentenceLines text={faq.a} />
+                  </Text>
+                </Accordion.ItemBody>
+              </Accordion.ItemContent>
+            </Accordion.Item>
+          ))}
+        </VStack>
+      </Accordion.Root>
+    </>
+  );
+}
+
+function LinkGroupTitle({ children }: { children: ReactNode }) {
+  return (
+    <Heading as="h2" fontSize={{ base: "lg", md: "xl" }} lineHeight="1.5" letterSpacing="0">
+      {children}
+    </Heading>
+  );
+}
+
+/** リンクの名前を機能の名前だけにするため、説明はリンクの外に置き、行全体を押せるようにする。 */
+function RelatedFeatureItem({ feature }: { feature: ProductFeature }) {
+  return (
+    <LinkBox
+      as="li"
+      display="flex"
+      alignItems="center"
+      gap={3}
+      minH={12}
+      py={3}
+      borderBottomWidth="1px"
+      borderColor="gray.200"
+      _hover={{ color: "teal.700" }}
+    >
+      <Flex
+        align="center"
+        justify="center"
+        flexShrink={0}
+        boxSize={9}
+        bg="teal.100"
+        color="teal.700"
+        borderRadius="full"
+      >
+        <Icon as={feature.icon} boxSize={4.5} aria-hidden />
+      </Flex>
+      <Box flex="1" minW={0}>
+        <LinkOverlay href={feature.href} display="block" fontSize="sm" fontWeight="semibold" lineHeight="1.6">
+          {feature.name}
+        </LinkOverlay>
+        <Text color="gray.700" fontSize="xs" lineHeight="1.6">
+          {feature.summary}
+        </Text>
+      </Box>
+      <Icon as={LuArrowRight} boxSize={4} color="teal.600" flexShrink={0} aria-hidden />
+    </LinkBox>
+  );
+}
+
+function LinkList({ title, links }: { title: string; links: ProductFeatureLink[] }) {
   if (links.length === 0) return null;
 
   return (
     <Box>
-      <Heading as="h3" display="flex" alignItems="center" gap={2} fontSize="lg" lineHeight="1.5">
-        <Icon as={icon} boxSize={5} color="teal.600" aria-hidden />
-        {title}
-      </Heading>
-      <Stack as="ul" gap={2} mt={3} listStyleType="none" p={0}>
+      <LinkGroupTitle>{title}</LinkGroupTitle>
+      <Stack as="ul" gap={0} mt={2} listStyleType="none" p={0}>
         {links.map((link) => (
           <Box as="li" key={link.href} borderBottomWidth="1px" borderColor="gray.200">
             <Link
@@ -412,6 +538,7 @@ function LinkList({ title, icon, links }: { title: string; icon: typeof LuBookOp
               alignItems="center"
               justifyContent="space-between"
               gap={3}
+              minH={12}
               py={3}
               color="gray.900"
               fontSize="sm"

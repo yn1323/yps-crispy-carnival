@@ -1,6 +1,18 @@
-import { Box, chakra, Flex, Icon, Popover, Portal, Stack, type SystemStyleObject, Text } from "@chakra-ui/react";
-import type { KeyboardEvent, ReactNode, SyntheticEvent } from "react";
-import { LuFileDown, LuSave, LuTriangleAlert } from "react-icons/lu";
+import {
+  Box,
+  chakra,
+  Flex,
+  Icon,
+  Popover,
+  Portal,
+  Spinner,
+  Stack,
+  type SystemStyleObject,
+  Text,
+  VisuallyHidden,
+} from "@chakra-ui/react";
+import { createContext, type KeyboardEvent, type ReactNode, type SyntheticEvent, useContext, useId } from "react";
+import { LuCircleCheck, LuFileDown, LuPencil, LuSave, LuSend, LuTriangleAlert } from "react-icons/lu";
 import { Button } from "@/src/components/ui/Button";
 import { Tooltip } from "@/src/components/ui/tooltip";
 import type { StaffType, ViewMode } from "@/src/domains/shift/types";
@@ -180,6 +192,61 @@ export const StaffIconTip = ({
   );
 };
 
+const WarningTipContent = ({ messages }: { messages: string[] }) => (
+  <Stack gap={1}>
+    <Text textStyle="xs" fontWeight={700}>
+      確認事項
+    </Text>
+    {messages.map((message, index) => (
+      <Text key={`${message}-${index}`} textStyle="xs" lineHeight={1.6}>
+        {message}
+      </Text>
+    ))}
+  </Stack>
+);
+
+/**
+ * PCの時間指定で、勤務のバーの右上に重ねる確認事項の橙の点。マウスを乗せるかフォーカスすると理由を出す。
+ * パターン選択と日付選択のピルの点と同じ見た目にする。名前の横には確認事項のアイコンを出さない。
+ * バーの端を伸ばす操作を優先するため、カーソルは行で決めたものを受け継ぎ、マウスの操作も止めずに行へ渡す。
+ */
+export const WorkNoticeDot = ({ messages }: { messages: string[] }) => {
+  if (messages.length === 0) return null;
+
+  return (
+    <Tooltip
+      showArrow
+      openDelay={80}
+      // 点の下のバーや隣の行を隠さないよう、点の上に出す。
+      positioning={{ placement: "top" }}
+      contentProps={{ maxW: "280px", bg: "gray.800", color: "white" }}
+      content={<WarningTipContent messages={messages} />}
+    >
+      <Box
+        role="button"
+        tabIndex={0}
+        aria-label={`確認事項${messages.length}件`}
+        display="inline-flex"
+        alignItems="center"
+        justifyContent="center"
+        boxSize="16px"
+        borderRadius="full"
+        cursor="inherit"
+        _focusVisible={{ outline: "2px solid", outlineColor: "orange.400", outlineOffset: "1px" }}
+      >
+        <Box
+          as="span"
+          boxSize="8px"
+          borderRadius="full"
+          bg="orange.400"
+          boxShadow="0 0 0 1.5px white"
+          data-assignment-dot="orange"
+        />
+      </Box>
+    </Tooltip>
+  );
+};
+
 export const StaffWarningIcon = ({ messages, openOn = "hover" }: { messages: string[]; openOn?: "hover" | "tap" }) => {
   if (messages.length === 0) return null;
 
@@ -187,18 +254,7 @@ export const StaffWarningIcon = ({ messages, openOn = "hover" }: { messages: str
     <StaffIconTip
       label={`確認事項${messages.length}件`}
       openOn={openOn}
-      content={
-        <Stack gap={1}>
-          <Text textStyle="xs" fontWeight={700}>
-            確認事項
-          </Text>
-          {messages.map((message, index) => (
-            <Text key={`${message}-${index}`} textStyle="xs" lineHeight={1.6}>
-              {message}
-            </Text>
-          ))}
-        </Stack>
-      }
+      content={<WarningTipContent messages={messages} />}
       iconStyle={{
         color: "orange.600",
         bg: "orange.50",
@@ -219,26 +275,156 @@ export const StaffWarningIcon = ({ messages, openOn = "hover" }: { messages: str
   );
 };
 
-export const Avatar = ({ staff, size = 28 }: { staff: StaffType; size?: number }) => (
+/** 前回スタッフに通知した内容から変わった日と人に出す、緑の点の説明。PCではマウスを乗せると出す。 */
+export const CONFIRMATION_CHANGE_LABEL = "変更あり";
+const CONFIRMATION_CHANGE_DOT_BG = "teal.600";
+
+/**
+ * 前回スタッフに通知した内容から変わったことを示す緑の点。置く場所の左上か右上に重ねる。
+ * 重ねる先は`position: relative`にする。押せる要素の中に置くため、点そのものは押せず、読み上げもしない。
+ */
+export const ConfirmationChangeDot = ({
+  placement,
+  onDarkBackground = false,
+  size = 6,
+}: {
+  placement: { top: string; left?: string; right?: string };
+  /** 選んでいる日付のように、緑の地に置くときは白い点にする。 */
+  onDarkBackground?: boolean;
+  size?: number;
+}) => (
   <Box
-    style={{
-      width: size,
-      height: size,
-      borderRadius: "50%",
-      background: "#f4f4f5",
-      color: "#52525b",
-      display: "flex",
-      alignItems: "center",
-      justifyContent: "center",
-      // Avatar initials scale with the configured avatar box size.
-      fontSize: Math.round(size * 0.42),
-      fontWeight: 600,
-      flexShrink: 0,
+    as="span"
+    aria-hidden="true"
+    data-confirmation-change-dot=""
+    position="absolute"
+    zIndex={1}
+    boxSize={`${size}px`}
+    borderRadius="full"
+    bg={onDarkBackground ? "white" : CONFIRMATION_CHANGE_DOT_BG}
+    pointerEvents="none"
+    {...placement}
+  />
+);
+
+export const Avatar = ({
+  staff,
+  size = 28,
+  isChanged = false,
+}: {
+  staff: StaffType;
+  size?: number;
+  isChanged?: boolean;
+}) => {
+  const avatar = (
+    <Box
+      position="relative"
+      style={{
+        width: size,
+        height: size,
+        borderRadius: "50%",
+        background: "#f4f4f5",
+        color: "#52525b",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        // Avatar initials scale with the configured avatar box size.
+        fontSize: Math.round(size * 0.42),
+        fontWeight: 600,
+        flexShrink: 0,
+      }}
+    >
+      {staff.name.slice(0, 1)}
+      {isChanged && <ConfirmationAvatarDot />}
+    </Box>
+  );
+  if (!isChanged) return avatar;
+
+  // 緑の点と頭文字の丸にマウスを乗せると、確認事項の点と同じ形のツールチップで、点の上に「変更あり」と出す。
+  return (
+    <Tooltip
+      showArrow
+      openDelay={80}
+      positioning={{ placement: "top" }}
+      contentProps={{ bg: "gray.800", color: "white" }}
+      content={<Text textStyle="xs">{CONFIRMATION_CHANGE_LABEL}</Text>}
+    >
+      {avatar}
+    </Tooltip>
+  );
+};
+
+/**
+ * 頭文字の丸がない表（スマートフォンのパターン選択と日付選択）で、名前の左上に重ねる点。名前の開始位置は変えない。
+ * 名前の文字は長い名前を省略するために外側を隠すので、点は名前を囲む要素（`position: relative`）の先頭に置く。
+ */
+export const ConfirmationNameDot = () => <ConfirmationChangeDot placement={{ top: "-3px", left: "-9px" }} size={7} />;
+
+/**
+ * スマートフォンで、前回スタッフに通知した内容からシフトが変わった人の名前の右に出すアイコン。
+ * マウスを乗せられないため、緑の点に加えてアイコンを出し、タップすると「変更あり」と出す。点と同じ緑で塗り、連絡事項のアイコンと見分ける。
+ */
+export const ConfirmationChangeIcon = () => (
+  <StaffIconTip
+    label={CONFIRMATION_CHANGE_LABEL}
+    openOn="tap"
+    content={<Text textStyle="xs">{CONFIRMATION_CHANGE_LABEL}</Text>}
+    iconStyle={{
+      color: "white",
+      bg: CONFIRMATION_CHANGE_DOT_BG,
+      transitionProperty: "colors",
+      transitionDuration: "faster",
+      _active: { bg: "teal.700", transitionDuration: "0ms" },
+      _focusVisible: { outline: "2px solid", outlineColor: "teal.600", outlineOffset: "1px" },
     }}
   >
-    {staff.name.slice(0, 1)}
+    <Icon boxSize={3}>
+      <LuPencil aria-hidden />
+    </Icon>
+  </StaffIconTip>
+);
+
+/** 頭文字の丸の右上に重ねる点。白い縁で丸と分ける。 */
+export const ConfirmationAvatarDot = () => (
+  <Box
+    as="span"
+    aria-hidden="true"
+    data-confirmation-change-dot=""
+    position="absolute"
+    top="-2px"
+    right="-2px"
+    boxSize="8px"
+    borderRadius="full"
+    bg={CONFIRMATION_CHANGE_DOT_BG}
+    boxShadow="0 0 0 2px white"
+    pointerEvents="none"
+  />
+);
+
+/** シフトが変わった人数。「変更を通知」の横に出す。読み上げは、置く側が説明として渡す。 */
+export const ChangedStaffCountPill = ({ count }: { count: number }) => (
+  <Box
+    as="span"
+    aria-hidden="true"
+    display="inline-flex"
+    alignItems="center"
+    flexShrink={0}
+    h="18px"
+    px="6px"
+    borderRadius="full"
+    bg={CONFIRMATION_CHANGE_DOT_BG}
+    color="white"
+    fontSize="11px"
+    fontWeight={700}
+    lineHeight={1}
+    fontVariantNumeric="tabular-nums"
+  >
+    {count}名
   </Box>
 );
+
+/** 「変更を通知」の読み上げに添える説明。 */
+export const changedStaffCountDescription = (count: number) => `シフトが変わったスタッフ ${count}名`;
 
 export const ViewTabs = ({
   value,
@@ -283,6 +469,27 @@ export const ViewTabs = ({
         );
       })}
     </Flex>
+  );
+};
+
+// 表のスクロールするいちばん下に置くもの（未提出の帯）。
+// 表のスクロールする入れ物は表示ごとに違うため、置く側（Shell）が渡し、各表示が入れ物の末尾で受け取る。
+const ShiftFormScrollEndContext = createContext<ReactNode>(null);
+
+export const ShiftFormScrollEndProvider = ShiftFormScrollEndContext.Provider;
+
+/**
+ * 表のスクロールする入れ物の末尾に置く。表が入れ物より高いときは、表の最後までスクロールすると見える。
+ * 低いときは、入れ物の下端に置く。そのため、入れ物（またはその内側の高さいっぱいの入れ物）を縦並びのflexにする。
+ * 表が横にはみ出す表示でも、帯は見えている幅に留める。
+ */
+export const ShiftFormScrollEnd = () => {
+  const content = useContext(ShiftFormScrollEndContext);
+  if (!content) return null;
+  return (
+    <Box mt="auto" flexShrink={0} position="sticky" left={0}>
+      {content}
+    </Box>
   );
 };
 
@@ -392,7 +599,7 @@ export const ExportButton = ({ onClick, isDisabled }: ShiftFormExportAction) => 
     variant="outline"
     onClick={onClick}
     disabled={isDisabled}
-    aria-label="PDF・Excel（別タブで開きます）"
+    aria-label="エクスポート（別タブで開きます）"
     h={{ base: "28px", lg: "32px" }}
     minW={{ base: "28px", lg: "auto" }}
     px={{ base: 2, lg: 3 }}
@@ -401,7 +608,7 @@ export const ExportButton = ({ onClick, isDisabled }: ShiftFormExportAction) => 
       <LuFileDown focusable="false" />
     </Icon>
     <Text as="span" display={{ base: "none", lg: "inline" }}>
-      PDF・Excel
+      エクスポート
     </Text>
   </Button>
 );
@@ -431,10 +638,20 @@ export const SaveButton = ({ compact = false, isSaving = false, onClick }: SaveB
       fontFamily: "inherit",
       display: "inline-flex",
       alignItems: "center",
-      gap: 4,
+      gap: compact ? 4 : 6,
+      position: "relative",
     }}
   >
-    {compact ? <LuSave size={14} /> : isSaving ? "保存中" : "下書き保存"}
+    {/* 保存中も中身を見えないまま残し、ボタンの幅を変えずにローディングを重ねる。 */}
+    <Box as="span" display="inline-flex" alignItems="center" gap="inherit" visibility={isSaving ? "hidden" : "visible"}>
+      <LuSave size={compact ? 14 : 16} aria-hidden="true" focusable="false" />
+      {!compact && "下書き保存"}
+    </Box>
+    {isSaving && (
+      <Box as="span" position="absolute" inset={0} display="flex" alignItems="center" justifyContent="center">
+        <Spinner size="sm" color="gray.500" />
+      </Box>
+    )}
   </chakra.button>
 );
 
@@ -443,6 +660,8 @@ type ConfirmButtonProps = {
   isConfirmed?: boolean;
   isConfirming?: boolean;
   onClick?: () => void;
+  /** 確定済みの募集で、前回の通知からシフトが変わった人数。1人以上のときだけ、ボタンの右に出す。 */
+  changedStaffCount?: number;
 };
 
 export const ConfirmButton = ({
@@ -450,43 +669,60 @@ export const ConfirmButton = ({
   isConfirmed = false,
   isConfirming = false,
   onClick,
+  changedStaffCount = 0,
 }: ConfirmButtonProps) => {
+  const countDescriptionId = useId();
+  const showsChangedStaffCount = isConfirmed && changedStaffCount > 0;
   const label = isConfirming
     ? compact
       ? "処理中"
       : "処理中"
     : compact
       ? isConfirmed
-        ? "再送"
+        ? "変更を通知"
         : "確定"
       : isConfirmed
-        ? "もう一度通知"
-        : "シフトを確定して通知";
+        ? "変更を通知"
+        : "確定";
+  // 確定済みの募集では、確定ではなく通知を送り直すため、送るアイコンにする。
+  const LabelIcon = isConfirmed ? LuSend : LuCircleCheck;
   return (
-    <chakra.button
-      type="button"
-      data-tour="confirm-button"
-      onClick={isConfirming ? undefined : onClick}
-      disabled={isConfirming}
-      aria-busy={isConfirming}
-      bg={isConfirmed ? "white" : "#0d9488"}
-      transitionProperty="colors"
-      transitionDuration="faster"
-      _active={isConfirming ? undefined : { bg: isConfirmed ? "gray.100" : "#0f766e", transitionDuration: "0ms" }}
-      style={{
-        height: compact ? 28 : 32,
-        padding: compact ? "0 12px" : "0 16px",
-        color: isConfirmed ? "#0f766e" : "white",
-        border: isConfirmed ? "1px solid #0d9488" : "none",
-        borderRadius: 6,
-        cursor: isConfirming ? "wait" : "pointer",
-        fontSize: compact ? "var(--chakra-font-sizes-xs)" : "var(--chakra-font-sizes-sm)",
-        fontWeight: 600,
-        fontFamily: "inherit",
-        boxShadow: isConfirmed ? "none" : "0 1px 2px rgba(13,148,136,0.25)",
-      }}
-    >
-      {label}
-    </chakra.button>
+    <>
+      <chakra.button
+        type="button"
+        data-tour="confirm-button"
+        onClick={isConfirming ? undefined : onClick}
+        disabled={isConfirming}
+        aria-busy={isConfirming}
+        aria-describedby={showsChangedStaffCount ? countDescriptionId : undefined}
+        bg={isConfirmed ? "white" : "#0d9488"}
+        transitionProperty="colors"
+        transitionDuration="faster"
+        _active={isConfirming ? undefined : { bg: isConfirmed ? "gray.100" : "#0f766e", transitionDuration: "0ms" }}
+        style={{
+          height: compact ? 28 : 32,
+          padding: compact ? "0 12px" : "0 16px",
+          color: isConfirmed ? "#0f766e" : "white",
+          border: isConfirmed ? "1px solid #0d9488" : "none",
+          borderRadius: 6,
+          cursor: isConfirming ? "wait" : "pointer",
+          fontSize: compact ? "var(--chakra-font-sizes-xs)" : "var(--chakra-font-sizes-sm)",
+          fontWeight: 600,
+          fontFamily: "inherit",
+          boxShadow: isConfirmed ? "none" : "0 1px 2px rgba(13,148,136,0.25)",
+          display: "inline-flex",
+          alignItems: "center",
+          gap: compact ? 4 : 6,
+        }}
+      >
+        <LabelIcon size={compact ? 14 : 16} aria-hidden="true" focusable="false" />
+        {label}
+        {showsChangedStaffCount && <ChangedStaffCountPill count={changedStaffCount} />}
+      </chakra.button>
+      {/* ボタンの名前は「変更を通知」のままにし、人数は説明として読み上げる。 */}
+      {showsChangedStaffCount && (
+        <VisuallyHidden id={countDescriptionId}>{changedStaffCountDescription(changedStaffCount)}</VisuallyHidden>
+      )}
+    </>
   );
 };

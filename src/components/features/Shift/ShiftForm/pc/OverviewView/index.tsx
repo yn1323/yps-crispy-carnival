@@ -3,8 +3,10 @@ import { useAtomValue, useSetAtom } from "jotai";
 import { useCallback, useMemo, useState } from "react";
 import { LuChevronDown, LuChevronRight } from "react-icons/lu";
 import type { WeekStart } from "@/src/domains/shift/date";
-import { IssueCountBadge } from "../../components";
+import { IssueCountBadge, ShiftFormScrollEnd } from "../../components";
+import { BreakMark, PositionMark } from "../../detailParts";
 import {
+  detailModeAtom,
   selectDateWithDailyStaffOrderAtom,
   shiftConfigAtom,
   shiftsAtom,
@@ -23,7 +25,10 @@ export const OverviewView = ({ weekStart = "mon" }: OverviewViewProps) => {
   const warningCounts = useAtomValue(warningCountByDateAtom);
   const selectDate = useSetAtom(selectDateWithDailyStaffOrderAtom);
   const setViewMode = useSetAtom(viewModeAtom);
+  const detailMode = useAtomValue(detailModeAtom);
   const { dates, holidays, isReadOnly, staffs } = config;
+  // 休憩の印は、スタッフ向けの確定シフトだけに出す。シフトを作る管理者の一覧では出さない。
+  const showsBreak = config.displayMode === "confirmed";
 
   const weeks = useMemo(
     () => buildOverviewWeeks({ dates, weekStart, holidays, isReadOnly, staffs, shifts, warningCounts }),
@@ -42,8 +47,8 @@ export const OverviewView = ({ weekStart = "mon" }: OverviewViewProps) => {
   );
 
   return (
-    <Box bg="gray.50" h="100%" overflow="auto" px={5} py={5}>
-      <Stack gap={3}>
+    <Flex bg="gray.50" h="100%" overflow="auto" direction="column">
+      <Stack gap={3} px={5} py={5} flexShrink={0}>
         {weeks.map((week, wi) => {
           if (week.dates.length === 0) return null;
           const isOpen = open[wi] !== false;
@@ -54,22 +59,23 @@ export const OverviewView = ({ weekStart = "mon" }: OverviewViewProps) => {
               isOpen={isOpen}
               onToggle={() => setOpen({ ...open, [wi]: !isOpen })}
               onDateClick={handleDateClick}
+              detailMode={detailMode}
+              showsBreak={showsBreak}
             />
           );
         })}
       </Stack>
-    </Box>
+      <ShiftFormScrollEnd />
+    </Flex>
   );
 };
 
-type WeekCardProps = {
-  week: OverviewWeekViewModel;
+type WeekCardProps = WeekTableProps & {
   isOpen: boolean;
   onToggle: () => void;
-  onDateClick: (iso: string) => void;
 };
 
-const WeekCard = ({ week, isOpen, onToggle, onDateClick }: WeekCardProps) => {
+const WeekCard = ({ week, isOpen, onToggle, onDateClick, detailMode, showsBreak }: WeekCardProps) => {
   return (
     <Box
       bg="white"
@@ -111,7 +117,7 @@ const WeekCard = ({ week, isOpen, onToggle, onDateClick }: WeekCardProps) => {
         </Box>
       </Flex>
 
-      {isOpen && <WeekTable week={week} onDateClick={onDateClick} />}
+      {isOpen && <WeekTable week={week} onDateClick={onDateClick} detailMode={detailMode} showsBreak={showsBreak} />}
     </Box>
   );
 };
@@ -119,9 +125,13 @@ const WeekCard = ({ week, isOpen, onToggle, onDateClick }: WeekCardProps) => {
 type WeekTableProps = {
   week: OverviewWeekViewModel;
   onDateClick: (iso: string) => void;
+  /** くわしく表示かどうか。falseのときは従来の表と同じ内容を出す。 */
+  detailMode: boolean;
+  /** 勤務時間の横に休憩の印を出すか。スタッフ向けの確定シフトだけで出す。 */
+  showsBreak: boolean;
 };
 
-const WeekTable = ({ week, onDateClick }: WeekTableProps) => (
+const WeekTable = ({ week, onDateClick, detailMode, showsBreak }: WeekTableProps) => (
   <Box>
     <Box as="table" w="100%" textStyle="tableDense" style={{ borderCollapse: "collapse", tableLayout: "fixed" }}>
       <Box as="colgroup">
@@ -209,8 +219,14 @@ const WeekTable = ({ week, onDateClick }: WeekTableProps) => (
         {week.rows.map((row) => (
           <Box as="tr" key={row.key} borderBottomWidth="1px" borderColor="gray.100">
             <Box as="td" style={{ padding: "10px 18px" }}>
-              <Flex align="center" gap="10px">
-                <Box textStyle="sm" fontWeight={600} color={row.isUnsubmitted ? "gray.500" : "gray.800"}>
+              <Flex align="center" gap="10px" minW={0}>
+                <Box
+                  textStyle="sm"
+                  fontWeight={600}
+                  color={row.isUnsubmitted ? "gray.500" : "gray.800"}
+                  minW={0}
+                  truncate
+                >
                   {row.name}
                 </Box>
                 {row.isUnsubmitted && (
@@ -235,6 +251,36 @@ const WeekTable = ({ week, onDateClick }: WeekTableProps) => (
                   <Box as="span" color="gray.500" textStyle="caption" fontWeight={700}>
                     {cell.text}
                   </Box>
+                ) : cell.tone === "assigned" && detailMode ? (
+                  // 勤務時間の横に休憩の印（スタッフ向けの確定シフトだけ）、下にポジションを添える。
+                  <Flex direction="column" align="center" gap="3px" minW={0}>
+                    <Flex align="center" justify="center" gap="4px">
+                      <Box
+                        as="span"
+                        textStyle="numeric"
+                        fontWeight={600}
+                        color="teal.700"
+                        style={{ fontVariantNumeric: "tabular-nums" }}
+                      >
+                        {cell.text}
+                      </Box>
+                      {showsBreak && <BreakMark shift={cell.breakShift} compact />}
+                    </Flex>
+                    {/* ポジションが1つの店舗では、熟練度の印がある日だけ出す。 */}
+                    <Flex
+                      justify="center"
+                      wrap="wrap"
+                      columnGap="6px"
+                      rowGap="2px"
+                      maxW="100%"
+                      color="gray.700"
+                      _empty={{ display: "none" }}
+                    >
+                      {cell.positions.map((segment) => (
+                        <PositionMark key={segment.positionId} segment={segment} />
+                      ))}
+                    </Flex>
+                  </Flex>
                 ) : cell.tone === "assigned" ? (
                   <Box
                     as="span"
@@ -261,6 +307,8 @@ const WeekTable = ({ week, onDateClick }: WeekTableProps) => (
                 fontWeight: 700,
                 color: row.hasTotal ? "#27272a" : "#d4d4d8",
                 fontVariantNumeric: "tabular-nums",
+                // 休憩を引いた「13.25h」のような合計を、途中で折り返さない。
+                whiteSpace: "nowrap",
               }}
             >
               {row.totalLabel}
