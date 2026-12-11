@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { SHIFT_BOARD_DATE_NOTE_LIMIT, SHIFT_DATE_NOTE_MAX_LENGTH } from "@/convex/constants";
 import { shiftSubmissionPatternSchema } from "@/convex/shop/schemas";
+import { isCurrentWindowStandaloneWebApp } from "@/src/lib/pwaDisplayMode";
 import { buildExportSchedule } from "./script";
 import type { ShiftExportData } from "./types";
 
@@ -59,6 +60,18 @@ export type ExportScope = Pick<ExportSnapshot, "userId" | "organizationId" | "sh
 export const scopeKey = (scope: ExportScope) =>
   JSON.stringify([scope.userId, scope.organizationId, scope.shopId, scope.recruitmentId]);
 export const channelName = (id: string) => `shift-export:${id}`;
+
+/**
+ * AndroidにインストールしたPWAは、スコープ内の新しいウィンドウを開いている画面へ取り込み、送信側のページを破棄する。
+ * 受信の準備が整う前に送信側が消えるため、スマホとタブレットのPWAでは別タブを使わず、同じ画面で出力を開く。
+ * iPhoneとiPadのPWAも、端末ごとに動きが分かれないよう同じ扱いにする。PCのPWAは別ウィンドウで開けるため対象にしない。
+ */
+export function opensShiftExportInSameWindow(): boolean {
+  if (!isCurrentWindowStandaloneWebApp()) return false;
+  const { userAgent, maxTouchPoints } = window.navigator;
+  // iPadはMacのuserAgentを名乗るため、タッチ操作の有無で見分ける。
+  return /Android|iPhone|iPad|iPod/i.test(userAgent) || (/Macintosh/i.test(userAgent) && maxTouchPoints > 1);
+}
 
 export function validateSnapshot(value: unknown, scope: ExportScope): ExportSnapshot {
   const snapshot = snapshotSchema.parse(value);

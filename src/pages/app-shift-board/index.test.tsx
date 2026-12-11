@@ -12,7 +12,9 @@ const mocks = vi.hoisted(() => ({
   queryResults: { scope: undefined as unknown, data: undefined as unknown, dateNotes: undefined as unknown },
 }));
 
-vi.mock("@/src/components/features/ShiftExport", () => ({ useOpenShiftExport: () => vi.fn() }));
+vi.mock("@/src/components/features/ShiftExport", () => ({
+  useOpenShiftExport: () => ({ open: vi.fn(), leavesPage: false }),
+}));
 
 vi.mock("@chakra-ui/react", () => ({
   Box: ({ children }: { children: ReactNode }) => <div>{children}</div>,

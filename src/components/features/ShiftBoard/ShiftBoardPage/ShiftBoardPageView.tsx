@@ -141,9 +141,7 @@ export const ShiftBoardPageView = ({ viewModel, intents, layout = "legacy", head
           onDismissValidationIssues={intents.onDismissValidationIssues}
           header={layout === "app" ? header : undefined}
           exportAction={
-            viewModel.exportAction
-              ? { onClick: intents.onOpenExport, isDisabled: viewModel.exportAction.isDisabled }
-              : undefined
+            viewModel.exportAction ? { onClick: intents.onOpenExport, ...viewModel.exportAction } : undefined
           }
         />
       </Box>

@@ -122,7 +122,9 @@ export function ActionsMenu({ isConfirmed, isSavingDraft, isConfirming, onSaveDr
                   <Stack gap={1} minW={0}>
                     <Menu.ItemText fontWeight="semibold">PDF・Excel出力</Menu.ItemText>
                     <Text id={`${descriptionId}-export`} fontSize="xs" color="fg.muted" whiteSpace="normal">
-                      表示中のシフトの出力画面を別タブで開きます
+                      {exportAction.opensInNewTab
+                        ? "表示中のシフトの出力画面を別タブで開きます"
+                        : "表示中のシフトの出力画面を開きます"}
                     </Text>
                   </Stack>
                 </Menu.Item>
