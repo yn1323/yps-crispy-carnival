@@ -1,4 +1,5 @@
 import { useAuth } from "@clerk/react";
+import { useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { z } from "zod";
 import { toaster } from "@/src/components/ui/toaster";
@@ -8,6 +9,7 @@ import {
   createSnapshot,
   type ExportScope,
   type ExportSnapshot,
+  opensShiftExportInSameWindow,
   readStoredSnapshot,
   SNAPSHOT_LIFETIME_MS,
   scopeKey,
@@ -23,6 +25,9 @@ const RECEIVE_ERROR = "シフト表から出力画面を開き直してくださ
 
 export function useOpenShiftExport(scope: RouteScope & { shopName?: string }) {
   const { userId } = useAuth();
+  const navigate = useNavigate();
+  // 表示方法は起動中に変わらないため、ボタンの表示と開き方を同じ判定で揃える。
+  const [leavesPage] = useState(opensShiftExportInSameWindow);
   const pending = useRef(new Set<() => void>());
   const { organizationId, shopId, recruitmentId, shopName } = scope;
   // biome-ignore lint/correctness/useExhaustiveDependencies: 利用者・対象の切替時に未受領データを破棄する。
@@ -33,11 +38,31 @@ export function useOpenShiftExport(scope: RouteScope & { shopName?: string }) {
       transfers.clear();
     };
   }, [userId, organizationId, shopId, recruitmentId]);
-  return useCallback(
+  const open = useCallback(
     (data: Omit<ShiftExportData, "shopName">) => {
       if (!userId || !shopId || !shopName) return;
       try {
         const snapshot = createSnapshot({ ...data, shopName }, { userId, organizationId, shopId, recruitmentId });
+        if (leavesPage) {
+          // 同じタブの保存領域へ置き、出力画面が検証して読む。受け渡しIDは使わない。
+          if (!storeSnapshot(snapshot)) {
+            toaster.create({
+              title: "出力画面を開けませんでした",
+              description: "ブラウザでシフトリを開いて、もう一度出力してください。",
+              type: "error",
+            });
+            return;
+          }
+          // 遷移が止められた場合や失敗した場合は、出力画面が読まない内容をタブへ残さない。
+          navigate({
+            to: "/shifts/$recruitmentId/export",
+            params: { recruitmentId },
+            search: { org: organizationId },
+          }).then(() => {
+            if (!window.location.pathname.endsWith("/export")) clearStoredSnapshot();
+          }, clearStoredSnapshot);
+          return;
+        }
         let finished = false;
         let cancel: (() => void) | undefined;
         cancel = sendSnapshot(
@@ -62,8 +87,9 @@ export function useOpenShiftExport(scope: RouteScope & { shopName?: string }) {
         });
       }
     },
-    [userId, organizationId, shopId, recruitmentId, shopName],
+    [userId, organizationId, shopId, recruitmentId, shopName, leavesPage, navigate],
   );
+  return { open, leavesPage };
 }
 
 type ReceivedState = { key: string; snapshot: ExportSnapshot | null; error: string | null; storageAvailable: boolean };

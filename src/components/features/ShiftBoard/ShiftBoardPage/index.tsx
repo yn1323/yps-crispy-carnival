@@ -17,6 +17,8 @@ export type ShiftBoardPageProps = {
   layout?: "legacy" | "app";
   header?: ShiftFormHeader;
   onExport?: (data: ShiftBoardExportData) => void;
+  /** 出力画面を同じ画面で開き、シフト表を離れる環境か。未保存の変更があるときは出力を止める。 */
+  exportLeavesPage?: boolean;
   dateNotes?: ShiftBoardDateNotes;
   /** 「くわしく」表示に使う店舗の設定。渡さない場合は、従来の画面だけを出す。 */
   staffing?: ShiftBoardStaffingData;
@@ -50,6 +52,7 @@ const ShiftBoardPageContent = ({
   layout = "legacy",
   header,
   onExport,
+  exportLeavesPage,
   dateNotes,
   staffing,
   onChromeHiddenChange,
@@ -62,6 +65,7 @@ const ShiftBoardPageContent = ({
     dateNotes,
     staffing,
     confirmationBaseline,
+    exportLeavesPage,
   );
 
   return (

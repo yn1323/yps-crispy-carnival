@@ -97,7 +97,11 @@ export const HiddenWhenConfirmed: Story = {
 
 /** 閲覧専用では、エクスポートのボタンだけを出し、自動作成のボタンを出さない。 */
 export const HiddenWhenReadOnly: Story = {
-  args: { initialShifts: emptyShifts, isReadOnly: true, exportAction: { onClick: () => {}, isDisabled: false } },
+  args: {
+    initialShifts: emptyShifts,
+    isReadOnly: true,
+    exportAction: { onClick: () => {}, isDisabled: false, opensInNewTab: true },
+  },
   globals: desktopGlobals,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);

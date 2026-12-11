@@ -20,7 +20,9 @@ const mocks = vi.hoisted(() => ({
   },
 }));
 
-vi.mock("@/src/components/features/ShiftExport", () => ({ useOpenShiftExport: () => vi.fn() }));
+vi.mock("@/src/components/features/ShiftExport", () => ({
+  useOpenShiftExport: () => ({ open: vi.fn(), leavesPage: false }),
+}));
 
 vi.mock("@chakra-ui/react", () => ({
   Box: ({ children }: { children: ReactNode }) => <div>{children}</div>,

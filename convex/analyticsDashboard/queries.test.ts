@@ -324,9 +324,9 @@ describe("analyticsDashboardの問い合わせ境界", () => {
     });
   });
 
-  it("直近シフトと募集一覧は、店舗の現在設定ではなく募集を作成した時点の提出方法を返す", async () => {
+  it("直近シフトと募集一覧は、店舗の現在設定ではなく募集を作成した時点の提出方法と募集の作成時刻を返す", async () => {
     const t = convexTest(schema, modules);
-    const shopId = await t.run(async (ctx) => {
+    const { shopId, latestRecruitmentId } = await t.run(async (ctx) => {
       const shopId = await seedShop(ctx, "提出方法の店舗");
       await seedRecruitment(ctx, {
         shopId,
@@ -337,13 +337,13 @@ describe("analyticsDashboardの問い合わせ境界", () => {
           options: [{ id: "early", name: "早番", startTime: "09:00", endTime: "15:00", sortOrder: 0 }],
         },
       });
-      await seedRecruitment(ctx, {
+      const latestRecruitmentId = await seedRecruitment(ctx, {
         shopId,
         periodStart: "2026-10-01",
         periodEnd: "2026-10-15",
         submissionPattern: { kind: "dateOnly" },
       });
-      return shopId;
+      return { shopId, latestRecruitmentId };
     });
 
     const list = await t.query(getShopsRef, { ...PAGE, search: "提出方法の店舗", ...CURRENT });
@@ -357,6 +357,8 @@ describe("analyticsDashboardの問い合わせ境界", () => {
       { periodStart: "2026-10-01", submissionPattern: "dateOnly" },
       { periodStart: "2026-09-01", submissionPattern: "shiftType" },
     ]);
+    const latestRecruitment = await t.run(async (ctx) => await ctx.db.get(latestRecruitmentId));
+    expect(detail?.cycles[0]?.createdAt).toBe(latestRecruitment?._creationTime);
   });
 
   it("スタッフ走査上限を超えた店舗は部分件数を返さず、上限以内なら正確な件数を返す。2名以上の絞り込みには含める", async () => {

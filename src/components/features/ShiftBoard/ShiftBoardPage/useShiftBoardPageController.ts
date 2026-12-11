@@ -148,6 +148,8 @@ export const useShiftBoardPageController = (
   staffing?: ShiftBoardStaffingData,
   /** 前回スタッフに通知した勤務。読み込み中はundefined、確定前の募集ではnull。 */
   confirmationBaseline?: ConfirmationBaseline | null,
+  /** 出力画面を同じ画面で開き、シフト表を離れる環境か。 */
+  exportLeavesPage = false,
 ): ShiftBoardPageViewProps => {
   const isDateNotesLoading = dateNotes === "loading";
   const loadedDateNotes = isDateNotesLoading ? EMPTY_DATE_NOTES : dateNotes;
@@ -900,6 +902,11 @@ export const useShiftBoardPageController = (
       return;
     }
     if (!onExport) return;
+    // シフト表を離れて出力する環境では、戻ったときに未保存の変更が残らないため、先に保存を求める。
+    if (exportLeavesPage && hasUnsavedChanges()) {
+      toaster.create({ title: "変更を保存してから出力してください", type: "info" });
+      return;
+    }
     const exportStaffs = resolveExportStaffs(data);
     if (!exportStaffs) {
       toaster.create({ title: "スタッフの並び順を確認できません。シフト表を開き直してください", type: "error" });
@@ -923,6 +930,8 @@ export const useShiftBoardPageController = (
     isDateNotesLoading,
     loadedDateNotes,
     onExport,
+    exportLeavesPage,
+    hasUnsavedChanges,
     data,
     buildSaveAssignments,
     initialDetailMode,
@@ -939,7 +948,10 @@ export const useShiftBoardPageController = (
       readOnlyReason,
       exportAction:
         exportOrganizationId && onExport
-          ? { isDisabled: isSavingDraft || isConfirming || isSavingAndLeaving || isDateNotesLoading }
+          ? {
+              isDisabled: isSavingDraft || isConfirming || isSavingAndLeaving || isDateNotesLoading,
+              opensInNewTab: !exportLeavesPage,
+            }
           : null,
       showTimeInputGuide: data.submissionPattern.kind === "time",
       shiftForm: {

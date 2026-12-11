@@ -1,4 +1,5 @@
 import { Box, Checkbox, Flex, Text } from "@chakra-ui/react";
+import type { ReactNode } from "react";
 import { LuCalendarX, LuDownload } from "react-icons/lu";
 import { Button } from "@/src/components/ui/Button";
 import { Empty } from "@/src/components/ui/Empty";
@@ -22,6 +23,8 @@ type Props = {
   onSplitPeriodChange: (checked: boolean) => void;
   includeNotes: boolean;
   onIncludeNotesChange: (checked: boolean) => void;
+  /** 同じ画面で出力を開いたときに、シフト表へ戻る操作を置く。 */
+  backAction?: ReactNode;
 };
 
 export function ShiftExportView({
@@ -33,6 +36,7 @@ export function ShiftExportView({
   onSplitPeriodChange,
   includeNotes,
   onIncludeNotesChange,
+  backAction,
 }: Props) {
   const isCsv = csvRows !== null;
   const { daily, pages, notePages, dailyPageCount, bodyPageCount, totalPageCount } = getExportDocumentPages(schedule);
@@ -57,6 +61,7 @@ export function ShiftExportView({
     <Box minH="100dvh" bg="gray.100">
       <Box as="header" bg="white" borderBottomWidth="1px">
         <Flex px={4} py={3} gap={3} flexWrap="wrap" align="center" justify="space-between">
+          {backAction}
           {/* 「CSV」はどの募集でも選べるため、形が「一覧」だけの募集にも切り替えを出す。 */}
           <ViewToggle
             options={[

@@ -46,6 +46,7 @@ export function CycleDetailPage({ shopId, recruitmentId }: { shopId: string; rec
           items={[
             { label: "募集ID", value: <IdText value={data.cycle.recruitmentId} /> },
             { label: "状態", value: data.cycle.status === "confirmed" ? "確定済み" : "未確定" },
+            { label: "募集開始日時", value: formatDateTime(data.cycle.createdAt) },
             { label: "提出締切", value: formatDeadline(data.cycle.deadline) },
             { label: "確定日時", value: formatDateTime(data.cycle.confirmedAt) },
             {

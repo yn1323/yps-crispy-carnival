@@ -180,6 +180,7 @@ export const cycleRowValidator = v.object({
   periodStart: v.string(),
   periodEnd: v.string(),
   deadline: v.string(),
+  createdAt: v.number(),
   status: v.union(v.literal("open"), v.literal("confirmed")),
   confirmedAt: nullableNumber,
   submissionPattern: submissionPatternKindValidator,
