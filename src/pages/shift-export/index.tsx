@@ -1,4 +1,4 @@
-import { Link } from "@tanstack/react-router";
+import { Link, useRouter } from "@tanstack/react-router";
 import { useQuery } from "convex/react";
 import type { ReactNode } from "react";
 import { LuArrowLeft, LuRefreshCw, LuTriangleAlert } from "react-icons/lu";
@@ -17,6 +17,7 @@ import { ShiftoriLoading } from "@/src/components/ui/ShiftoriLoading";
 type Props = { organizationId: string; recruitmentId: string };
 
 export function ShiftExportRoutePage(props: Props) {
+  const router = useRouter();
   // 同じ画面で出力を開く環境には別タブがなく、ブラウザの戻る操作もない端末があるため、どの状態にもシフト表へ戻る操作を置く。
   const backToBoard = opensShiftExportInSameWindow() ? (
     <Button asChild variant="ghost" size="sm">
@@ -24,6 +25,12 @@ export function ShiftExportRoutePage(props: Props) {
         to="/shifts/$recruitmentId/board"
         params={{ recruitmentId: props.recruitmentId }}
         search={{ org: props.organizationId }}
+        onClick={(event) => {
+          // シフト表から開いた場合は履歴を戻す。履歴を積むと、シフト表で戻る操作をしたときに出力画面へ戻ってしまう。
+          if (!router.history.canGoBack()) return;
+          event.preventDefault();
+          router.history.back();
+        }}
       >
         <LuArrowLeft aria-hidden="true" focusable="false" />
         シフト表へ戻る

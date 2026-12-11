@@ -1,14 +1,42 @@
 // @vitest-environment jsdom
-import { render, screen } from "@testing-library/react";
-import type { ReactNode } from "react";
+import { fireEvent, render, screen } from "@testing-library/react";
+import type { MouseEvent, ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createExportFixture } from "@/src/components/features/ShiftExport/fixtures";
 
-const mocks = vi.hoisted(() => ({ query: vi.fn(), receive: vi.fn(), sameWindow: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  query: vi.fn(),
+  receive: vi.fn(),
+  sameWindow: vi.fn(),
+  history: { canGoBack: vi.fn(), back: vi.fn() },
+}));
 vi.mock("convex/react", () => ({ useQuery: mocks.query }));
 vi.mock("@tanstack/react-router", () => ({
-  Link: ({ to, params, search, children }: { to: string; params: object; search: object; children: ReactNode }) => (
-    <a href={`${to}|${JSON.stringify(params)}|${JSON.stringify(search)}`}>{children}</a>
+  useRouter: () => ({ history: mocks.history }),
+  Link: ({
+    to,
+    params,
+    search,
+    onClick,
+    children,
+  }: {
+    to: string;
+    params: object;
+    search: object;
+    onClick?: (event: MouseEvent<HTMLAnchorElement>) => void;
+    children: ReactNode;
+  }) => (
+    <a
+      href={`${to}|${JSON.stringify(params)}|${JSON.stringify(search)}`}
+      onClick={(event) => {
+        onClick?.(event);
+        // jsdomは遷移を実装していないため、Linkが遷移するかどうかはdefaultPreventedで確かめる。
+        followedLink = !event.defaultPrevented;
+        event.preventDefault();
+      }}
+    >
+      {children}
+    </a>
   ),
 }));
 vi.mock("@/src/components/features/ShiftExport", () => ({
@@ -41,8 +69,11 @@ vi.mock("@/src/components/ui/Button", () => ({
 import { ShiftExportRoutePage } from ".";
 
 const props = { organizationId: "org", recruitmentId: "recruitment" };
+let followedLink = false;
 beforeEach(() => {
   vi.clearAllMocks();
+  followedLink = false;
+  mocks.history.canGoBack.mockReturnValue(false);
   mocks.sameWindow.mockReturnValue(false);
   mocks.query.mockReturnValue({ shopId: "shop" });
   mocks.receive.mockReturnValue({ snapshot: { data: createExportFixture() }, storageAvailable: true, error: null });
@@ -82,6 +113,25 @@ describe("受信したシフト表の出力ページ", () => {
     expect(screen.getByRole("link", { name: "シフト表へ戻る" }).getAttribute("href")).toBe(
       '/shifts/$recruitmentId/board|{"recruitmentId":"recruitment"}|{"org":"org"}',
     );
+  });
+  it("シフト表から開いた出力画面では、戻るリンクで履歴を戻し、新しい履歴を積まない", () => {
+    mocks.sameWindow.mockReturnValue(true);
+    mocks.history.canGoBack.mockReturnValue(true);
+    render(<ShiftExportRoutePage {...props} />);
+
+    fireEvent.click(screen.getByRole("link", { name: "シフト表へ戻る" }));
+
+    expect(mocks.history.back).toHaveBeenCalledTimes(1);
+    expect(followedLink).toBe(false);
+  });
+  it("戻れる履歴がない出力画面では、戻るリンクでシフト表へ遷移する", () => {
+    mocks.sameWindow.mockReturnValue(true);
+    render(<ShiftExportRoutePage {...props} />);
+
+    fireEvent.click(screen.getByRole("link", { name: "シフト表へ戻る" }));
+
+    expect(mocks.history.back).not.toHaveBeenCalled();
+    expect(followedLink).toBe(true);
   });
   it("表示中の権限喪失で生成画面を外す", () => {
     const { rerender } = render(<ShiftExportRoutePage {...props} />);
