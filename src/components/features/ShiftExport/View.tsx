@@ -1,4 +1,5 @@
 import { Box, Checkbox, Flex, Text } from "@chakra-ui/react";
+import type { ReactNode } from "react";
 import { LuDownload } from "react-icons/lu";
 import { Button } from "@/src/components/ui/Button";
 import { fitExportText, getExportNotePages, getExportPages } from "./layout";
@@ -13,6 +14,8 @@ type Props = {
   onSplitPeriodChange: (checked: boolean) => void;
   includeNotes: boolean;
   onIncludeNotesChange: (checked: boolean) => void;
+  /** 同じ画面で出力を開いたときに、シフト表へ戻る操作を置く。 */
+  backAction?: ReactNode;
 };
 
 export function ShiftExportView({
@@ -21,6 +24,7 @@ export function ShiftExportView({
   onSplitPeriodChange,
   includeNotes,
   onIncludeNotesChange,
+  backAction,
 }: Props) {
   const pages = getExportPages(schedule);
   const notePages = getExportNotePages(schedule);
@@ -29,6 +33,7 @@ export function ShiftExportView({
     <Box minH="100dvh" bg="gray.100">
       <Box as="header" p={4} bg="white" borderBottomWidth="1px">
         <Flex gap={3} flexWrap="wrap" align="center" justify="space-between">
+          {backAction}
           {schedule.dates.length >= 15 && (
             <Box>
               <Checkbox.Root

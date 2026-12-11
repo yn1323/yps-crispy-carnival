@@ -1,8 +1,14 @@
+import { Link } from "@tanstack/react-router";
 import { useQuery } from "convex/react";
-import { LuRefreshCw, LuTriangleAlert } from "react-icons/lu";
+import type { ReactNode } from "react";
+import { LuArrowLeft, LuRefreshCw, LuTriangleAlert } from "react-icons/lu";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
-import { ShiftExportPage, useReceivedShiftExport } from "@/src/components/features/ShiftExport";
+import {
+  opensShiftExportInSameWindow,
+  ShiftExportPage,
+  useReceivedShiftExport,
+} from "@/src/components/features/ShiftExport";
 import { Button } from "@/src/components/ui/Button";
 import { Empty } from "@/src/components/ui/Empty";
 import { ErrorBoundary } from "@/src/components/ui/ErrorBoundary";
@@ -11,14 +17,30 @@ import { ShiftoriLoading } from "@/src/components/ui/ShiftoriLoading";
 type Props = { organizationId: string; recruitmentId: string };
 
 export function ShiftExportRoutePage(props: Props) {
+  // 同じ画面で出力を開く環境には別タブがなく、ブラウザの戻る操作もない端末があるため、どの状態にもシフト表へ戻る操作を置く。
+  const backToBoard = opensShiftExportInSameWindow() ? (
+    <Button asChild variant="ghost" size="sm">
+      <Link
+        to="/shifts/$recruitmentId/board"
+        params={{ recruitmentId: props.recruitmentId }}
+        search={{ org: props.organizationId }}
+      >
+        <LuArrowLeft aria-hidden="true" focusable="false" />
+        シフト表へ戻る
+      </Link>
+    </Button>
+  ) : undefined;
   return (
-    <ErrorBoundary key={`${props.organizationId}:${props.recruitmentId}`} fallback={<ExportUnavailable retry />}>
-      <ShiftExportQuery {...props} />
+    <ErrorBoundary
+      key={`${props.organizationId}:${props.recruitmentId}`}
+      fallback={<ExportUnavailable retry backAction={backToBoard} />}
+    >
+      <ShiftExportQuery {...props} backToBoard={backToBoard} />
     </ErrorBoundary>
   );
 }
 
-function ShiftExportQuery({ organizationId, recruitmentId }: Props) {
+function ShiftExportQuery({ organizationId, recruitmentId, backToBoard }: Props & { backToBoard?: ReactNode }) {
   const organizationDocumentId = organizationId as Id<"organizations">;
   const recruitmentDocumentId = recruitmentId as Id<"recruitments">;
   const scope = useQuery(api.shiftBoard.queries.getShiftBoardShopScopeForOrganization, {
@@ -29,7 +51,7 @@ function ShiftExportQuery({ organizationId, recruitmentId }: Props) {
     { organizationId, recruitmentId, shopId: scope?.shopId },
     scope === undefined ? undefined : scope !== null,
   );
-  if (scope === null) return <ExportUnavailable />;
+  if (scope === null) return <ExportUnavailable backAction={backToBoard} />;
   if (scope === undefined || !received || (!received.snapshot && !received.error))
     return <ShiftoriLoading variant="section" message="Loading..." minH="100dvh" />;
   if (received.error || !received.snapshot)
@@ -39,6 +61,7 @@ function ShiftExportQuery({ organizationId, recruitmentId }: Props) {
         title="シフトの読み込みに失敗しました。"
         description={received.error ?? "シフト表から出力画面を開き直してください。"}
         minH="100dvh"
+        action={backToBoard}
       />
     );
   return (
@@ -46,12 +69,12 @@ function ShiftExportQuery({ organizationId, recruitmentId }: Props) {
       {!received.storageAvailable && (
         <p>このブラウザでは一時保存できません。再読み込みせずにダウンロードしてください。</p>
       )}
-      <ShiftExportPage data={received.snapshot.data} />
+      <ShiftExportPage data={received.snapshot.data} backAction={backToBoard} />
     </>
   );
 }
 
-function ExportUnavailable({ retry = false }: { retry?: boolean }) {
+function ExportUnavailable({ retry = false, backAction }: { retry?: boolean; backAction?: ReactNode }) {
   return (
     <Empty
       icon={retry ? LuRefreshCw : LuTriangleAlert}
@@ -62,7 +85,12 @@ function ExportUnavailable({ retry = false }: { retry?: boolean }) {
           : "募集が削除されたか、この組織から閲覧できない可能性があります。"
       }
       minH="100dvh"
-      action={retry ? <Button onClick={() => window.location.reload()}>再読み込みする</Button> : undefined}
+      action={
+        <>
+          {retry && <Button onClick={() => window.location.reload()}>再読み込みする</Button>}
+          {backAction}
+        </>
+      }
     />
   );
 }

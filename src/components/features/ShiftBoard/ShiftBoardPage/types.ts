@@ -12,7 +12,7 @@ export type ShiftBoardPageViewModel = {
   isConfirmed: boolean;
   isReadOnly: boolean;
   readOnlyReason: string | null;
-  exportAction: { isDisabled: boolean } | null;
+  exportAction: { isDisabled: boolean; opensInNewTab: boolean } | null;
   showTimeInputGuide: boolean;
   shiftForm: {
     shopId: string;

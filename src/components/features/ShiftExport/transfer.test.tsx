@@ -6,6 +6,7 @@ import { createExportFixture } from "./fixtures";
 import {
   channelName,
   createSnapshot,
+  opensShiftExportInSameWindow,
   readStoredSnapshot,
   SNAPSHOT_LIFETIME_MS,
   sendSnapshot,
@@ -13,11 +14,14 @@ import {
   TRANSFER_TIMEOUT_MS,
   validateSnapshot,
 } from "./transfer";
-import { useReceivedShiftExport } from "./useShiftExportTransfer";
+import { useOpenShiftExport, useReceivedShiftExport } from "./useShiftExportTransfer";
 
 const auth = vi.hoisted(() => ({ userId: "manager" as string | null }));
+const router = vi.hoisted(() => ({ navigate: vi.fn() }));
+const toast = vi.hoisted(() => vi.fn());
 vi.mock("@clerk/react", () => ({ useAuth: () => auth }));
-vi.mock("@/src/components/ui/toaster", () => ({ toaster: { create: vi.fn() } }));
+vi.mock("@tanstack/react-router", () => ({ useNavigate: () => router.navigate }));
+vi.mock("@/src/components/ui/toaster", () => ({ toaster: { create: toast } }));
 class Channel {
   static channels = new Set<Channel>();
   onmessage: ((event: MessageEvent) => void) | null = null;
@@ -39,8 +43,30 @@ class Channel {
   }
 }
 const scope = { userId: "manager", organizationId: "org", shopId: "shop", recruitmentId: "recruitment" };
+const ANDROID_UA = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 Chrome/154.0.0.0 Mobile Safari/537.36";
+const IPHONE_UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148";
+// iPadのPWAとMacのPWAは同じuserAgentを名乗り、タッチ操作の有無だけが違う。
+const MAC_UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/18.0 Safari/605.1.15";
+function stubWindow({
+  standalone,
+  userAgent,
+  maxTouchPoints = 5,
+}: {
+  standalone: boolean;
+  userAgent: string;
+  maxTouchPoints?: number;
+}) {
+  vi.stubGlobal("matchMedia", (query: string) => ({ matches: standalone && query.includes("standalone") }));
+  vi.stubGlobal("navigator", { userAgent, maxTouchPoints });
+}
+function renderOpener() {
+  const { shopId, organizationId, recruitmentId } = scope;
+  return renderHook(() => useOpenShiftExport({ organizationId, recruitmentId, shopId, shopName: "シフトリ駅前店" }));
+}
 beforeEach(() => {
   vi.useFakeTimers();
+  router.navigate.mockReset().mockResolvedValue(undefined);
+  toast.mockReset();
   vi.stubGlobal("BroadcastChannel", Channel);
   vi.spyOn(window, "open").mockReturnValue(null);
   sessionStorage.clear();
@@ -207,5 +233,91 @@ describe("出力データの受け渡し", () => {
     await flush();
     expect(result.current?.snapshot?.data).toEqual(snapshot.data);
     expect(result.current?.storageAvailable).toBe(false);
+  });
+});
+
+describe("同じ画面での出力", () => {
+  const { shopName: _shopName, ...exportData } = createExportFixture();
+
+  it.each([
+    { name: "AndroidのPWA", standalone: true, userAgent: ANDROID_UA, maxTouchPoints: 5, expected: true },
+    { name: "iPhoneのPWA", standalone: true, userAgent: IPHONE_UA, maxTouchPoints: 5, expected: true },
+    { name: "iPadのPWA", standalone: true, userAgent: MAC_UA, maxTouchPoints: 5, expected: true },
+    { name: "MacのPWA", standalone: true, userAgent: MAC_UA, maxTouchPoints: 0, expected: false },
+    { name: "Androidのブラウザ", standalone: false, userAgent: ANDROID_UA, maxTouchPoints: 5, expected: false },
+    { name: "iPhoneのブラウザ", standalone: false, userAgent: IPHONE_UA, maxTouchPoints: 5, expected: false },
+  ])("$nameでは同じ画面で開くかを$expectedと判定する", ({ expected, ...environment }) => {
+    stubWindow(environment);
+    expect(opensShiftExportInSameWindow()).toBe(expected);
+  });
+
+  it("スマホのPWAでは別タブを開かず、同じタブへ置いた内容を出力画面が受け取る", async () => {
+    stubWindow({ standalone: true, userAgent: ANDROID_UA });
+    const opener = renderOpener();
+    expect(opener.result.current.leavesPage).toBe(true);
+
+    act(() => opener.result.current.open(exportData));
+
+    expect(window.open).not.toHaveBeenCalled();
+    expect(Channel.channels.size).toBe(0);
+    expect(router.navigate).toHaveBeenCalledExactlyOnceWith({
+      to: "/shifts/$recruitmentId/export",
+      params: { recruitmentId: scope.recruitmentId },
+      search: { org: scope.organizationId },
+    });
+    // 送信側のページが残らなくても、受け渡しIDなしで同じタブの保存データを読める。
+    opener.unmount();
+    const receiver = renderHook(() => useReceivedShiftExport(scope, true), { wrapper: StrictMode });
+    await flush();
+    expect(receiver.result.current?.snapshot?.data).toEqual({ ...exportData, shopName: "シフトリ駅前店" });
+    expect(receiver.result.current?.error).toBeNull();
+  });
+
+  it("同じタブへ保存できない場合は遷移せず、理由を案内する", () => {
+    stubWindow({ standalone: true, userAgent: ANDROID_UA });
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("unavailable");
+    });
+    const opener = renderOpener();
+
+    act(() => opener.result.current.open(exportData));
+
+    expect(router.navigate).not.toHaveBeenCalled();
+    expect(toast).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ title: "出力画面を開けませんでした" }));
+  });
+
+  it("遷移に失敗した場合は同じタブへ置いた内容を破棄する", async () => {
+    stubWindow({ standalone: true, userAgent: ANDROID_UA });
+    router.navigate.mockRejectedValue(new Error("navigation failed"));
+    const opener = renderOpener();
+
+    act(() => opener.result.current.open(exportData));
+    await flush();
+
+    expect(sessionStorage.length).toBe(0);
+  });
+
+  it("遷移が止められて出力画面へ移らなかった場合も、同じタブへ置いた内容を破棄する", async () => {
+    stubWindow({ standalone: true, userAgent: ANDROID_UA });
+    history.replaceState(null, "", "/shifts/recruitment/board?org=org");
+    const opener = renderOpener();
+
+    act(() => opener.result.current.open(exportData));
+    await flush();
+
+    expect(sessionStorage.length).toBe(0);
+  });
+
+  it("ブラウザのタブでは従来どおり別タブへ渡し、同じタブへ保存しない", () => {
+    stubWindow({ standalone: false, userAgent: ANDROID_UA });
+    const opener = renderOpener();
+    expect(opener.result.current.leavesPage).toBe(false);
+
+    act(() => opener.result.current.open(exportData));
+
+    expect(window.open).toHaveBeenCalledTimes(1);
+    expect(router.navigate).not.toHaveBeenCalled();
+    expect(sessionStorage.length).toBe(0);
+    opener.unmount();
   });
 });
