@@ -384,15 +384,20 @@ export const UnsubmittedStrip = ({ names, reminderStatus, onOpenDetails }: Unsub
   );
 };
 
-export type ShiftFormExportAction = { onClick: () => void; isDisabled: boolean };
+export type ShiftFormExportAction = {
+  onClick: () => void;
+  isDisabled: boolean;
+  /** 出力画面を別タブで開くか。同じ画面で開く環境では、別タブの案内を出さない。 */
+  opensInNewTab: boolean;
+};
 
-export const ExportButton = ({ onClick, isDisabled }: ShiftFormExportAction) => (
+export const ExportButton = ({ onClick, isDisabled, opensInNewTab }: ShiftFormExportAction) => (
   <Button
     size="sm"
     variant="outline"
     onClick={onClick}
     disabled={isDisabled}
-    aria-label="PDF・Excel（別タブで開きます）"
+    aria-label={opensInNewTab ? "PDF・Excel（別タブで開きます）" : "PDF・Excel出力"}
     h={{ base: "28px", lg: "32px" }}
     minW={{ base: "28px", lg: "auto" }}
     px={{ base: 2, lg: 3 }}

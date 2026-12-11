@@ -49,7 +49,7 @@ function AppShiftBoardQuery({ organizationId, recruitmentId }: Required<Props>) 
     organizationId: organizationDocumentId,
     recruitmentId: recruitmentDocumentId,
   });
-  const onExport = useOpenShiftExport({
+  const shiftExport = useOpenShiftExport({
     organizationId,
     recruitmentId,
     shopId: shopScope?.shopId,
@@ -111,7 +111,8 @@ function AppShiftBoardQuery({ organizationId, recruitmentId }: Required<Props>) 
         <ShiftBoardPage
           key={recruitmentId}
           data={data}
-          onExport={onExport}
+          onExport={shiftExport.open}
+          exportLeavesPage={shiftExport.leavesPage}
           dateNotes={queriedDateNotes === undefined ? "loading" : (queriedDateNotes ?? [])}
           recruitmentId={recruitmentDocumentId}
           layout="app"

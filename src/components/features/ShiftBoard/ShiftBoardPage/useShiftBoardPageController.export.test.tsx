@@ -149,6 +149,37 @@ describe("シフトボードからの出力", () => {
     expect(mocks.save).not.toHaveBeenCalled();
   });
 
+  it("シフト表を離れて出力する環境では、未保存の変更があるとき保存を求めて出力しない", () => {
+    const { result } = renderHook(
+      () => useShiftBoardPageController(data, recruitmentId, mocks.export, undefined, true),
+      { wrapper: Scope },
+    );
+    act(() => result.current.intents.onShiftsChange(result.current.viewModel.shiftForm.initialShifts));
+    expect(result.current.viewModel.exportAction?.opensInNewTab).toBe(false);
+
+    act(() => {
+      result.current.intents.onShiftsChange(changedShifts(result.current.viewModel.shiftForm.initialShifts));
+      result.current.intents.onOpenExport();
+    });
+
+    expect(mocks.export).not.toHaveBeenCalled();
+    expect(mocks.toast).toHaveBeenCalledExactlyOnceWith({ title: "変更を保存してから出力してください", type: "info" });
+    expect(mocks.save).not.toHaveBeenCalled();
+  });
+
+  it("シフト表を離れて出力する環境でも、未保存の変更がなければ出力する", () => {
+    const { result } = renderHook(
+      () => useShiftBoardPageController(data, recruitmentId, mocks.export, undefined, true),
+      { wrapper: Scope },
+    );
+    act(() => result.current.intents.onShiftsChange(result.current.viewModel.shiftForm.initialShifts));
+
+    act(() => result.current.intents.onOpenExport());
+
+    expect(mocks.export).toHaveBeenCalledTimes(1);
+    expect(mocks.toast).not.toHaveBeenCalled();
+  });
+
   it("下書き保存前の希望から表示した勤務も出力する", () => {
     const { result } = renderInitialized({
       ...data,
@@ -272,7 +303,7 @@ describe("シフトボードからの出力", () => {
     act(() => result.current.intents.onOpenExport());
 
     expect(mocks.export).toHaveBeenCalledTimes(1);
-    expect(result.current.viewModel.exportAction?.isDisabled).toBe(false);
+    expect(result.current.viewModel.exportAction).toEqual({ isDisabled: false, opensInNewTab: true });
   });
 
   it("組織・店舗scopeがない利用箇所には出力操作を公開しない", () => {

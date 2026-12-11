@@ -17,6 +17,7 @@ const ActionHarness = (args: ComponentProps<typeof ShiftForm>) => {
           onConfirm={() => setOperations((current) => ({ ...current, confirmations: current.confirmations + 1 }))}
           exportAction={{
             isDisabled: args.exportAction?.isDisabled ?? false,
+            opensInNewTab: args.exportAction?.opensInNewTab ?? true,
             onClick: () => setOperations((current) => ({ ...current, exports: current.exports + 1 })),
           }}
         />
@@ -99,7 +100,7 @@ export const ResendConfirmedShift: Story = {
 };
 
 export const ExportUnavailable: Story = {
-  args: { exportAction: { isDisabled: true, onClick: () => {} } },
+  args: { exportAction: { isDisabled: true, opensInNewTab: true, onClick: () => {} } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const screen = within(canvasElement.ownerDocument.body);
