@@ -3,11 +3,23 @@ import { expect, type Locator, type Page } from "@playwright/test";
 export class ShiftBoardPage {
   constructor(private page: Page) {}
 
-  async expectOverviewStaffTimeCount(staffName: string, count: number) {
-    await this.page.getByRole("tab", { name: "一覧" }).first().click();
-    const row = this.page.getByRole("row").filter({ hasText: staffName }).first();
-    await expect(row).toBeVisible();
-    await expect(row.getByText(/\d{1,2}:\d{2}.*\d{1,2}:\d{2}/)).toHaveCount(count);
+  /** 一覧の日付から日別へ移り、ドラッグの座標に依存しない狭い画面の時刻欄で調整する。 */
+  async changeWorkStart(staffName: string, dateLabel: string, requestedTime: string, start: string) {
+    const desktop = this.page.viewportSize();
+    if (!desktop) throw new Error("Desktop viewport is required");
+    const date = this.page.getByText(dateLabel.replace(/\(.\)$/, ""), { exact: true });
+    await this.page.getByRole("columnheader").filter({ has: date }).click();
+    await this.page.setViewportSize({ width: 390, height: 844 });
+    try {
+      await this.page.getByRole("button", { name: `${staffName}の勤務を編集`, exact: true }).click();
+      const sheet = this.page.getByRole("dialog", { name: `${staffName}のシフト ${dateLabel}`, exact: true });
+      await expect(sheet.getByText(`希望：${requestedTime}`, { exact: true })).toBeVisible();
+      await this.selectSheetTime(sheet, "開始時間", start);
+      await sheet.getByRole("button", { name: "変更する", exact: true }).click();
+      await expect(sheet).toBeHidden();
+    } finally {
+      await this.page.setViewportSize(desktop);
+    }
   }
 
   async confirm() {

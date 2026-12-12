@@ -26,7 +26,7 @@ export class ShiftSetupPage {
   }
 
   /** ポジションを1つ足してDialogで決定する。Dialogは編集中の一覧へ反映するだけで、まだ保存しない。 */
-  async addPositionDraft(name: string) {
+  async addPositionDraft(name: string, options?: { renameInitialPosition: string }) {
     const section = this.positionSection();
     const currentCount = await section.getByRole("listitem").count();
     // ポジションをまだ追加していない店舗では、同じ操作のボタンが「ポジションを追加する」と出る。
@@ -34,6 +34,11 @@ export class ShiftSetupPage {
 
     const dialog = this.page.getByRole("dialog", { name: "ポジションを編集" });
     await expect(dialog).toBeVisible();
+    if (options) {
+      const initial = dialog.getByRole("textbox", { name: "ポジション1の名前", exact: true });
+      await expect(initial).toHaveValue("勤務");
+      await initial.fill(options.renameInitialPosition);
+    }
     await dialog.getByRole("button", { name: "ポジションを追加", exact: true }).click();
     await dialog.getByRole("textbox", { name: `ポジション${currentCount + 1}の名前`, exact: true }).fill(name);
     await dialog.getByRole("button", { name: "決定する", exact: true }).click();

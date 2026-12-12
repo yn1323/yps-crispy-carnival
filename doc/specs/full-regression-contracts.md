@@ -8,6 +8,8 @@
 >
 > 部分照合: 2026-12-09（リリース前の結合テストで足した根拠、`E2E-ORDER-01`、`E2E-STAFFING-01`の統合、体験デモとヘルプのrouteに限る）
 >
+> 部分照合: 2026-12-13（`E2E-SHIFT-01`と`E2E-AUTOCREATE-01`のスタッフごとの勤務に限る）
+>
 > 対象: シフトリ本体、公開サイト、Convex backend、通知、関連CI
 
 この文書は、シフトリの主要な業務要件と現行機能を一つの主担当テスト層へ対応付ける検証契約である。
@@ -22,7 +24,7 @@ Logic、Frontend Unit、Behavior、VRT、Convex Function、Convex Scenario、E2E
 認証・tenant、課金、Capability、主要通知、削除、全public HTTP routeは契約IDと主担当層へ分類済みであり、P0に主担当未定または根拠テスト未指定の行はない。
 
 一方、通知種別`other`のID直接指定再送と問い合わせの同一`requestId` replayは期待契約未決である。  AIによるシフト下書きの作成は`SHIFT-AUTOCREATE-AI-01`として実装済みで、プランによる制限はない。  業務要件が有料機能とする「AIシフトたたき台作成」と同じ機能として扱うかは未決である。  プロモーションコードの事前照合は、直接呼出しを制限するserver-side rate limitがなく一部成立である。
-core E2Eのシフト導線のうち、3名のseedで通すのは`E2E-ORDER-01`と`E2E-EXPORT-01`だけである。  ほかのシフト導線は、seedのスタッフが管理者本人の1人だけである。  同じ募集の下書きを複数の画面から保存したときの契約もない。
+core E2Eでは、スタッフごとの勤務を`E2E-SHIFT-01`、`E2E-ORDER-01`、`E2E-EXPORT-01`で3名分、`E2E-AUTOCREATE-01`で4名分確かめる。  管理者本人の1名だけで通すシフト導線も残っている。  同じ募集の下書きを複数の画面から保存したときの契約もない。
 これらを既存実装の挙動だけから保証済みにしない。
 
 | 状態 | 判定方法 |
@@ -219,7 +221,7 @@ E2Eは代表CTAとのbrowser接続だけを守り、対象集合、channel、件
 | `E2E-AUTH-02` | logout後に同じ保護routeへ再アクセスしてもsessionを再利用しない | Desktop Chrome / 専用actor | 実装済み | `e2e/scenarios/auth-logout.test.ts` |
 | `E2E-SETUP-01` | Clerk認証、frontend、Convexを接続し、`/dashboard`からプロモーションコード空欄で1組織、1店舗、管理者本人、2か月のTrialを作る | Desktop Chrome / core E2E | 実装済み | `e2e/scenarios/manager-setup.test.ts` |
 | `E2E-STAFF-01` | 新appの全店舗表示から対象店舗を選んでスタッフを削除し、同じメールアドレスを管理者手入力で削除履歴の特別確認なしに再追加して、reload後も新しいスタッフを表示する | Desktop Chrome / core E2E。個人情報を含むartifactは保存しない | 実装済み。Preview実行未確認 | `e2e/pages/AppStaffPage.ts`、`e2e/pages/StaffLifecyclePage.ts`、`e2e/scenarios/staff-lifecycle.test.ts` |
-| `E2E-SHIFT-01` | `/shifts`の「すべて」表示から対象店舗を選んで募集し、店舗名付きカードと共通ヘッダー付きシフト表を経て、匿名staff提出、管理者確定、別匿名context閲覧を実接続する | Desktop Chrome / core E2E。Dashboard固定店舗のStep省略と確認表示はStorybook Behaviorが主担当 | 実装済み。Preview実行未確認 | `e2e/pages/AppShiftsPage.ts`、`e2e/scenarios/first-shift-delivery.test.ts`、`src/components/features/CreateRecruitmentForm/index.stories.tsx` |
+| `E2E-SHIFT-01` | `/shifts`の「すべて」から店舗を選んで募集し、3名のうち2名が別々の提出リンクから同じ日に異なる時刻を希望する。2人目は前週の希望を適用してから時刻を変更する。管理者は店舗名付きカードからシフト表を開き、提出した時刻を本人の行で確かめ、2人目の開始時刻だけを調整して確定する。別のセッションで閲覧リンクを開き、未提出者の空欄を含め、3名の1週間の勤務を照合する | Desktop Chrome / core E2E。開始時刻の調整には狭い画面の編集欄を使う。Dashboard固定店舗のStep省略と確認表示はStorybook Behaviorが主担当 | 実装済み。Preview実行未確認 | `e2e/pages/AppShiftsPage.ts`、`e2e/pages/StaffSubmitPage.ts`、`e2e/pages/ShiftBoardPage.ts`、`e2e/pages/ShiftFormCells.ts`、`e2e/scenarios/first-shift-delivery.test.ts`、`src/components/features/CreateRecruitmentForm/index.stories.tsx` |
 | `E2E-EXPORT-01` | 3名のスタッフがいる店舗で、未保存の勤務を管理者のシフト表から別タブへ渡し、帳票とCSVの中身が、勤務を入れた本人の行と日付だけに出ることを確認する。PDF・Excelの実downloadとreloadを接続し、「CSV」を選んでCSVを実downloadする | Desktop Chrome / core E2E（`@shift-export`で対象指定可能）、通知配送抑止、trace・screenshot・video off | 2026-09-05にローカル `dev:fortunate-mallard-809` で成功。旧契約では全員非出勤として保存したシフトを検証。2026-09-08の未保存勤務・元タブ終了・復元契約は検証結果を別記する。既存Viteを使い、再起動・新規サーバー起動なし | `e2e/scenarios/shift-export.test.ts`、`e2e/pages/ShiftExportPage.ts` |
 | `E2E-EXPORT-02` | 匿名の出力URL直入力を帳票へ通さず、ログインの復帰先へ保持する | Desktop Chrome / core E2E（`@shift-export`で対象指定可能） | 2026-09-05に既存のローカル開発サーバーで成功。ログイン誘導と復帰先の保持を確認 | `e2e/scenarios/shift-export.test.ts` |
 | `E2E-TENANT-01` | 同じmanagerが二組織を往復し、選択店舗の表示を混ぜない | Desktop Chrome / E2E Preview | 実装済み | `e2e/scenarios/tenant-switching.test.ts` |
@@ -247,7 +249,7 @@ E2Eは代表CTAとのbrowser接続だけを守り、対象集合、channel、件
 | `E2E-STAFFING-03` | 設定ページで足したポジションを、シフト表のセルのメニューで選んで勤務を入れ、下書き保存と再読込のあともそのポジションで表示する。確定すると、別の匿名contextで開いたスタッフ向けの確定シフトにも、そのポジションで表示する（`E2E-STAFFING-01`を2026-12-09に統合） | Desktop Chrome / core E2E、trace・screenshot・video off。確定した時点のポジションを残す扱いと、確定通知の文面はFunction TestとScenario Testが主担当 | 2026-11-23にローカル `dev:fortunate-mallard-809` で成功。Preview実行未確認 | `e2e/scenarios/shift-setup-delivery.test.ts`、`e2e/pages/ShiftSetupPage.ts`、`e2e/pages/ShiftFormCells.ts` |
 | `E2E-STAFFING-04` | 設定ページでスタッフを担当外にしたポジションへ勤務を入れると、日付選択のシフト表のセルが「担当外のポジション」を確認事項として知らせる | Desktop Chrome / core E2E。スキルの保存の検証、確認事項の優先順、見習いだけの時間帯はFunction TestとLogic Testが主担当 | 2026-11-23にローカル `dev:fortunate-mallard-809` で成功。Preview実行未確認 | `e2e/scenarios/shift-setup.test.ts`、`e2e/pages/ShiftSetupPage.ts`、`e2e/pages/ShiftFormCells.ts` |
 | `E2E-ORDER-01` | スタッフのページで3名を並べ替えると、シフト表がその順で開く。3名に別々の日とポジションの勤務を入れて下書きを保存し、もう一度並べ替えても、勤務は入れた本人の行に残る。確定後は別の匿名contextで開いた確定シフトと、出力のシフト表・CSVにも、新しい順で本人の勤務を表示する | Desktop Chrome / core E2E（`@shift-export`で対象指定可能）、通知配送抑止、trace・screenshot・video off。並び順の保存の検証、画面ごとの並びの決まり、帳票への変換はFunction Test、Scenario Test、Logic Testが主担当 | 2026-12-09にローカル `dev:fortunate-mallard-809` で成功。Preview実行未確認 | `e2e/scenarios/staff-order-shift-integrity.test.ts`、`e2e/pages/AppStaffPage.ts`、`e2e/pages/ShiftFormCells.ts`、`e2e/pages/ShiftExportPage.ts`、`convex/testing.ts` |
-| `E2E-AUTOCREATE-01` | 設定ページで入れた必要人数と、スタッフが提出済みの希望から、くわしく表示で勤務を自動で作り、下書き保存と再読込のあとも残る。表示をシンプルへ切り替えると確認が出て、切り替えると下書きの勤務が消え、くわしくへ戻しても再読込しても戻らない | Desktop Chrome / core E2E。誰を選ぶか、不足の扱い、休憩、集計の認可はConvexの純粋処理のテストとFunction Testが主担当。切り替えで消す勤務の範囲はFunction Test、確認の表示と取り消しはBehaviorが主担当 | 2026-11-27にローカル `dev:fortunate-mallard-809` で成功（表示の切り替えを足したあと）。Preview実行未確認 | `e2e/scenarios/shift-auto-create.test.ts`、`e2e/pages/ShiftBoardPage.ts`、`e2e/pages/ShiftSetupPage.ts` |
+| `E2E-AUTOCREATE-01` | 4名のうち3名が希望日を提出する。設定ページでホールとキッチンの必要人数を各1名にし、2名にそれぞれ担当外のポジションを設定する。「くわしく」で勤務を自動作成した直後と下書きを保存して再読込したあとに、月〜水の担当者とポジションが希望とスキルに合い、未提出者と希望のない日に勤務がないことを確かめる。「シンプル」への切り替えを承認すると下書きが消え、「くわしく」へ戻して再読込しても勤務は戻らない | Desktop Chrome / core E2E。候補の優先順位、不足の扱い、休憩、集計の認可はConvexの純粋処理のテストとFunction Testが主担当。切り替えで消す勤務の範囲はFunction Test、確認の表示と取り消しはBehaviorが主担当 | 実装済み。Preview実行未確認 | `e2e/scenarios/shift-auto-create.test.ts`、`e2e/pages/ShiftBoardPage.ts`、`e2e/pages/ShiftFormCells.ts`、`e2e/pages/ShiftSetupPage.ts` |
 | `E2E-MOBILE-02` | Mobile Chromeの日別シフト表で割り当てて確定し、再読込後も保持される | Mobile Chrome / core E2E | 2026-09-24にローカルで成功。Preview実行未確認 | `e2e/scenarios/shift-board.mobile.test.ts` |
 | `E2E-MOBILE-03` | Mobile Chromeの時間指定のくわしく表示で、編集シートから勤務と休憩を入れて確定すると、別の匿名contextで開いたスタッフ向けの確定シフトに、休憩の時刻を表示する | Mobile Chrome / core E2E、trace・screenshot・video off。店舗の表示（くわしく）はseedで前提にする。休憩を入れられる位置、勤務時間からの差し引き、再通知の対象はLogic TestとFunction Testが主担当 | 2026-11-23にローカル `dev:fortunate-mallard-809` で成功。Preview実行未確認 | `e2e/scenarios/shift-board.mobile.test.ts`、`e2e/pages/ShiftBoardPage.ts`、`e2e/pages/StaffViewPage.ts` |
 | `DEPLOY-SMOKE-HTTP-01` | Previewで代表公開route、slash URL、CSR shell、未知URL 404が実配信される | Deployed Smoke / Preview URL | 実装済み。実Preview未実行 | `e2e/scenarios/deployed-smoke.test.ts`、`scripts/assertDeployedSmokeResults.mjs` |
@@ -357,7 +359,7 @@ Mobile VRTはviewport指定だけでなく`vrt-mobile1`または`vrt-mobile2` ta
 | `HTTP-CONTACT-01`のreplay | 一部 | 同一`requestId`を一処理意図として抑止するか、ResendとSlackへ安定idempotencyを与えるか | 期待契約確定後にHTTP FunctionまたはScenarioへ外部副作用件数を追加する |
 | `SETUP-ORGANIZATION-01`の事前照合 | 一部 | 認証済みpublic mutationの直接呼出しにも有効なserver-side quotaと拒否時副作用0を実装する | rate limitのFunction Testを追加し、frontendの10回・10分制限だけを安全境界にしない |
 | `AI-SHIFT-DRAFT-01` | 未決 | 実装済みの`SHIFT-AUTOCREATE-AI-01`を、業務要件の有料機能「AIシフトたたき台作成」として扱うか。扱う場合は、Freeと上限超過での拒否を決める | 要件判断後に、プランごとの許可と拒否時副作用0のFunction Testを追加するか、業務要件と機能概要の「未実装」の記述を改める |
-| `E2E-SHIFT-01`〜`E2E-SHIFT-05`、`E2E-STAFFING-03`、`E2E-MOBILE-02`、`E2E-MOBILE-03`のseed | 一部 | これらのシフト導線は、seedのスタッフが管理者本人の1人だけである。画面の行と保存先が本人と一致することは、3名のseedで通す`E2E-ORDER-01`と`E2E-EXPORT-01`が確かめる。変更のないスタッフへ再通知しないことは`convex/_scenario/notificationIsolation.test.ts`が確かめる。残りの導線も複数スタッフにするか | seedへスタッフを足し、`E2E-SHIFT-05`を2人で通す。契約数は増やさない |
+| `E2E-SHIFT-02`〜`E2E-SHIFT-05`、`E2E-STAFFING-03`、`E2E-MOBILE-02`、`E2E-MOBILE-03`のseed | 一部 | これらのシフト導線では、スタッフが管理者本人の1名だけである。勤務が本人の行に残ることは`E2E-SHIFT-01`、`E2E-AUTOCREATE-01`、`E2E-ORDER-01`、`E2E-EXPORT-01`で確かめる。変更のないスタッフへ再通知しないことは`convex/_scenario/notificationIsolation.test.ts`で確かめる。残りの導線も複数スタッフにするか | seedへスタッフを足し、`E2E-SHIFT-05`を2人で通す。契約数は増やさない |
 | `SHIFT-BOARD-DRAFT-01`の同時編集 | 未決 | 同じ募集の下書きを2つの画面から保存すると、後の保存が全体を置き換える。`expectedEditVersion`は募集条件の変更だけを検知する。現状を仕様とするか、保存時に検知して再読み込みを求めるか | 製品判断後に、仕様とする場合は機能文書へ記載し、検知する場合は古い画面からの保存を拒否するFunction Testを追加する |
 | 利用箇所のないpublic API | 一部 | `line.queries.getLinkStatusByShop`、`getQuotaStatus`を削除・internal化・互換維持のどれにするか | client利用箇所とrolling deploy終了条件を確認した変更で整理する |
 

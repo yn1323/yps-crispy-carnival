@@ -1,4 +1,5 @@
 import { expect, type Page } from "@playwright/test";
+import { formatDateWithWeekday } from "../helpers/date";
 
 const SHIFT_FORM_DATA_TIMEOUT = 20_000;
 
@@ -7,6 +8,24 @@ const escapeRegExp = (value: string): string => value.replace(/[.*+?^${}()|[\]\\
 /** 管理者のシフト表と、スタッフの確定シフト閲覧が共有するShiftFormのセル操作。 */
 export class ShiftFormCells {
   constructor(private page: Page) {}
+
+  /** 同じ週の見出しと各人の行を照合し、別の日の勤務や余分な勤務も検知する。 */
+  async expectTimeOverview(
+    dates: string[],
+    rows: Array<{ name: string; unsubmitted?: boolean; days: string[]; total: string }>,
+  ) {
+    await this.page.getByRole("tab", { name: "一覧", exact: true }).click();
+    const table = this.page.getByRole("table").filter({
+      has: this.page.getByRole("columnheader", { name: "スタッフ", exact: true }),
+    });
+    const headers = dates.map((date) => formatDateWithWeekday(date).replace(/[()]/g, ""));
+    await expect(table.getByRole("columnheader")).toHaveText(["スタッフ", ...headers, "計"]);
+    await expect(table.getByRole("row")).toHaveCount(rows.length + 1);
+    for (const { name, unsubmitted, days, total } of rows) {
+      const row = table.getByRole("row").filter({ has: this.page.getByText(name, { exact: true }) });
+      await expect(row.getByRole("cell")).toHaveText([unsubmitted ? `${name}未提出` : name, ...days, total]);
+    }
+  }
 
   async expectDateOnlyAssignment(staffName: string, dateLabel: string, assigned: boolean) {
     await expect(this.dateOnlyCell(staffName, dateLabel, assigned)).toBeVisible({

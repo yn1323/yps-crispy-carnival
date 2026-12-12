@@ -1,79 +1,102 @@
 import { test } from "../fixtures/e2eTest";
-import { getNextWeekDates } from "../helpers/date";
-import { assertNotificationDeliverySuppressed } from "../helpers/notificationProbe";
+import { formatDateWithWeekday, getNextWeekDates } from "../helpers/date";
 import { seedManagerScenario } from "../helpers/scenarioSeeds";
 import { AppShiftsPage } from "../pages/AppShiftsPage";
 import { ShiftBoardPage } from "../pages/ShiftBoardPage";
+import { ShiftFormCells } from "../pages/ShiftFormCells";
 import { ShiftSetupPage } from "../pages/ShiftSetupPage";
 
-type OpenRecruitmentSeed = {
+type AutoCreateSeed = {
   organizationId: string;
-  recruitmentId: string;
   shopId: string;
 };
 
-const SCENARIO_SHOP_NAME = "追加通知テスト店舗";
-const POSITION_NAME = "キッチン";
-const REQUIRED_COUNT = 1;
+const HALL = "ホール";
+const KITCHEN = "キッチン";
+
+// 月〜水は、希望した2名の片方しか入れないポジションがある。候補の優先順位に左右されない。
+const EXPECTED_SHIFTS = [
+  { name: "田中太郎", days: [HALL, HALL, null, null, null, null, null] },
+  { name: "佐藤花子", days: [KITCHEN, null, KITCHEN, null, null, null, null] },
+  { name: "鈴木一郎", days: [null, KITCHEN, HALL, null, null, null, null] },
+  { name: "高橋美咲", days: [null, null, null, null, null, null, null] },
+];
 
 // スタッフの氏名を表示するため、画面状態を保存し得るartifactを作らない。
 test.use({ trace: "off", screenshot: "off", video: "off" });
 
 test.describe("シフトの自動作成", { tag: ["@e2e-core"] }, () => {
-  // 設定ページの保存、シフト表の読み込み、自動作成、下書き保存と再読込を含む。近い契約の実測へ余裕を加えた失敗上限。
   test.setTimeout(90_000);
 
-  test("[E2E-AUTOCREATE-01] 設定ページで入れた必要人数と提出済みの希望から勤務を自動で作り、下書き保存と再読込のあとも残り、表示をシンプルへ切り替えると確認のあとで消える", async ({
+  test("[E2E-AUTOCREATE-01] 希望とスキルに合う勤務を自動作成し、下書きの再読込後も同じ人が同じポジションに入り、シンプルへの切り替えで勤務が消える", async ({
     page,
   }) => {
     const dates = getNextWeekDates();
-    const empty = `0/${REQUIRED_COUNT}`;
-    const filled = `${REQUIRED_COUNT}/${REQUIRED_COUNT}`;
-    const seed = seedManagerScenario<OpenRecruitmentSeed>("testing:seedOpenRecruitmentNotificationScenario", {
-      dates,
-      dateOnly: true,
-      shopDateOnly: true,
-      managerStaffSubmittedDates: true,
-    });
-    assertNotificationDeliverySuppressed(seed.shopId);
+    const labels = dates.dates.map(formatDateWithWeekday);
+    const seed = seedManagerScenario<AutoCreateSeed>("testing:seedAutoCreateScenario", { dates });
+    const shiftBoard = new ShiftBoardPage(page);
+    const cells = new ShiftFormCells(page);
 
-    await test.step("設定ページでポジションとテンプレートの必要人数を入れ、まとめて保存する", async () => {
+    const expectEmptyWeek = async () => {
+      for (const position of [HALL, KITCHEN]) {
+        await shiftBoard.expectStaffingCountDays(position, "0/1", labels.length);
+      }
+    };
+
+    const expectCreatedWeek = async () => {
+      for (const position of [HALL, KITCHEN]) {
+        await shiftBoard.expectStaffingCountDays(position, "1/1", 3);
+        await shiftBoard.expectStaffingCountDays(position, "0/1", labels.length - 3);
+      }
+      for (const { name, days } of EXPECTED_SHIFTS) {
+        for (const [index, label] of labels.entries()) {
+          const position = days[index];
+          if (position) await cells.expectDateOnlyPosition(name, label, position);
+          else await cells.expectDateOnlyAssignment(name, label, false);
+        }
+      }
+    };
+
+    await test.step("ホールとキッチンに各1名を設定し、1人目はホール専任、2人目はキッチン専任にする", async () => {
       const setupPage = new ShiftSetupPage(page);
       await setupPage.goto(seed.organizationId, seed.shopId);
-      await setupPage.addPositionDraft(POSITION_NAME);
-      await setupPage.createFirstDateOnlyTemplate([{ positionName: POSITION_NAME, count: REQUIRED_COUNT }]);
+      await setupPage.addPositionDraft(KITCHEN, { renameInitialPosition: HALL });
+      await setupPage.createFirstDateOnlyTemplate([
+        { positionName: HALL, count: 1 },
+        { positionName: KITCHEN, count: 1 },
+      ]);
+      await setupPage.markStaffPositionUnavailable("田中太郎", KITCHEN);
+      await setupPage.markStaffPositionUnavailable("佐藤花子", HALL);
       await setupPage.save();
     });
 
-    const appShifts = new AppShiftsPage(page);
-    const shiftBoard = new ShiftBoardPage(page);
-
-    await test.step("シフト表を開くと、どの日にも勤務がなく、必要人数に届いていない", async () => {
+    await test.step("自動作成前はどちらのポジションも全日空いている", async () => {
+      const appShifts = new AppShiftsPage(page);
+      const recruitment = { ...dates, shopName: "追加通知テスト店舗" };
       await appShifts.goto(seed.organizationId);
-      await appShifts.openRecruitment({ ...dates, shopName: SCENARIO_SHOP_NAME });
-      await shiftBoard.expectStaffingCountDays(POSITION_NAME, empty, dates.dates.length);
+      await appShifts.expectSubmissionCount(recruitment, 3, 4);
+      await appShifts.openRecruitment(recruitment);
+      await expectEmptyWeek();
     });
 
-    await test.step("希望シフトから自動で作ると、希望を出した全日に勤務が入り、下書きを保存できる", async () => {
+    await test.step("月〜水の希望者に担当できる勤務が入り、希望のない日と未提出者は空いたまま保存できる", async () => {
       await shiftBoard.autoCreateFromRequests();
-      await shiftBoard.expectStaffingCountDays(POSITION_NAME, filled, dates.dates.length);
-      await shiftBoard.expectStaffingCountDays(POSITION_NAME, empty, 0);
+      await expectCreatedWeek();
       await shiftBoard.saveDraft();
     });
 
-    await test.step("再読込しても、自動で作った勤務が残る", async () => {
+    await test.step("再読込しても日付、担当者、ポジションと人数が一致する", async () => {
       await page.reload();
-      await shiftBoard.expectStaffingCountDays(POSITION_NAME, filled, dates.dates.length);
-      await shiftBoard.expectStaffingCountDays(POSITION_NAME, empty, 0);
+      await expectCreatedWeek();
     });
 
-    await test.step("表示をシンプルへ切り替えると、確認のあとで下書きの勤務が消え、再読込しても戻らない", async () => {
+    await test.step("シンプルへ切り替えて下書きを消すと、くわしくへ戻して再読込しても勤務は戻らない", async () => {
       await shiftBoard.switchToSimpleModeDiscardingDrafts();
-      // シンプルは希望から勤務の候補を作って見せるため、勤務が消えたことは、くわしくへ戻した人数で確かめる。
+      // シンプルは希望から勤務の候補を作って見せるため、くわしくへ戻して確かめる。
       await shiftBoard.switchToDetailMode();
-      await shiftBoard.expectStaffingCountDays(POSITION_NAME, empty, dates.dates.length);
+      await expectEmptyWeek();
       await page.reload();
-      await shiftBoard.expectStaffingCountDays(POSITION_NAME, empty, dates.dates.length);
+      await expectEmptyWeek();
     });
   });
 });

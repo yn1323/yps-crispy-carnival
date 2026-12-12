@@ -3,7 +3,7 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { getOrganizationInvitationSigningSecret, isDebugModeEnabled } from "./_lib/config";
-import { getReminderScheduledAt, getSubmitLinkCutoff } from "./_lib/dateFormat";
+import { addDays, getReminderScheduledAt, getSubmitLinkCutoff } from "./_lib/dateFormat";
 import {
   observedInternalMutation as internalMutation,
   observedInternalQuery as internalQuery,
@@ -1388,7 +1388,7 @@ async function createRecruitment(
   ctx: MutationCtx,
   args: {
     shopId: Id<"shops">;
-    dates: ScenarioDates;
+    dates: Pick<ScenarioDates, "periodStart" | "periodEnd" | "deadline">;
     status: "open" | "confirmed";
     shopClosedDates?: string[];
     submissionPattern?: Parameters<typeof normalizeSubmissionPattern>[0];
@@ -1511,8 +1511,6 @@ export const seedOpenRecruitmentNotificationScenario = internalMutation({
     shopDateOnly: v.optional(v.boolean()),
     // 店舗のシフト表を「くわしく」で開く。休憩など、くわしく表示でだけ入れられる内容の前提にする。
     shopDetailMode: v.optional(v.boolean()),
-    // 管理者自身のスタッフが、募集の全日に日付選択の希望を提出済みの状態にする。希望から勤務を作る操作の前提にする。
-    managerStaffSubmittedDates: v.optional(v.boolean()),
     managerLineState: v.optional(lineDeliveryStateValidator),
     managerLegalConsentState: v.optional(legalConsentStateValidator),
     managerStaffLegalConsentState: v.optional(legalConsentStateValidator),
@@ -1538,18 +1536,6 @@ export const seedOpenRecruitmentNotificationScenario = internalMutation({
       ...(args.dateOnly ? { submissionPattern: { kind: "dateOnly" as const } } : {}),
       reminderScheduledAt: getReminderScheduledAt(args.dates.deadline),
     });
-    if (args.managerStaffSubmittedDates) {
-      const submittedAt = Date.now();
-      const submissionId = await ctx.db.insert("shiftSubmissions", {
-        recruitmentId,
-        staffId: managerStaffId,
-        firstSubmittedAt: submittedAt,
-        submittedAt,
-      });
-      for (const date of args.dates.dates) {
-        await ctx.db.insert("shiftSubmissionDates", { submissionId, recruitmentId, staffId: managerStaffId, date });
-      }
-    }
     await setStaffLineDeliveryState(ctx, {
       staffId: managerStaffId,
       shopId,
@@ -1557,6 +1543,105 @@ export const seedOpenRecruitmentNotificationScenario = internalMutation({
     });
 
     return { organizationId, shopId, recruitmentId, staffId: managerStaffId };
+  },
+});
+
+async function addShiftScenarioStaff(
+  ctx: MutationCtx,
+  { organizationId, shopId }: { organizationId: Id<"organizations">; shopId: Id<"shops"> },
+  name: string,
+) {
+  const email = `e2e-shift-${generateUUID()}@example.test`;
+  const { staffId } = await createScenarioStaff(ctx, { organizationId, shopId, name, email });
+  await seedLegalConsentState(ctx, { audience: "staff", shopId, staffId });
+  return { staffId, email };
+}
+
+async function createScenarioSubmission(ctx: MutationCtx, recruitmentId: Id<"recruitments">, staffId: Id<"staffs">) {
+  const submittedAt = Date.now();
+  const submissionId = await ctx.db.insert("shiftSubmissions", {
+    recruitmentId,
+    staffId,
+    firstSubmittedAt: submittedAt,
+    submittedAt,
+  });
+  return { submissionId, recruitmentId, staffId };
+}
+
+/** 前週に希望を出したのは佐藤だけ。今週の募集、2人の提出、勤務の調整と確定は画面で行う。 */
+export const seedTimeShiftDeliveryScenario = internalMutation({
+  args: {
+    managerAuthTokenIdentifier: v.string(),
+    managerEmail: v.string(),
+    periodStart: v.string(),
+  },
+  returns: v.object({ shopId: v.id("shops"), satoEmail: v.string() }),
+  handler: async (ctx, args) => {
+    const shop = await createManagerScenario(ctx, {
+      managerAuthTokenIdentifier: args.managerAuthTokenIdentifier,
+      managerEmail: args.managerEmail,
+      shopName: "通知募集テスト店舗",
+    });
+    const sato = await addShiftScenarioStaff(ctx, shop, "佐藤花子");
+    await addShiftScenarioStaff(ctx, shop, "鈴木一郎");
+    const previousMonday = addDays(args.periodStart, -7);
+    const recruitmentId = await createRecruitment(ctx, {
+      shopId: shop.shopId,
+      dates: {
+        periodStart: previousMonday,
+        periodEnd: addDays(previousMonday, 6),
+        deadline: addDays(previousMonday, -1),
+      },
+      status: "confirmed",
+    });
+    const submission = await createScenarioSubmission(ctx, recruitmentId, sato.staffId);
+    await ctx.db.insert("shiftSubmissionSlots", {
+      ...submission,
+      date: previousMonday,
+      startTime: "10:00",
+      endTime: "18:00",
+    });
+    return { shopId: shop.shopId, satoEmail: sato.email };
+  },
+});
+
+/** 月〜水は毎日2名ずつ希望者が異なり、木曜以降は希望者なし。高橋は未提出のままにする。 */
+export const seedAutoCreateScenario = internalMutation({
+  args: {
+    managerAuthTokenIdentifier: v.string(),
+    managerEmail: v.string(),
+    dates: scenarioDatesValidator,
+  },
+  returns: v.object({ organizationId: v.id("organizations"), shopId: v.id("shops") }),
+  handler: async (ctx, args) => {
+    const shop = await createManagerScenario(ctx, {
+      managerAuthTokenIdentifier: args.managerAuthTokenIdentifier,
+      managerEmail: args.managerEmail,
+      shopName: "追加通知テスト店舗",
+    });
+    const { organizationId, shopId, managerStaffId } = shop;
+    const sato = await addShiftScenarioStaff(ctx, shop, "佐藤花子");
+    const suzuki = await addShiftScenarioStaff(ctx, shop, "鈴木一郎");
+    await addShiftScenarioStaff(ctx, shop, "高橋美咲");
+    await ctx.db.patch(shopId, { submissionPattern: { kind: "dateOnly" } });
+    const recruitmentId = await createRecruitment(ctx, {
+      shopId,
+      dates: args.dates,
+      status: "open",
+      submissionPattern: { kind: "dateOnly" },
+    });
+    const [monday, tuesday, wednesday] = args.dates.dates;
+    for (const [staffId, days] of [
+      [managerStaffId, [monday, tuesday]],
+      [sato.staffId, [monday, wednesday]],
+      [suzuki.staffId, [tuesday, wednesday]],
+    ] as const) {
+      const submission = await createScenarioSubmission(ctx, recruitmentId, staffId);
+      for (const date of days) {
+        await ctx.db.insert("shiftSubmissionDates", { ...submission, date });
+      }
+    }
+    return { organizationId, shopId };
   },
 });
 

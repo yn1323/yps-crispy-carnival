@@ -60,6 +60,13 @@ describe("E2E testing helpers", () => {
         managerAuthTokenIdentifier: "issuer|disabled-staff-lifecycle",
       }),
     ).rejects.toThrow("E2E testing helpers are disabled for this deployment.");
+    const shiftOwner = { managerAuthTokenIdentifier: "issuer|disabled-shift", managerEmail: "shift@example.test" };
+    await expect(
+      t.mutation(internal.testing.seedTimeShiftDeliveryScenario, { ...shiftOwner, periodStart: DATES.periodStart }),
+    ).rejects.toThrowError("E2E testing helpers are disabled for this deployment.");
+    await expect(
+      t.mutation(internal.testing.seedAutoCreateScenario, { ...shiftOwner, dates: DATES }),
+    ).rejects.toThrowError("E2E testing helpers are disabled for this deployment.");
     await expect(
       t.mutation(internal.testing.seedManagerLifecycleScenario, {
         managerAuthTokenIdentifier: "issuer|disabled-manager-lifecycle-a",
