@@ -1622,7 +1622,8 @@ export const seedAutoCreateScenario = internalMutation({
     const { organizationId, shopId, managerStaffId } = shop;
     const sato = await addShiftScenarioStaff(ctx, shop, "佐藤花子");
     const suzuki = await addShiftScenarioStaff(ctx, shop, "鈴木一郎");
-    await addShiftScenarioStaff(ctx, shop, "高橋美咲");
+    const takahashi = await addShiftScenarioStaff(ctx, shop, "高橋美咲");
+    const shiftTargetStaffIds = [managerStaffId, sato.staffId, suzuki.staffId, takahashi.staffId];
     await ctx.db.patch(shopId, { submissionPattern: { kind: "dateOnly" } });
     const recruitmentId = await createRecruitment(ctx, {
       shopId,
@@ -1631,16 +1632,25 @@ export const seedAutoCreateScenario = internalMutation({
       submissionPattern: { kind: "dateOnly" },
     });
     const [monday, tuesday, wednesday] = args.dates.dates;
-    for (const [staffId, days] of [
+    const submitters = [
       [managerStaffId, [monday, tuesday]],
       [sato.staffId, [monday, wednesday]],
       [suzuki.staffId, [tuesday, wednesday]],
-    ] as const) {
+    ] as const;
+    for (const [staffId, days] of submitters) {
       const submission = await createScenarioSubmission(ctx, recruitmentId, staffId);
       for (const date of days) {
         await ctx.db.insert("shiftSubmissionDates", { ...submission, date });
       }
     }
+    // 画面から提出したときと同じく、提出数の集計を持たせる。集計がないと、全店舗表示は提出を1件までしか数えない。
+    await ctx.db.insert("recruitmentStats", {
+      recruitmentId,
+      shopId,
+      submittedCount: submitters.length,
+      activeStaffCountSnapshot: shiftTargetStaffIds.length,
+      updatedAt: Date.now(),
+    });
     return { organizationId, shopId };
   },
 });
