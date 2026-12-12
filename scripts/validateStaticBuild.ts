@@ -315,7 +315,7 @@ function assertPublicHtml(route: string, html: string): void {
   assert(emotionCssBytes >= 5_000, `${route} has suspiciously little Emotion SSR CSS (${emotionCssBytes} bytes)`);
   assert(
     /<script\b(?=[^>]*\btype=["']module["'])(?=[^>]*\bsrc=["']\/[^"']+\.js["'])[^>]*>/i.test(html) &&
-      html.includes('id="$tsr-stream-barrier"'),
+      html.includes("/*$tsr-stream-boundary*/"),
     `${route} has no Start hydration payload`,
   );
   assertNoLoopbackUrls(route, html);
@@ -476,7 +476,7 @@ export async function validateStaticBuild(
   );
   assert(!findTag(shellHtml, "link", "rel", "canonical"), "shell must not contain a public canonical URL");
   // TOPのH1は文節ごとのspanに分かれるため、1つのspanに収まる文節で焼き込みを判定する。
-  assert(!/そのままシフト表に/.test(shellHtml), "shell contains baked TOP content");
+  assert(!/そのままシフトに/.test(shellHtml), "shell contains baked TOP content");
   assertNoBakedMeasurementScripts("_shell.html", shellHtml);
 
   const notFoundHtml = await readFile(notFoundPath, "utf8");

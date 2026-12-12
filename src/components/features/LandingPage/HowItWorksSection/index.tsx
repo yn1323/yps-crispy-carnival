@@ -1,5 +1,5 @@
 import { Box, Container, Flex, Heading, Icon, Image, SimpleGrid, Stack, Text, VStack } from "@chakra-ui/react";
-import { LuCheck, LuZap } from "react-icons/lu";
+import { LuBird, LuCheck } from "react-icons/lu";
 import confirmedShiftNoticeImage from "@/src/assets/screens/confirmed-shift-notice.webp";
 import shiftBoardSpImage from "@/src/assets/screens/shift-board-sp.webp";
 import staffRequestNoticeImage from "@/src/assets/screens/staff-request-notice.webp";
@@ -8,7 +8,6 @@ import { SectionHeading } from "../SectionHeading";
 
 type Step = {
   title: string;
-  body: string;
   automations: string[];
   imageSrc: string;
   imageAlt: string;
@@ -18,21 +17,18 @@ type Step = {
 const steps: Step[] = [
   {
     title: "シフトを募集する",
-    body: "シフト期間と提出期限を決めます",
-    automations: ["提出リンクがLINEやメールで届く", "提出期限の前日に未提出の人へ催促"],
+    automations: ["LINE、メールで提出を依頼", "未提出者には自動で催促"],
     imageSrc: staffRequestNoticeImage,
     imageAlt: "スタッフのスマートフォンに届いた、希望シフトの提出のお願い",
   },
   {
     title: "シフトを組む",
-    body: "希望を見ながら、スマホでも組めます",
-    automations: ["希望シフトがシフト表に並ぶ", "保存前に割り当てのミスをチェック"],
+    automations: ["スタッフの希望を見やすく表示", "希望からシフトを自動作成"],
     imageSrc: shiftBoardSpImage,
     imageAlt: "スマートフォンのシフト表で、1日分のスタッフの勤務を割り当てる画面",
   },
   {
     title: "シフトを確定する",
-    body: "確定後も変更できます",
     automations: ["確定シフトが一人ひとりに届く", "勤務が変わった人にだけお知らせ"],
     imageSrc: confirmedShiftNoticeImage,
     imageAlt: "スタッフのスマートフォンに届いた、確定シフトのお知らせ",
@@ -49,9 +45,9 @@ export const HowItWorksSection = () => (
   >
     <Container maxW="7xl">
       <VStack gap={3} textAlign="center">
-        <SectionHeading phrases={["毎月やることは", "3つだけ"]} textAlign="center" />
+        <SectionHeading phrases={["3ステップで", "シフトを作成"]} textAlign="center" />
         <Text color="gray.700" fontSize={{ base: "sm", md: "md" }} fontWeight="semibold" lineHeight="1.8">
-          スタッフへの連絡は自動で届きます
+          スタッフへの連絡も自動で
         </Text>
       </VStack>
 
@@ -87,22 +83,27 @@ const StepCard = ({ number, step }: { number: number; step: Step }) => (
     </Flex>
 
     <Flex direction="column" flex="1" gap={3} p={{ base: 5, md: 6 }}>
-      <Text color="teal.700" fontSize="sm" fontWeight="bold" lineHeight="1.4">
+      <Text color="teal.700" fontSize="sm" fontWeight="bold" lineHeight="1.4" textAlign="center">
         STEP {number}
       </Text>
-      <Heading as="h3" color="gray.950" fontSize={{ base: "xl", md: "2xl" }} lineHeight="1.4" letterSpacing="0">
+      <Heading
+        as="h3"
+        color="gray.950"
+        fontSize={{ base: "xl", md: "2xl" }}
+        lineHeight="1.4"
+        letterSpacing="0"
+        textAlign="center"
+      >
         {step.title}
       </Heading>
-      <Text color="gray.700" fontSize="sm" lineHeight="1.8">
-        {step.body}
-      </Text>
 
-      <Box mt="auto" pt={4} borderTopWidth="1px" borderColor="gray.100">
-        <Flex align="center" gap={1.5} color="teal.700" fontSize="xs" fontWeight="bold">
-          <Icon as={LuZap} boxSize={4} aria-hidden />
-          自動で行うこと
+      <Box mt="auto">
+        <Flex align="center" justify="center" gap={1.5} color="teal.700" fontSize="xs" fontWeight="bold">
+          <Icon as={LuBird} boxSize={4} aria-hidden />
+          シフトリにおまかせ！
         </Flex>
-        <Stack as="ul" gap={2} mt={2} listStyleType="none" p={0}>
+        {/* 行ごとに中央へ寄せるとチェックの位置がずれるため、一覧の塊を中央に置き、行頭はそろえる。 */}
+        <Stack as="ul" gap={2} mt={2} mx="auto" w="fit-content" listStyleType="none" p={0}>
           {step.automations.map((automation) => (
             <Flex as="li" key={automation} align="flex-start" gap={2} color="gray.900" fontSize="sm" lineHeight="1.6">
               <Icon as={LuCheck} boxSize={4} mt={0.5} color="teal.600" flexShrink={0} aria-hidden />

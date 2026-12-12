@@ -2,7 +2,6 @@ import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { todayJST } from "../_lib/dateFormat";
 import { generateUUID } from "../_lib/uuid";
-import { runInvitationAcceptance } from "../organizationInvitation/acceptanceActions";
 import type { ScenarioTest } from "./scenarioBuilders";
 
 type ManagerIdentity =
@@ -41,12 +40,29 @@ type ShiftAssignment = ShiftRequest & {
   staffId: Id<"staffs">;
   positionId?: Id<"positions">;
   optionId?: string;
+  breaks?: Array<{ startTime: string; endTime: string }>;
 };
 
 type ShiftSubmissionPattern =
   | { kind: "time"; startTime: string; endTime: string }
   | { kind: "dateOnly" }
   | { kind: "shiftType"; options: ShiftTypeOption[] };
+
+type DayRequirementsInput =
+  | { kind: "time"; bars: Array<{ positionId: Id<"positions">; startTime: string; endTime: string }> }
+  | {
+      kind: "shiftType";
+      options: Array<{ optionId: string; counts: Array<{ positionId: Id<"positions">; count: number }> }>;
+    }
+  | { kind: "dateOnly"; counts: Array<{ positionId: Id<"positions">; count: number }> };
+
+type DayTemplateInput = {
+  id?: Id<"shiftDayTemplates">;
+  name: string;
+  weekdays: Array<"sun" | "mon" | "tue" | "wed" | "thu" | "fri" | "sat">;
+  appliesToHolidays: boolean;
+  requirements: DayRequirementsInput;
+};
 
 type ShopSettingsInput = {
   shopName: string;
@@ -139,6 +155,23 @@ export function createScenario(t: ScenarioTest) {
             requestId: generateUUID(),
           });
         },
+        // 店舗設定の「店舗を削除」。
+        async deleteShop(shopId: Id<"shops">) {
+          return asManager.mutation(api.organization.mutations.deleteShop, {
+            shopId,
+            confirmShopId: shopId,
+            expectedOrganizationId: await getSelectedOrganizationId(),
+            requestId: generateUUID(),
+          });
+        },
+        // 「プランと支払い」の「支払いのお知らせ先」の変更。
+        async updateBillingEmail(email: string) {
+          return asManager.mutation(api.organizationBilling.mutations.updateBillingEmailForOrganization, {
+            organizationId: await getSelectedOrganizationId(),
+            email,
+            requestId: generateUUID(),
+          });
+        },
         async deleteOrganization() {
           const shopId = await getSelectedShopId();
           const organization = await t.run(async (ctx) => {
@@ -157,6 +190,16 @@ export function createScenario(t: ScenarioTest) {
         },
         async createRecruitment(args: RecruitmentInput) {
           return asManager.mutation(api.recruitment.mutations.createRecruitment, {
+            ...args,
+            shopClosedDates: args.shopClosedDates ?? [],
+            ...(await getSelectedManagerScope()),
+          });
+        },
+        // シフト募集の編集（期間、提出期限、休業日）。
+        async updateRecruitment(
+          args: RecruitmentInput & { recruitmentId: Id<"recruitments">; expectedEditVersion: number },
+        ) {
+          return asManager.mutation(api.recruitment.mutations.updateRecruitment, {
             ...args,
             shopClosedDates: args.shopClosedDates ?? [],
             ...(await getSelectedManagerScope()),
@@ -184,6 +227,49 @@ export function createScenario(t: ScenarioTest) {
           });
           return result.staffIds;
         },
+        // スタッフのページで、行をドラッグして並べ替える前に読む、いまの並び順。
+        async getStaffOrderEditor() {
+          return asManager.query(api.appOrganization.staffOrderQueries.getOrganizationStaffOrderEditor, {
+            organizationId: await getSelectedOrganizationId(),
+          });
+        },
+        // スタッフのページで、行をドラッグして並べ替えたときの保存。
+        async saveStaffOrder(args: { orderedPersonIds: Id<"organizationPeople">[]; expectedOrderFingerprint: string }) {
+          return asManager.mutation(api.appOrganization.staffOrderMutations.saveOrganizationStaffOrder, {
+            organizationId: await getSelectedOrganizationId(),
+            ...args,
+          });
+        },
+        // スタッフ詳細の「組織から削除」。確認に出した勤務の件数と一緒に送る。
+        async removePersonFromOrganization(personId: Id<"organizationPeople">) {
+          const scope = await getSelectedManagerScope();
+          const detail = await asManager.query(api.organization.userDetailQueries.getUserDetail, {
+            ...scope,
+            personId,
+            now: Date.now(),
+          });
+          return asManager.mutation(api.organization.mutations.removePersonFromOrganization, {
+            ...scope,
+            personId,
+            requestId: generateUUID(),
+            ...(detail?.removalPreview.kind === "ready"
+              ? {
+                  removalPreview: {
+                    assignmentCount: detail.removalPreview.assignmentCount,
+                    fingerprint: detail.removalPreview.fingerprint,
+                  },
+                }
+              : {}),
+          });
+        },
+        // スタッフ追加の「組織から探して追加する」。
+        async addOrganizationPeopleToShop(personIds: Id<"organizationPeople">[]) {
+          return asManager.mutation(api.staff.mutations.addOrganizationPeopleToShop, {
+            personIds,
+            requestId: generateUUID(),
+            ...(await getSelectedManagerScope()),
+          });
+        },
         async inviteStaffAsManager(staffId: Id<"staffs">) {
           const staff = await t.run((ctx) => ctx.db.get(staffId));
           if (
@@ -207,24 +293,8 @@ export function createScenario(t: ScenarioTest) {
             requestId: generateUUID(),
           });
         },
-        acceptManagerInvitation(token: string, verifiedEmails: ReadonlySet<string>) {
-          return asManager.action(
-            async (ctx) =>
-              await runInvitationAcceptance(
-                ctx,
-                {
-                  assertReady: async () => undefined,
-                  getVerifiedEmails: async () => verifiedEmails,
-                },
-                {
-                  appOrigin: "https://app.example.test",
-                  secretKey: "sk_test_scenario",
-                  publishableKey: "pk_test_scenario",
-                  expectedIssuer: "https://convex.test",
-                },
-                token,
-              ),
-          );
+        acceptManagerInvitation(token: string) {
+          return asManager.action(api.organizationInvitation.acceptanceActions.accept, { token });
         },
         async removeManagerRole(personId: Id<"organizationPeople">) {
           return asManager.mutation(api.organization.mutations.removeManagerRoleForOrganization, {
@@ -274,6 +344,27 @@ export function createScenario(t: ScenarioTest) {
             ...(await getSelectedManagerScope()),
           });
         },
+        // 要対応の「送れなかった通知」の一覧。
+        async listOpenNotificationFailures(paginationOpts = { numItems: 20, cursor: null as string | null }) {
+          return asManager.query(api.notificationOutbox.queries.listOpenFailures, {
+            paginationOpts,
+            ...(await getSelectedManagerScope()),
+          });
+        },
+        // 「送れなかった通知」の「再送する」。
+        async resendNotificationFailure(failureId: Id<"notificationFailureInbox">) {
+          return asManager.mutation(api.notificationOutbox.mutations.resendFailure, {
+            failureId,
+            ...(await getSelectedManagerScope()),
+          });
+        },
+        // 「送れなかった通知」の「破棄」。
+        async dismissNotificationFailure(failureId: Id<"notificationFailureInbox">) {
+          return asManager.mutation(api.notificationOutbox.mutations.resolveFailure, {
+            failureId,
+            ...(await getSelectedManagerScope()),
+          });
+        },
         async removePersonFromShop(staffId: Id<"staffs">) {
           return asManager.mutation(api.organization.mutations.removePersonFromShop, {
             staffId,
@@ -288,7 +379,11 @@ export function createScenario(t: ScenarioTest) {
             ...(await getSelectedManagerScope()),
           });
         },
-        async saveShiftAssignments(args: { recruitmentId: Id<"recruitments">; assignments: ShiftAssignment[] }) {
+        async saveShiftAssignments(args: {
+          recruitmentId: Id<"recruitments">;
+          assignments: ShiftAssignment[];
+          isDetailMode?: boolean;
+        }) {
           return asManager.mutation(api.shiftBoard.mutations.saveShiftAssignments, {
             ...args,
             ...(await getSelectedManagerScope()),
@@ -297,6 +392,28 @@ export function createScenario(t: ScenarioTest) {
         async confirmRecruitment(recruitmentId: Id<"recruitments">) {
           return asManager.mutation(api.shiftBoard.mutations.confirmRecruitment, {
             recruitmentId,
+            ...(await getSelectedManagerScope()),
+          });
+        },
+        // シフト表の「表示設定」の「シンプル / くわしく」の切り替え。
+        async switchShiftDetailMode(args: { recruitmentId: Id<"recruitments">; isDetailMode: boolean }) {
+          return asManager.mutation(api.shiftBoard.mutations.switchShiftDetailMode, {
+            ...args,
+            ...(await getSelectedManagerScope()),
+          });
+        },
+        // シフト表が、まだ通知していない変更を示すために読む、前回通知した勤務。
+        async getShiftConfirmationBaseline(recruitmentId: Id<"recruitments">) {
+          return asManager.query(api.shiftBoard.queries.getShiftConfirmationBaseline, {
+            recruitmentId,
+            ...(await getSelectedManagerScope()),
+          });
+        },
+        // 確定済みのシフト表の「変更を通知」に当たる。
+        async notifyShiftChanges(recruitmentId: Id<"recruitments">) {
+          return asManager.mutation(api.shiftBoard.mutations.confirmRecruitment, {
+            recruitmentId,
+            intent: "resend",
             ...(await getSelectedManagerScope()),
           });
         },
@@ -318,6 +435,16 @@ export function createScenario(t: ScenarioTest) {
             ...(await getSelectedManagerScope()),
           });
         },
+        // ダッシュボードの画面と同じく、並び順の状態を読んでからスタッフ一覧を読む。
+        async getDashboardStaffsInSavedOrder(paginationOpts = { numItems: 20, cursor: null as string | null }) {
+          const scope = await getSelectedManagerScope();
+          const orderScope = await asManager.query(api.dashboard.queries.getDashboardStaffOrderScope, scope);
+          return asManager.query(api.dashboard.queries.getDashboardStaffs, {
+            paginationOpts,
+            ...(orderScope.mode === "ordered" ? { orderRevision: orderScope.revision } : {}),
+            ...scope,
+          });
+        },
         async getDashboardRecruitments(paginationOpts = { numItems: 20, cursor: null as string | null }) {
           return asManager.query(api.dashboard.queries.getDashboardRecruitments, {
             paginationOpts,
@@ -337,6 +464,59 @@ export function createScenario(t: ScenarioTest) {
         async getShiftBoardDateNotes(recruitmentId: Id<"recruitments">) {
           return asManager.query(api.shiftBoard.queries.getShiftBoardDateNotes, {
             recruitmentId,
+            ...(await getSelectedManagerScope()),
+          });
+        },
+        async getShiftBoardStaffing(recruitmentId: Id<"recruitments">) {
+          return asManager.query(api.shiftBoard.queries.getShiftBoardStaffing, {
+            recruitmentId,
+            ...(await getSelectedManagerScope()),
+          });
+        },
+        async getShiftSetup() {
+          return asManager.query(api.shiftSetup.queries.getShiftSetup, await getSelectedManagerScope());
+        },
+        async savePositions(positions: Array<{ id?: Id<"positions">; name: string; color: string }>) {
+          return asManager.mutation(api.shiftSetup.mutations.savePositions, {
+            positions,
+            ...(await getSelectedManagerScope()),
+          });
+        },
+        // 必要人数設定の「3. スタッフのスキル」の「保存する」。
+        async saveStaffShiftProfiles(
+          profiles: Array<{
+            staffId: Id<"staffs">;
+            positionSkills: Array<{ positionId: Id<"positions">; level: "unavailable" | "newcomer" | "lead" }>;
+          }>,
+        ) {
+          return asManager.mutation(api.shiftSetup.mutations.saveStaffShiftProfiles, {
+            profiles,
+            ...(await getSelectedManagerScope()),
+          });
+        },
+        async saveDayTemplates(templates: DayTemplateInput[]) {
+          return asManager.mutation(api.shiftSetup.mutations.saveDayTemplates, {
+            templates,
+            ...(await getSelectedManagerScope()),
+          });
+        },
+        async applyDayTemplateToDates(args: {
+          recruitmentId: Id<"recruitments">;
+          dates: string[];
+          templateId: Id<"shiftDayTemplates"> | null;
+        }) {
+          return asManager.mutation(api.shiftSetup.mutations.applyDayTemplateToDates, {
+            ...args,
+            ...(await getSelectedManagerScope()),
+          });
+        },
+        async saveDayCustomRequirements(args: {
+          recruitmentId: Id<"recruitments">;
+          date: string;
+          requirements: DayRequirementsInput;
+        }) {
+          return asManager.mutation(api.shiftSetup.mutations.saveDayCustomRequirements, {
+            ...args,
             ...(await getSelectedManagerScope()),
           });
         },

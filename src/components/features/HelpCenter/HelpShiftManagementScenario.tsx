@@ -21,6 +21,7 @@ import createRecruitmentVideoUrl from "./assets/shift-management/create-recruitm
 import submitShiftPreferencesVideoUrl from "./assets/shift-management/submit-shift-preferences.mp4?url";
 import { ConfirmationNotificationExample } from "./ConfirmationNotificationExample";
 import { HelpAudienceBadge } from "./HelpAudienceBadge";
+import { HelpDemo } from "./HelpDemo";
 import { HelpSupport } from "./HelpSupport";
 import { SHIFT_MANAGEMENT_SCENARIO } from "./helpScenario";
 import type { HelpAudience } from "./helpTasks";
@@ -58,8 +59,8 @@ const SCENARIO_VIDEO_STEPS = {
   buildAndConfirm: [
     "シフト一覧から募集中のシフトを開き、日別画面でスタッフの希望時間を確認します。",
     "勤務枠をドラッグして、スタッフごとの勤務日と勤務時間を割り当てます。",
-    "すべての日を調整したら「シフトを確定して通知」を選択します。",
-    "確認画面で希望時間外や未提出スタッフへの割り当てを確認し、もう一度「シフトを確定して通知」を選択します。",
+    "すべての日を調整したら「確定」を選択します。",
+    "確認画面で希望時間外や未提出スタッフへの割り当てを確認し、「確定する」を選択します。",
   ],
 } satisfies Record<keyof typeof SCENARIO_VIDEOS, readonly string[]>;
 
@@ -86,6 +87,12 @@ export function HelpShiftManagementScenario() {
               <Text color="gray.700" lineHeight="1.8">
                 {SHIFT_MANAGEMENT_SCENARIO.description}
               </Text>
+              {/* 読みながら操作を試せるよう、体験デモのシンプル版を別タブで開く。 */}
+              <HelpDemo href="/demo/simple">
+                <Text color="gray.700" lineHeight="1.8">
+                  シフトの募集から確定までを体験できます。
+                </Text>
+              </HelpDemo>
             </Stack>
           </Stack>
         </Container>

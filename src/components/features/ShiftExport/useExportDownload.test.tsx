@@ -2,6 +2,7 @@
 
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { buildShiftCsvRows } from "./csv";
 import { createExportFixture } from "./fixtures";
 import { buildExportSchedule } from "./script";
 import { useExportDownload } from "./useExportDownload";
@@ -96,5 +97,71 @@ describe("useExportDownload", () => {
     });
     expect(result.current.error).toBeNull();
     expect(result.current.download?.format).toBe("pdf");
+  });
+  it("CSVを選んでいる間は、受け取った行からCSVを作って保存し、計測にcsvを送る", async () => {
+    const data = createExportFixture();
+    const schedule = buildExportSchedule(data, false, false, "daily");
+    const rows = buildShiftCsvRows(data);
+    const { result } = renderHook(() => useExportDownload(schedule, rows));
+    await act(async () => {
+      await result.current.generate("csv");
+    });
+    expect(exporters.pdf).not.toHaveBeenCalled();
+    expect(exporters.excel).not.toHaveBeenCalled();
+    const [[blob]] = vi.mocked(URL.createObjectURL).mock.calls as [[Blob]];
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    expect([...bytes.slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
+    expect(new TextDecoder().decode(bytes.slice(3))).toBe(
+      "日付,スタッフ名,開始,終了,休憩\r\n2026/08/01,田中 花子,09:00,17:00,\r\n",
+    );
+    // CSVは、前に選んでいた形の名前をファイル名に付けない。
+    expect(result.current.download).toMatchObject({
+      format: "csv",
+      fileName: "シフトリ駅前店_シフト表_2026-08-01_2026-08-31.csv",
+    });
+    expect(HTMLAnchorElement.prototype.click).toHaveBeenCalledTimes(1);
+    expect(measurement.trackProductEvent).toHaveBeenCalledExactlyOnceWith({ kind: "shift_export", format: "csv" });
+  });
+  it("CSVを選んでいないときにCSVを求められたら、保存せずに失敗の文を出す", async () => {
+    const schedule = buildExportSchedule(createExportFixture());
+    const { result } = renderHook(() => useExportDownload(schedule));
+    await act(async () => {
+      await result.current.generate("csv");
+    });
+    expect(result.current.error).toBe("ファイルを作成できませんでした。もう一度お試しください。");
+    expect(HTMLAnchorElement.prototype.click).not.toHaveBeenCalled();
+    expect(measurement.trackProductEvent).not.toHaveBeenCalled();
+  });
+  it.each([
+    ["CSVに切り替えた", null, "rows"],
+    ["CSVからほかの形に戻した", "rows", null],
+  ] as const)("%sとき、前の保存のリンクを消す", async (_, before, after) => {
+    const data = createExportFixture();
+    const schedule = buildExportSchedule(data);
+    const rows = buildShiftCsvRows(data);
+    const { result, rerender } = renderHook(({ csvRows }) => useExportDownload(schedule, csvRows), {
+      initialProps: { csvRows: before === "rows" ? rows : null },
+    });
+    await act(async () => {
+      await result.current.generate(before === "rows" ? "csv" : "pdf");
+    });
+    expect(result.current.download).not.toBeNull();
+    rerender({ csvRows: after === "rows" ? rows : null });
+    expect(result.current.download).toBeNull();
+    expect(URL.revokeObjectURL).toHaveBeenCalledTimes(1);
+  });
+  it("CSVに切り替えたとき、前の失敗の文を消す", async () => {
+    exporters.pdf.mockRejectedValueOnce(new Error("failed"));
+    const data = createExportFixture();
+    const schedule = buildExportSchedule(data);
+    const { result, rerender } = renderHook(({ csvRows }) => useExportDownload(schedule, csvRows), {
+      initialProps: { csvRows: null as ReturnType<typeof buildShiftCsvRows> | null },
+    });
+    await act(async () => {
+      await result.current.generate("pdf");
+    });
+    expect(result.current.error).not.toBeNull();
+    rerender({ csvRows: buildShiftCsvRows(data) });
+    expect(result.current.error).toBeNull();
   });
 });

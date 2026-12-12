@@ -362,11 +362,14 @@ export const MainEmailVerificationBackBehavior: Story = {
   parameters: { screenshot: { skip: true } },
   play: async () => {
     const body = within(document.body);
-    const verificationDialog = within(await body.findByRole("dialog", { name: "確認コードを入力" }));
+    const verificationDialogElement = await body.findByRole("dialog", { name: "確認コードを入力" });
+    const verificationDialog = within(verificationDialogElement);
     const backButton = verificationDialog.getByRole("button", { name: "戻る" });
     const verifyButton = verificationDialog.getByRole("button", { name: "決定する" });
 
     await expect(backButton.compareDocumentPosition(verifyButton)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    // Dialogが開いた直後の初期フォーカスが入る前に動かすと、後から初期フォーカスで上書きされる。
+    await waitFor(() => expect(verificationDialogElement.contains(document.activeElement)).toBe(true));
     backButton.focus();
     await userEvent.tab();
     await expect(verifyButton).toHaveFocus();

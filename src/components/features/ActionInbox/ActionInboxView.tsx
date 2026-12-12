@@ -16,10 +16,12 @@ import {
 } from "react-icons/lu";
 import { Button, type ButtonProps, IconButton } from "@/src/components/ui/Button";
 import { Empty } from "@/src/components/ui/Empty";
+import { trackProductEvent } from "@/src/lib/webMeasurement";
 import type {
   ActionInboxAction,
   ActionInboxActionContext,
   ActionInboxCategory,
+  ActionInboxGuidance,
   ActionInboxItem,
   ActionInboxItemCategory,
   ActionInboxMetadataItem,
@@ -381,7 +383,7 @@ function ActionCard({
           >
             {item.title}
           </Text>
-          {shouldShowRetryGuidance && <RetryGuidance />}
+          {item.guidance ? <CauseGuidance guidance={item.guidance} /> : shouldShowRetryGuidance && <RetryGuidance />}
         </Stack>
 
         <Metadata gridColumn="2" gridRow="3" values={item.metadata} />
@@ -428,6 +430,19 @@ function ActionCard({
   );
 }
 
+function CauseGuidance({ guidance }: { guidance: ActionInboxGuidance }) {
+  return (
+    <Box mt={1} mb={0.5} borderWidth="1px" borderColor="gray.200" bg="gray.50" borderRadius="md" px={3} py={2.5}>
+      <Text fontSize="sm" lineHeight="tall" color="gray.800">
+        {guidance.cause}
+      </Text>
+      <Text fontSize="xs" lineHeight="tall" color="gray.700">
+        {guidance.action}
+      </Text>
+    </Box>
+  );
+}
+
 function RetryGuidance() {
   return (
     <Text flex="1" minW={0} fontSize="xs" color="fg.muted" lineHeight="short">
@@ -436,6 +451,13 @@ function RetryGuidance() {
         href="/help/tasks/notifications"
         target="_blank"
         rel="noopener noreferrer"
+        onClick={() =>
+          trackProductEvent({
+            kind: "content_select",
+            contentType: "help_link",
+            contentId: "action_inbox_notifications",
+          })
+        }
         color="teal.700"
         textDecoration="underline"
       >

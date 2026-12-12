@@ -1,18 +1,27 @@
 import { convexTest } from "convex-test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
+import type { Id } from "../_generated/dataModel";
 import { resetResendEmailQueueForTest } from "../_lib/resend";
-import {
-  hasScheduledJob,
-  MANAGER_SUBJECT,
-  readScheduledFunctions,
-  SCENARIO_NOW,
-  scenarioDate,
-  seedStaff,
-} from "../_test/scenarioBuilders";
+import { deliverPendingNotifications, runDueScheduledFunctions } from "../_test/notificationScenario.test-helper";
+import { MANAGER_SUBJECT, SCENARIO_NOW, type ScenarioTest, scenarioDate, seedStaff } from "../_test/scenarioBuilders";
 import { createScenario } from "../_test/scenarioFixtures";
 import { getTestOrganizationId, seedManagerShop, seedOrganizationPersonLineLink, seedUser } from "../_test/seed";
 import { modules, schema } from "../_test/setup.test-helper";
+import {
+  STAFF_REGISTRATION_VERIFICATION_CODE_TTL_MS,
+  STAFF_REGISTRATION_VERIFICATION_RESEND_INTERVAL_MS,
+  STAFF_REGISTRATION_VERIFICATION_RETENTION_AFTER_EXPIRY_MS,
+} from "../constants";
+
+/** そのスタッフあてに作られた通知の種類を、名前の順で返す。 */
+async function listStaffNotificationContexts(t: ScenarioTest, staffId: Id<"staffs">) {
+  const jobs = await t.run(async (ctx) => await ctx.db.query("notificationOutbox").collect());
+  return jobs
+    .filter((job) => job.staffId === staffId)
+    .map((job) => job.notificationContext)
+    .sort();
+}
 
 describe("スタッフ参加QRシナリオ", () => {
   beforeEach(() => {
@@ -26,6 +35,8 @@ describe("スタッフ参加QRシナリオ", () => {
   });
 
   it("店舗QRから参加申請し、シフト担当者承認後にスタッフ一覧・法務同意・通知予約へ反映される", async () => {
+    // LINE連携の案内メールは、LINEログインの設定値がないと作られない。CIには値がないため、ここで仮の値を入れる。
+    vi.stubEnv("LINE_LOGIN_CHANNEL_ID", "test-line-channel");
     const t = convexTest(schema, modules);
     const scenario = createScenario(t);
     const asManager = scenario.manager(MANAGER_SUBJECT);
@@ -103,12 +114,12 @@ describe("スタッフ参加QRシナリオ", () => {
     );
     expect(consentState).toMatchObject({ method: "staff_registration" });
 
-    const scheduled = await readScheduledFunctions(t);
-    expect(hasScheduledJob(scheduled, "legal/actions:sendStaffConsentEmail", { staffId })).toBe(false);
-    expect(hasScheduledJob(scheduled, "line/actions:sendInviteEmail", { staffId })).toBe(true);
-    expect(
-      hasScheduledJob(scheduled, "notification/actions:sendOpenRecruitmentNotificationEmailsForStaff", { staffId }),
-    ).toBe(true);
+    // 承認で予約された案内を進める。申請のときに同意済みのため、同意のお願いは作られない。
+    await runDueScheduledFunctions(t);
+    await expect(listStaffNotificationContexts(t, staffId)).resolves.toEqual([
+      "line.sendInviteEmail",
+      "notification.sendOpenRecruitmentNotificationEmailsForStaff",
+    ]);
 
     await expect(
       t.query(internal.staffRegistration.notificationQueries.getOwnerDigestTargetForShop, {
@@ -231,6 +242,203 @@ describe("スタッフ参加QRシナリオ", () => {
     ]);
   });
 
+  it("確認コードを再送してから申請し、承認されたスタッフが、届いた提出リンクから同意の確認なしで希望を提出できる", async () => {
+    // LINE連携の案内メールは、LINEログインの設定値がないと作られない。CIには値がないため、ここで仮の値を入れる。
+    vi.stubEnv("LINE_LOGIN_CHANNEL_ID", "test-line-channel");
+    const origin = "https://shiftori.app";
+    vi.stubEnv("APP_URL", origin);
+    vi.stubEnv("STAFF_REGISTRATION_ALLOWED_ORIGINS", "");
+    vi.stubEnv("STAFF_REGISTRATION_TRUSTED_IP_HEADER", "");
+    vi.stubEnv("TURNSTILE_SECRET_KEY", "turnstile-secret");
+    vi.stubEnv("DEBUG_MODE", "false");
+    vi.stubEnv("DEBUG_NOTIFICATION_DELIVERY_MODE", "");
+    vi.stubEnv("RESEND_API_KEY", "resend-token");
+    resetResendEmailQueueForTest();
+    const sentEmails: Array<{ to: string; subject: string; html: string }> = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+        const url = input instanceof Request ? input.url : String(input);
+        if (!url.includes("api.resend.com")) {
+          return new Response(
+            JSON.stringify({ success: true, action: "staff_registration", hostname: "shiftori.app" }),
+            { status: 200, headers: { "content-type": "application/json" } },
+          );
+        }
+        const body = JSON.parse(String(init?.body)) as { to: string | string[]; subject: string; html: string };
+        sentEmails.push({ to: [body.to].flat().join(","), subject: body.subject, html: body.html });
+        return new Response(JSON.stringify({ id: `email_registration_${sentEmails.length}` }), { status: 200 });
+      }),
+    );
+    const t = convexTest(schema, modules);
+    const scenario = createScenario(t);
+    const asManager = scenario.manager(MANAGER_SUBJECT);
+    const staff = scenario.staff();
+
+    // Arrange: シフトを募集している店舗が、スタッフ参加のリンクを出している。
+    const { shopId } = await t.run(
+      async (ctx) =>
+        await seedManagerShop(ctx, {
+          subject: MANAGER_SUBJECT,
+          email: "join-manager@example.com",
+          shopName: "参加から提出までの店舗",
+        }),
+    );
+    const expectedOrganizationId = await getTestOrganizationId(t, shopId);
+    const recruitmentId = await asManager.createRecruitment({
+      periodStart: scenarioDate(7),
+      periodEnd: scenarioDate(13),
+      deadline: scenarioDate(3),
+    });
+    await runDueScheduledFunctions(t);
+    const manager = t.withIdentity({ subject: MANAGER_SUBJECT });
+    const link = await manager.mutation(api.staffRegistration.mutations.ensureShopRegistrationLink, {
+      expectedOrganizationId,
+      shopId,
+    });
+    const postJson = async (path: string, body: unknown) =>
+      await t.fetch(path, {
+        method: "POST",
+        headers: { origin, "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+    const codeIn = (subject: string | undefined) => /確認コード (\d{6})$/.exec(subject ?? "")?.[1];
+
+    // Act: 名前とメールアドレスを送って確認コードを受け取り、1分後に確認コードを再送する。
+    const started = await postJson("/staff-registration/verification/start", {
+      token: link.token,
+      name: "参加スタッフ",
+      email: "join-staff@example.com",
+      acceptedLegal: true,
+      requestId: "00000000-0000-4000-8000-000000000012",
+      turnstileToken: "turnstile-token",
+    });
+    expect(started.status).toBe(200);
+    const { verificationToken } = (await started.json()) as { verificationToken: string };
+    await vi.advanceTimersByTimeAsync(STAFF_REGISTRATION_VERIFICATION_RESEND_INTERVAL_MS);
+    const resent = await postJson("/staff-registration/verification/resend", { token: link.token, verificationToken });
+    expect(resent.status).toBe(200);
+    expect(sentEmails.map((email) => email.to)).toEqual(["join-staff@example.com", "join-staff@example.com"]);
+    const firstCode = codeIn(sentEmails[0]?.subject);
+    const resentCode = codeIn(sentEmails[1]?.subject);
+    if (!firstCode || !resentCode || firstCode === resentCode) throw new Error("verification codes are not distinct");
+
+    // Assert: 再送する前のコードでは申請にならず、再送したコードで申請になる。
+    const staleConfirm = await postJson("/staff-registration/verification/confirm", {
+      token: link.token,
+      verificationToken,
+      code: firstCode,
+    });
+    expect(staleConfirm.status).toBe(400);
+    await expect(staleConfirm.json()).resolves.toMatchObject({ code: "code_mismatch" });
+    await expect(
+      manager.query(api.staffRegistration.queries.getPendingRequests, { expectedOrganizationId, shopId }),
+    ).resolves.toEqual([]);
+    const confirmed = await postJson("/staff-registration/verification/confirm", {
+      token: link.token,
+      verificationToken,
+      code: resentCode,
+    });
+    expect(confirmed.status).toBe(200);
+    const pending = await manager.query(api.staffRegistration.queries.getPendingRequests, {
+      expectedOrganizationId,
+      shopId,
+    });
+    expect(pending.map((request) => ({ name: request.name, email: request.email }))).toEqual([
+      { name: "参加スタッフ", email: "join-staff@example.com" },
+    ]);
+
+    // Act: 管理者が申請を承認し、予約された案内を配送する。
+    sentEmails.length = 0;
+    const { staffId } = await manager.mutation(api.staffRegistration.mutations.approveRequest, {
+      requestId: pending[0]._id,
+      expectedOrganizationId,
+      shopId,
+    });
+    await runDueScheduledFunctions(t);
+    await deliverPendingNotifications(t);
+
+    // Assert: 承認されたスタッフにだけ、LINE連携の案内と募集中シフトの案内が1件ずつ届く。同意のお願いは届かない。
+    const outbox = await t.run(async (ctx) => await ctx.db.query("notificationOutbox").collect());
+    expect(
+      outbox
+        .map((job) => ({
+          staffId: job.staffId,
+          context: job.notificationContext,
+          to: job.payload.kind === "email" ? job.payload.to : null,
+          status: job.status,
+        }))
+        .sort((left, right) => String(left.context).localeCompare(String(right.context))),
+    ).toEqual([
+      { staffId, context: "line.sendInviteEmail", to: "join-staff@example.com", status: "sent" },
+      {
+        staffId,
+        context: "notification.sendOpenRecruitmentNotificationEmailsForStaff",
+        to: "join-staff@example.com",
+        status: "sent",
+      },
+    ]);
+
+    // Act: 届いた募集の案内のリンクから提出画面を開き、希望を提出する。
+    const submitTokens = [
+      ...new Set(
+        sentEmails.flatMap((email) =>
+          [...email.html.matchAll(/shifts\/submit\?token=([A-Za-z0-9_-]+)/g)].map((m) => m[1]),
+        ),
+      ),
+    ];
+    expect(submitTokens).toHaveLength(1);
+    const verified = await staff.verifyMagicLink(submitTokens[0] ?? "");
+    expect(verified).toMatchObject({ status: "ok", recruitmentId });
+    if (verified.status !== "ok") throw new Error("submit link was not accepted");
+    const page = await staff.getSubmissionPageData({ sessionToken: verified.sessionToken, recruitmentId });
+    expect(page).toMatchObject({
+      status: "ok",
+      data: { staffName: "参加スタッフ", hasSubmitted: false, legalConsentRequired: false },
+    });
+    await expect(
+      staff.submitShiftRequests({
+        sessionToken: verified.sessionToken,
+        recruitmentId,
+        submission: { kind: "time", requests: [{ date: scenarioDate(7), startTime: "10:00", endTime: "18:00" }] },
+      }),
+    ).resolves.toBeNull();
+
+    // Assert: 参加申請のときの同意が引き継がれ、同意し直さずに出した希望がシフト表に入る。
+    const board = await asManager.getShiftBoardData(recruitmentId);
+    expect(board?.staffs.map((entry) => ({ _id: entry._id, isSubmitted: entry.isSubmitted }))).toEqual([
+      { _id: staffId, isSubmitted: true },
+    ]);
+    expect(board?.requestedSlots).toEqual([{ staffId, date: scenarioDate(7), startTime: "10:00", endTime: "18:00" }]);
+
+    // Act: 別の人が確認コードを受け取ったまま入力せず、コードの期限から保管の時間が過ぎて、定期の削除が走る。
+    vi.setSystemTime(Date.now() + 60_000);
+    const abandoned = await postJson("/staff-registration/verification/start", {
+      token: link.token,
+      name: "入力しなかった人",
+      email: "join-abandoned@example.com",
+      acceptedLegal: true,
+      requestId: "00000000-0000-4000-8000-000000000013",
+      turnstileToken: "turnstile-token",
+    });
+    expect(abandoned.status).toBe(200);
+    const pendingVerifications = async () =>
+      (await t.run(async (ctx) => await ctx.db.query("staffRegistrationEmailVerifications").collect())).map(
+        (verification) => verification.emailNormalized,
+      );
+    await expect(pendingVerifications()).resolves.toEqual(["join-abandoned@example.com"]);
+    await vi.advanceTimersByTimeAsync(
+      STAFF_REGISTRATION_VERIFICATION_CODE_TTL_MS + STAFF_REGISTRATION_VERIFICATION_RETENTION_AFTER_EXPIRY_MS + 1,
+    );
+    await t.mutation(internal.staffRegistration.emailVerification.pruneExpired, {});
+
+    // Assert: 入力されなかった名前とメールアドレスは残らず、申請にもなっていない。
+    await expect(pendingVerifications()).resolves.toEqual([]);
+    await expect(
+      manager.query(api.staffRegistration.queries.getPendingRequests, { expectedOrganizationId, shopId }),
+    ).resolves.toEqual([]);
+  });
+
   it("登録リンクを再発行しても既存の承認待ち申請を承認でき、旧linkだけを無効化する", async () => {
     const t = convexTest(schema, modules);
     const seeded = await t.run(
@@ -305,16 +513,20 @@ describe("スタッフ参加QRシナリオ", () => {
         )
       ).flat(),
     );
-    expect(requests).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({ email: "before-rotation@example.com", status: "approved" }),
-        expect.objectContaining({ email: "after-rotation@example.com", status: "pending" }),
-      ]),
-    );
-    expect(requests.some((request) => request.email === "old-link-after-rotation@example.com")).toBe(false);
+    // 古いリンクからの申請（old-link-after-rotation@example.com）は、1件も残らない。
+    expect(
+      requests
+        .map(({ email, status }) => ({ email, status }))
+        .sort((left, right) => left.email.localeCompare(right.email)),
+    ).toEqual([
+      { email: "after-rotation@example.com", status: "pending" },
+      { email: "before-rotation@example.com", status: "approved" },
+    ]);
   });
 
   it("組織から削除済みの人物も通常のQR承認で新しいstaffだけを作り、旧履歴・認証・LINE連携を戻さない", async () => {
+    // LINE連携の案内メールは、LINEログインの設定値がないと作られない。CIには値がないため、ここで仮の値を入れる。
+    vi.stubEnv("LINE_LOGIN_CHANNEL_ID", "test-line-channel");
     const t = convexTest(schema, modules);
     const seeded = await t.run(async (ctx) => {
       const manager = await seedManagerShop(ctx, {
@@ -483,7 +695,6 @@ describe("スタッフ参加QRシナリオ", () => {
       oldStaff: await ctx.db.get(seeded.oldStaffId),
       person: await ctx.db.get(seeded.personId),
       request: await ctx.db.get(pending[0]._id),
-      scheduled: await ctx.db.system.query("_scheduled_functions").collect(),
       session: await ctx.db.get(seeded.sessionId),
     }));
     expect(state.person).toMatchObject({ status: "active", name: "再登録後の氏名" });
@@ -505,12 +716,9 @@ describe("スタッフ参加QRシナリオ", () => {
     expect(state.lineProviderUser?.isDeleted).toBe(true);
     expect(state.request).toMatchObject({ status: "approved", approvedStaffId: staffId });
     expect(state.consent).toMatchObject({ method: "staff_registration" });
-    expect(hasScheduledJob(state.scheduled, "line/actions:sendInviteEmail", { staffId })).toBe(true);
-    expect(
-      hasScheduledJob(state.scheduled, "notification/actions:sendOpenRecruitmentNotificationEmailsForStaff", {
-        staffId,
-      }),
-    ).toBe(true);
+    await runDueScheduledFunctions(t);
+    // 以前のLINE連携は戻さないため、新しいスタッフにはLINE連携の案内だけが作られる。募集中のシフトはなく、募集の案内は作られない。
+    await expect(listStaffNotificationContexts(t, staffId)).resolves.toEqual(["line.sendInviteEmail"]);
     expect(
       state.audits.filter((audit) => audit.action === "organization.staff_added" && audit.targetId === staffId),
     ).toHaveLength(1);

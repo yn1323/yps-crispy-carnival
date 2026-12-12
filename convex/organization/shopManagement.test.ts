@@ -61,7 +61,7 @@ async function seedAdditionalManager(
 }
 
 describe("organization shop management", () => {
-  it("店舗追加は上限確認後に初期ポジション・監査を作成し、旧店舗所属を再生成しない", async () => {
+  it("店舗追加は上限確認後に「シフト」と「勤務」の初期ポジション・監査を作成し、旧店舗所属を再生成しない", async () => {
     const t = convexTest(schema, modules);
     const ids = await t.run(async (ctx) => {
       const base = await seedOrganizationManagerShop(ctx, {
@@ -112,8 +112,14 @@ describe("organization shop management", () => {
       isDeleted: false,
     });
     expect(state.shop).not.toHaveProperty("operatingStatus");
-    expect(state.positions).toHaveLength(1);
-    expect(state.positions[0]).toMatchObject({ isDefault: true, isDeleted: false });
+    expect(
+      state.positions
+        .map(({ name, color, sortOrder, isDefault, isDeleted }) => ({ name, color, sortOrder, isDefault, isDeleted }))
+        .sort((left, right) => left.sortOrder - right.sortOrder),
+    ).toEqual([
+      { name: "シフト", color: "#60a5fa", sortOrder: 0, isDefault: true, isDeleted: false },
+      { name: "勤務", color: "#60a5fa", sortOrder: 1, isDefault: false, isDeleted: false },
+    ]);
     expect(state.memberships).toEqual([]);
     expect(state.audit).toMatchObject({ action: "organization.shop_added", targetId: created.shopId });
 

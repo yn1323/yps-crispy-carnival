@@ -10,6 +10,7 @@ import { normalizeEmail, requiredEmailSchema } from "../_lib/validation";
 import { SHOP_MANAGER_NOTIFICATION_RECIPIENT_SCAN_LIMIT } from "../constants";
 import { getOrganizationPersonLineState } from "../line/service";
 import { getResendDelayedFailureDeadline } from "../notificationOutbox/resendDelayedFailure";
+import { resendBounceReasonValidator } from "../notificationOutbox/schemas";
 import {
   deriveOrganizationBillingPolicy,
   ORGANIZATION_PLAN_LIMITS,
@@ -771,7 +772,7 @@ export async function getCanonicalOrganizationSettings(ctx: CanonicalOrganizatio
   const billingEmailDisabledReason =
     billingCapabilities.canUpdateBillingEmail || isComplimentary
       ? undefined
-      : (accessDisabledReason ?? "現在の契約状態では、請求先メールアドレスを変更できません。");
+      : (accessDisabledReason ?? "現在の契約状態では、支払いのお知らせ先を変更できません。");
   const billingCapabilityReasons = {
     ...(managePlanDisabledReason ? { managePlanDisabledReason } : {}),
     ...(paymentMethodDisabledReason ? { paymentMethodDisabledReason } : {}),
@@ -993,6 +994,8 @@ export const managerSettingsOverviewValidator = v.union(
         expiresAt: v.number(),
         canResend: v.boolean(),
         canRevoke: v.boolean(),
+        // 要対応のカードで使う。管理者設定ページの表示には使わない。
+        bounceReason: v.optional(resendBounceReasonValidator),
       }),
     ),
   }),
@@ -1281,6 +1284,10 @@ export async function getCanonicalManagerSettingsOverview(
           : deliveryFailure
             ? ("sendFailed" as const)
             : ("pending" as const);
+    const bounceReason =
+      status === "sendFailed" && outbox?.resendLastEventType === "email.bounced"
+        ? outbox.resendBounceReason
+        : undefined;
     invitations.push({
       invitationId: invitation._id,
       name: effectiveTargetPerson?.name ?? invitation.invitedName.trim(),
@@ -1289,6 +1296,7 @@ export async function getCanonicalManagerSettingsOverview(
       expiresAt: invitation.expiresAt,
       canResend: Boolean(canWrite && status !== "conflict" && !limitReached),
       canRevoke: canWrite || canRecoverUsageLimits,
+      ...(bounceReason ? { bounceReason } : {}),
     });
   }
 

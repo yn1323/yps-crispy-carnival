@@ -38,11 +38,17 @@ export function useStaffInvitation(
   const [isRegistrationUrlLoading, setIsRegistrationUrlLoading] = useState(false);
   const [isConfirmingRegistrationLinkRotation, setIsConfirmingRegistrationLinkRotation] = useState(false);
   const [peopleCapacityResolution, setPeopleCapacityResolution] = useState<PeopleCapacityResolution | null>(null);
-  const [addingOrganizationPersonId, setAddingOrganizationPersonId] = useState<Id<"organizationPeople"> | null>(null);
+  const [selectedOrganizationPersonIds, setSelectedOrganizationPersonIds] = useState<Id<"organizationPeople">[]>([]);
+  const selectedOrganizationPersonIdsRef = useRef<Id<"organizationPeople">[]>([]);
   const addStaffs = useShopMutation(api.staff.mutations.addStaffs);
-  const addOrganizationPersonToShop = useShopMutation(api.staff.mutations.addOrganizationPersonToShop);
+  const addOrganizationPeopleToShop = useShopMutation(api.staff.mutations.addOrganizationPeopleToShop);
   const ensureShopRegistrationLink = useShopMutation(api.staffRegistration.mutations.ensureShopRegistrationLink);
   const rotateShopRegistrationLink = useShopMutation(api.staffRegistration.mutations.rotateShopRegistrationLink);
+
+  const updateSelectedOrganizationPersonIds = useCallback((personIds: Id<"organizationPeople">[]) => {
+    selectedOrganizationPersonIdsRef.current = personIds;
+    setSelectedOrganizationPersonIds(personIds);
+  }, []);
 
   const closeDialogSession = useCallback(() => {
     dialogSessionRef.current += 1;
@@ -57,21 +63,21 @@ export function useStaffInvitation(
     setIsRegistrationUrlLoading(false);
     isConfirmingRegistrationLinkRotationRef.current = false;
     setIsConfirmingRegistrationLinkRotation(false);
+    updateSelectedOrganizationPersonIds([]);
     dialog.close();
-  }, [dialog.close]);
+  }, [dialog.close, updateSelectedOrganizationPersonIds]);
 
   useEffect(() => {
     if (!isReadOnly) return;
     closeDialogSession();
     setPeopleCapacityResolution(null);
-    setAddingOrganizationPersonId(null);
   }, [closeDialogSession, isReadOnly]);
 
   useEffect(() => {
     if (showOrganizationPeopleAddition) return;
     setSelectedMethod((current) => (current === "organization" ? null : current));
-    setAddingOrganizationPersonId(null);
-  }, [showOrganizationPeopleAddition]);
+    updateSelectedOrganizationPersonIds([]);
+  }, [showOrganizationPeopleAddition, updateSelectedOrganizationPersonIds]);
 
   const { run: handleAddStaffs, isRunning: isAddingStaffs } = useSingleFlight(async (data: AddStaffFormData) => {
     if (isReadOnlyRef.current || invitationMutationInFlightRef.current) return;
@@ -154,6 +160,7 @@ export function useStaffInvitation(
     if (method === "organization" && !showOrganizationPeopleAdditionRef.current) return;
 
     setPeopleCapacityResolution(null);
+    updateSelectedOrganizationPersonIds([]);
     setSelectedMethod(method);
     if (method === "link" && (!registrationLinkIdRef.current || !registrationUrlRef.current)) {
       void loadRegistrationUrlForSession(dialogSessionRef.current);
@@ -170,6 +177,7 @@ export function useStaffInvitation(
       return;
     }
     setPeopleCapacityResolution(null);
+    updateSelectedOrganizationPersonIds([]);
     setSelectedMethod(null);
   };
 
@@ -247,30 +255,59 @@ export function useStaffInvitation(
     }
   });
 
-  const { run: handleAddOrganizationPerson, isRunning: isAddingOrganizationPerson } = useSingleFlight(
-    async (personId: Id<"organizationPeople">) => {
-      if (isReadOnlyRef.current || !showOrganizationPeopleAdditionRef.current || invitationMutationInFlightRef.current)
-        return;
+  const handleToggleOrganizationPerson = (personId: Id<"organizationPeople">) => {
+    if (
+      isReadOnlyRef.current ||
+      !isDialogOpenRef.current ||
+      !showOrganizationPeopleAdditionRef.current ||
+      invitationMutationInFlightRef.current
+    ) {
+      return;
+    }
+    const current = selectedOrganizationPersonIdsRef.current;
+    updateSelectedOrganizationPersonIds(
+      current.includes(personId) ? current.filter((id) => id !== personId) : [...current, personId],
+    );
+  };
 
-      invitationMutationInFlightRef.current = true;
-      setAddingOrganizationPersonId(personId);
-      try {
-        await addOrganizationPersonToShop({ personId, requestId: crypto.randomUUID() });
-        trackProductEvent({ kind: "staff_add", method: "existing_person", count: 1 });
-        if (isReadOnlyRef.current || !showOrganizationPeopleAdditionRef.current) return;
-        closeDialogSession();
-        showSuccessToast({
-          title: "スタッフを追加しました",
-          description: "この店舗のスタッフとして追加しました。",
-        });
-      } catch (error) {
-        if (!isReadOnlyRef.current && showOrganizationPeopleAdditionRef.current) showErrorToast(error);
-      } finally {
-        setAddingOrganizationPersonId(null);
-        invitationMutationInFlightRef.current = false;
-      }
+  /** 候補から消えた人（別の画面で追加済みなど）を、選択から外す。 */
+  const handleSyncOrganizationPersonCandidates = useCallback(
+    (availablePersonIds: Id<"organizationPeople">[]) => {
+      const current = selectedOrganizationPersonIdsRef.current;
+      const available = new Set(availablePersonIds);
+      const next = current.filter((id) => available.has(id));
+      if (next.length !== current.length) updateSelectedOrganizationPersonIds(next);
     },
+    [updateSelectedOrganizationPersonIds],
   );
+
+  const { run: handleAddOrganizationPeople, isRunning: isAddingOrganizationPeople } = useSingleFlight(async () => {
+    const personIds = selectedOrganizationPersonIdsRef.current;
+    if (
+      isReadOnlyRef.current ||
+      !showOrganizationPeopleAdditionRef.current ||
+      invitationMutationInFlightRef.current ||
+      personIds.length === 0
+    ) {
+      return;
+    }
+
+    invitationMutationInFlightRef.current = true;
+    try {
+      await addOrganizationPeopleToShop({ personIds, requestId: crypto.randomUUID() });
+      trackProductEvent({ kind: "staff_add", method: "existing_person", count: personIds.length });
+      if (isReadOnlyRef.current || !showOrganizationPeopleAdditionRef.current) return;
+      closeDialogSession();
+      showSuccessToast({
+        title: "スタッフを追加しました",
+        description: `${personIds.length}人をこの店舗のスタッフとして追加しました。`,
+      });
+    } catch (error) {
+      if (!isReadOnlyRef.current && showOrganizationPeopleAdditionRef.current) showErrorToast(error);
+    } finally {
+      invitationMutationInFlightRef.current = false;
+    }
+  });
 
   const handleOpen = () => {
     if (isReadOnlyRef.current || invitationMutationInFlightRef.current) return;
@@ -287,7 +324,7 @@ export function useStaffInvitation(
     isConfirmingRegistrationLinkRotationRef.current = false;
     setIsConfirmingRegistrationLinkRotation(false);
     setPeopleCapacityResolution(null);
-    setAddingOrganizationPersonId(null);
+    updateSelectedOrganizationPersonIds([]);
     dialog.open();
   };
 
@@ -317,8 +354,8 @@ export function useStaffInvitation(
     isConfirmingRegistrationLinkRotation,
     isRotatingRegistrationLink,
     isAddingStaffs,
-    addingOrganizationPersonId,
-    isAddingOrganizationPerson,
+    selectedOrganizationPersonIds,
+    isAddingOrganizationPeople,
     onOpen: handleOpen,
     onClose: handleClose,
     onSelectMethod: handleSelectMethod,
@@ -328,7 +365,9 @@ export function useStaffInvitation(
     onCancelRegistrationLinkRotation: handleCancelRegistrationLinkRotation,
     onRotateRegistrationLink: handleRotateRegistrationLink,
     onAddStaffs: handleAddStaffs,
-    onAddOrganizationPerson: handleAddOrganizationPerson,
+    onToggleOrganizationPerson: handleToggleOrganizationPerson,
+    onSyncOrganizationPersonCandidates: handleSyncOrganizationPersonCandidates,
+    onAddOrganizationPeople: handleAddOrganizationPeople,
     onOpenBillingSettings,
   };
 }

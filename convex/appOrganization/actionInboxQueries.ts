@@ -5,12 +5,16 @@ import { dateJST, getDeadlineCutoff } from "../_lib/dateFormat";
 import { organizationQuery } from "../_lib/functions";
 import { DASHBOARD_RESPONSE_COUNT_LIMIT } from "../constants";
 import { toDashboardRecruitment } from "../dashboard/queries";
-import { isManagerVisibleNotificationFailure } from "../notificationOutbox/failureEligibility";
+import {
+  getNotificationFailureBounceReason,
+  isManagerVisibleNotificationFailure,
+} from "../notificationOutbox/failureEligibility";
 import {
   describeNotificationFailureContext,
   getNotificationFailureResendKind,
   isLineInviteResendContext,
 } from "../notificationOutbox/failureResend";
+import { resendBounceReasonValidator } from "../notificationOutbox/schemas";
 import { getCanonicalManagerSettingsOverview } from "../organization/queries";
 import { getOrganizationAccessPolicy } from "../organizationBilling/service";
 import { resolveStaffRegistrationApprovalAvailability } from "../staffRegistration/service";
@@ -77,6 +81,7 @@ const actionItemValidator = v.union(
     lastFailedAt: v.number(),
     canRetry: v.boolean(),
     canResolve: v.boolean(),
+    bounceReason: v.optional(resendBounceReasonValidator),
     occurredAt: v.number(),
   }),
   v.object({
@@ -90,6 +95,7 @@ const actionItemValidator = v.union(
     expiresAt: v.number(),
     canResend: v.boolean(),
     canRevoke: v.boolean(),
+    bounceReason: v.optional(resendBounceReasonValidator),
     occurredAt: v.number(),
   }),
 );
@@ -725,7 +731,10 @@ async function readNotificationFailureActions(
   }
   const items = await Promise.all(
     pageRows.map(async ({ shop, failure }) => {
-      const staff = failure.staffId ? await ctx.db.get(failure.staffId) : null;
+      const [staff, bounceReason] = await Promise.all([
+        failure.staffId ? ctx.db.get(failure.staffId) : null,
+        getNotificationFailureBounceReason(ctx, failure),
+      ]);
       const context = describeNotificationFailureContext(failure.notificationContext);
       const retryable =
         (isLineInviteResendContext(failure.notificationContext) && Boolean(failure.staffId)) ||
@@ -745,6 +754,7 @@ async function readNotificationFailureActions(
         lastFailedAt: failure.lastFailedAt,
         canRetry: capabilities.canWriteNormally && retryable,
         canResolve: capabilities.canWriteNormally || capabilities.canRecoverUsageLimits,
+        ...(bounceReason ? { bounceReason } : {}),
         occurredAt: failure.lastFailedAt,
       };
     }),
@@ -783,6 +793,7 @@ async function readManagerInvitationActions(
       expiresAt: invitation.expiresAt,
       canResend: invitation.canResend,
       canRevoke: invitation.canRevoke,
+      ...(invitation.bounceReason ? { bounceReason: invitation.bounceReason } : {}),
       occurredAt: invitation.expiresAt,
     })),
   };

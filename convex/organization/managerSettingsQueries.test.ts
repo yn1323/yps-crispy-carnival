@@ -271,12 +271,16 @@ describe("organization manager settings queries", () => {
   });
 
   it.each([
-    ["email.failed", "failed"],
-    ["email.bounced", "bounced"],
-    ["email.suppressed", "suppressed"],
+    ["email.failed", "failed", null, null],
+    ["email.bounced", "bounced", null, null],
+    ["email.suppressed", "suppressed", null, null],
+    ["email.bounced", "bounced", "permanent", "permanent"],
+    ["email.bounced", "bounced", "mailbox_full", "mailbox_full"],
+    // 理由が残っていても、最後のeventがbounceでなければ返さない。
+    ["email.failed", "failed", "permanent", null],
   ] as const)(
-    "Resendのhard failure %sを管理者招待のsendFailedへ投影する",
-    async (providerEventType, deliveryStatus) => {
+    "Resendのhard failure %s（%s、残っている理由 %s）を管理者招待のsendFailedへ投影し、bounceReasonは %s にする",
+    async (providerEventType, deliveryStatus, storedBounceReason, expectedBounceReason) => {
       const t = convexTest(schema, modules);
       const ids = await t.run(async (ctx) => {
         const base = await seedOrganizationManagerShop(ctx, {
@@ -312,6 +316,7 @@ describe("organization manager settings queries", () => {
           resendLastEventType: providerEventType,
           resendLastEventAt: NOW + 1_000,
           resendDeliveryStatus: deliveryStatus,
+          ...(storedBounceReason ? { resendBounceReason: storedBounceReason } : {}),
           createdAt: NOW,
           updatedAt: NOW + 1_000,
         });
@@ -335,10 +340,83 @@ describe("organization manager settings queries", () => {
           expiresAt: NOW + 86_400_000,
           canResend: true,
           canRevoke: true,
+          ...(expectedBounceReason ? { bounceReason: expectedBounceReason } : {}),
         },
       ]);
+      expect("bounceReason" in result.invitations[0]).toBe(expectedBounceReason !== null);
     },
   );
+
+  it("sendFailedでない管理者招待には、送信記録に理由が残っていてもbounceReasonを付けない", async () => {
+    const t = convexTest(schema, modules);
+    const ids = await t.run(async (ctx) => {
+      const base = await seedOrganizationManagerShop(ctx, {
+        subject: "manager_query_bounce_reason_over_limit",
+        plan: "free",
+      });
+      await seedPerson(ctx, {
+        organizationId: base.organizationId,
+        key: "manager_query_bounce_reason_over_limit_other",
+        name: "別の管理者",
+        memberStatus: "active",
+      });
+      const invitationId = await seedInvitation(ctx, {
+        organizationId: base.organizationId,
+        inviterMemberId: base.memberId,
+        email: "manager-query-bounce-over-limit@example.com",
+        invitedName: "上限超過の招待対象者",
+      });
+      await ctx.db.insert("notificationOutbox", {
+        channel: "email",
+        status: "sent",
+        dedupeKey: "manager-query-bounce-reason-over-limit",
+        organizationId: base.organizationId,
+        organizationInvitationId: invitationId,
+        organizationInvitationVersion: 1,
+        purpose: "business",
+        notificationContext: "organizationInvitation.managerInvite",
+        deliverySuppressed: false,
+        payload: {
+          kind: "organizationManagerInvitationEmail",
+          from: "noreply@example.com",
+          to: "manager-query-bounce-over-limit@example.com",
+          context: "organizationInvitation.managerInvite",
+        },
+        attemptCount: 1,
+        nextRunAt: NOW,
+        sentAt: NOW,
+        resendEmailId: "manager-query-bounce-reason-over-limit",
+        resendLastEventType: "email.bounced",
+        resendLastEventAt: NOW + 1_000,
+        resendDeliveryStatus: "bounced",
+        resendBounceReason: "permanent",
+        createdAt: NOW,
+        updatedAt: NOW + 1_000,
+      });
+      return { ...base, invitationId };
+    });
+
+    const result = await t
+      .withIdentity({ subject: "manager_query_bounce_reason_over_limit" })
+      .query(api.appOrganization.manageQueries.getManagerSettingsOverview, {
+        organizationId: ids.organizationId,
+        now: NOW,
+      });
+
+    if (result.kind !== "ready") throw new Error("overview not ready");
+    expect(result.invitations).toEqual([
+      {
+        invitationId: ids.invitationId,
+        name: "上限超過の招待対象者",
+        invitedEmail: "manager-query-bounce-over-limit@example.com",
+        status: "limitReached",
+        expiresAt: NOW + 86_400_000,
+        canResend: false,
+        canRevoke: true,
+      },
+    ]);
+    expect("bounceReason" in result.invitations[0]).toBe(false);
+  });
 
   it.each([
     ["完全なdelayed pair + 期限あり", "pending", "email.delivery_delayed", "delivery_delayed", true],

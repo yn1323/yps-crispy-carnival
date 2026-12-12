@@ -1,4 +1,5 @@
 import type { Id } from "@/convex/_generated/dataModel";
+import type { ActionInboxBounceReason } from "@/src/components/features/ActionInbox";
 
 export type DashboardNotificationFailure = {
   _id: Id<"notificationFailureInbox">;
@@ -9,4 +10,5 @@ export type DashboardNotificationFailure = {
   channel?: "email" | "line";
   lastFailedAt: number;
   canRetry: boolean;
+  bounceReason?: ActionInboxBounceReason;
 };

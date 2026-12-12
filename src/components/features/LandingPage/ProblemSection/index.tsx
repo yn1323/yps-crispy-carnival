@@ -9,29 +9,29 @@ const problems: Array<{ icon: IconType; title: string; body: string }> = [
   {
     icon: LuMessagesSquare,
     title: "希望シフトがトークに流れる",
-    body: "ほかの会話に埋もれて見落とします",
+    body: "会話に埋もれてしまう",
   },
   {
     icon: LuUserX,
-    title: "誰が未提出か分からない",
-    body: "一人ずつ確認して催促しています",
+    title: "提出済みか分からない",
+    body: "一人ずつ確認が必要",
   },
   {
     icon: LuFileSpreadsheet,
-    title: "表への書き写しに時間がかかる",
-    body: "転記のたびに手間とミスが増えます",
+    title: "Excelへの転記に時間がかかる",
+    body: "転記する手間とミスが発生",
   },
   {
     icon: LuImage,
-    title: "変更のたびに伝え直している",
-    body: "表を撮ってグループに送っています",
+    title: "変更のたびに連絡している",
+    body: "シフト表を撮影してグループに送る",
   },
 ];
 
 export const ProblemSection = () => (
   <Box as="section" bg="#fbfefe" borderTopWidth="1px" borderColor="gray.100" py={{ base: 14, md: 20 }}>
     <Container maxW="7xl">
-      <SectionHeading phrases={["シフト集めで", "こんなことに", "困っていませんか"]} textAlign="center" />
+      <SectionHeading phrases={["シフト作成で", "困っていませんか？"]} textAlign="center" />
 
       <Grid
         templateColumns={{ base: "minmax(0, 1fr)", lg: "minmax(0, 1fr) minmax(0, 1fr)" }}
@@ -91,7 +91,7 @@ export const ProblemSection = () => (
 
       <VStack gap={2} mt={{ base: 10, md: 12 }} color="teal.700">
         <Text fontSize={{ base: "lg", md: "xl" }} fontWeight="bold" textAlign="center" lineHeight="1.6">
-          {["この手間は", "シフトリで減らせます"].map((phrase) => (
+          {["シフトリで", "解決できます"].map((phrase) => (
             <Box key={phrase} as="span" display="inline-block">
               {phrase}
             </Box>

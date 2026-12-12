@@ -43,12 +43,19 @@ export type ActionInboxAction =
 
 export type ActionInboxActions = readonly [ActionInboxAction] | readonly [ActionInboxAction, ActionInboxAction];
 
+/** 届かなかった理由（1行目）と、次にすること（2行目）。理由が分かる項目だけが持つ。 */
+export type ActionInboxGuidance = {
+  cause: string;
+  action: string;
+};
+
 type ActionInboxItemBase<Category extends ActionInboxItemCategory> = {
   id: string;
   category: Category;
   statusLabel: string;
   title: string;
   description?: string;
+  guidance?: ActionInboxGuidance;
   metadata: readonly [ActionInboxMetadataItem, ...ActionInboxMetadataItem[]];
   actions: ActionInboxActions;
 };

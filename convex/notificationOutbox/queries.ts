@@ -6,7 +6,7 @@ import type { Doc } from "../_generated/dataModel";
 import { formatPeriodLabel } from "../_lib/dateFormat";
 import { managerQuery } from "../_lib/functions";
 import schema from "../schema";
-import { isManagerVisibleNotificationFailure } from "./failureEligibility";
+import { getNotificationFailureBounceReason, isManagerVisibleNotificationFailure } from "./failureEligibility";
 import {
   describeNotificationFailureContext,
   getNotificationFailureResendKind,
@@ -18,6 +18,7 @@ import {
   notificationFailureInboxSourceTypeValidator,
   notificationFailureInboxStatusValidator,
   notificationHistoryDisplayStatusValidator,
+  resendBounceReasonValidator,
 } from "./schemas";
 
 const EMPTY_PAGE = { page: [], isDone: true, continueCursor: "" } as {
@@ -62,6 +63,7 @@ const managerNotificationFailureValidator = v.object({
   lastFailedAt: v.number(),
   attemptCount: v.optional(v.number()),
   canRetry: v.boolean(),
+  bounceReason: v.optional(resendBounceReasonValidator),
 });
 
 export const listStaffNotificationHistory = managerQuery({
@@ -120,9 +122,10 @@ export const listOpenFailures = managerQuery({
 
     const page = await Promise.all(
       visibleFailures.page.map(async (failure) => {
-        const [staff, recruitment] = await Promise.all([
+        const [staff, recruitment, bounceReason] = await Promise.all([
           failure.staffId ? ctx.db.get(failure.staffId) : null,
           failure.recruitmentId ? ctx.db.get(failure.recruitmentId) : null,
+          getNotificationFailureBounceReason(ctx, failure),
         ]);
         const context = describeNotificationFailureContext(failure.notificationContext);
 
@@ -146,6 +149,7 @@ export const listOpenFailures = managerQuery({
           lastFailedAt: failure.lastFailedAt,
           attemptCount: failure.attemptCount,
           canRetry: canRetryFailure(failure),
+          ...(bounceReason ? { bounceReason } : {}),
         };
       }),
     );

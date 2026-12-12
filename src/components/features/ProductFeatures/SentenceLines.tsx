@@ -1,11 +1,14 @@
 import { Box } from "@chakra-ui/react";
 import { splitJapaneseSentences } from "@/src/lib/japaneseSentences";
 
-/** 1文ずつ改行して表示する。スマホで単語の途中から次の行へ送られるのを防ぐ。 */
-export function SentenceLines({ text }: { text: string }) {
+/**
+ * 1文ずつ改行して表示する。スマホで単語の途中から次の行へ送られるのを防ぐ。
+ * 体言止めの短い文を並べる場所では、withoutPeriodで文末の句点を表示しない。
+ */
+export function SentenceLines({ text, withoutPeriod = false }: { text: string; withoutPeriod?: boolean }) {
   return splitJapaneseSentences(text).map((sentence) => (
     <Box key={sentence} as="span" display="block">
-      {sentence}
+      {withoutPeriod ? sentence.replace(/。$/, "") : sentence}
     </Box>
   ));
 }

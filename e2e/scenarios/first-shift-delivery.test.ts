@@ -1,103 +1,123 @@
 import { test } from "../fixtures/e2eTest";
+import { withAnonymousStaffPage } from "../helpers/anonymousStaffPage";
 import { formatDateWithWeekday, getNextWeekDates } from "../helpers/date";
-import { assertNotificationDeliverySuppressed } from "../helpers/notificationProbe";
 import { waitForMagicLinkToken } from "../helpers/notificationTokens";
-import { runWithE2ERuntimeSignalMonitoring } from "../helpers/runtimeSignals";
 import { seedManagerScenario } from "../helpers/scenarioSeeds";
 import { AppShiftsPage } from "../pages/AppShiftsPage";
 import { ShiftBoardPage } from "../pages/ShiftBoardPage";
+import { ShiftFormCells } from "../pages/ShiftFormCells";
 import { StaffSubmitPage } from "../pages/StaffSubmitPage";
 import { StaffViewPage } from "../pages/StaffViewPage";
 
 type ShiftScenarioSeed = {
   shopId: string;
+  satoEmail: string;
 };
-
-const SCENARIO_SHOP_NAME = "通知募集テスト店舗";
 
 // bearer capabilityを開くため、URLを保持し得るartifactを作らない。
 test.use({ trace: "off", screenshot: "off", video: "off" });
 
 test.describe("代表シフト導線", { tag: ["@e2e-core", "@capability"] }, () => {
-  // 4つのbrowser境界と5回のfail-closed CLI確認を含む契約。3-worker burn-inの実測へ
-  // cleanup余裕を加えた失敗上限であり、成功時に消費する固定待機ではない。
   test.setTimeout(90_000);
 
-  test("[E2E-SHIFT-01] 全店舗シフト画面の募集からスタッフ提出・確定・閲覧まで接続する", async ({
+  test("[E2E-SHIFT-01] 全店舗のシフト画面から募集し、2名が提出した希望のうち1名の勤務を調整して確定すると、スタッフが各自の勤務を確認できる", async ({
     baseURL,
     browser,
     e2eClerkUser,
     page,
   }, testInfo) => {
     const dates = getNextWeekDates();
-    const seed = seedManagerScenario<ShiftScenarioSeed>("testing:seedNotificationSubmitScenario", { dates });
+    const monday = dates.periodStart;
+    const mondayLabel = formatDateWithWeekday(monday);
+    const recruitment = { ...dates, shopName: "通知募集テスト店舗" };
+    const seed = seedManagerScenario<ShiftScenarioSeed>("testing:seedTimeShiftDeliveryScenario", {
+      periodStart: monday,
+    });
     const appShifts = new AppShiftsPage(page);
     const shiftBoard = new ShiftBoardPage(page);
-    assertNotificationDeliverySuppressed(seed.shopId);
+    const cells = new ShiftFormCells(page);
+    const anonymous = { browser, baseURL, testInfo };
 
     await test.step("管理者が全店舗のシフト画面から対象店舗を選んで募集を開始する", async () => {
       await appShifts.goto();
       await appShifts.expectDefaultAllFilter();
-      await appShifts.createRecruitment({ ...dates, shopName: SCENARIO_SHOP_NAME });
+      await appShifts.createRecruitment(recruitment);
     });
 
-    const submitCapability = await waitForMagicLinkToken({
-      shopId: seed.shopId,
-      staffEmail: e2eClerkUser,
-      purpose: "submit",
-    });
-
-    await test.step("匿名スタッフが代表日を提出する", async () => {
-      const context = await browser.newContext({ baseURL, locale: "ja-JP", timezoneId: "Asia/Tokyo" });
-      const anonymousPage = await context.newPage();
-      const submitPage = new StaffSubmitPage(anonymousPage);
-      await runWithE2ERuntimeSignalMonitoring({
-        page: anonymousPage,
-        testInfo,
-        baseURL,
-        attachmentName: "e2e-safe-browser-signals-anonymous-submit",
-        action: async () => {
-          await submitPage.goto(submitCapability.token);
-          await submitPage.expectFormVisible();
-          await submitPage.toggleDay(formatDateWithWeekday(dates.dates[0]));
-          await submitPage.submit();
-          await submitPage.expectCompletionVisible();
-          await submitPage.expectCompletionPersistsAcrossReloadAndHistory();
+    const first = await waitForMagicLinkToken({ shopId: seed.shopId, staffEmail: e2eClerkUser, purpose: "submit" });
+    await test.step("1人目が月曜の希望を9時から15時で提出する", async () => {
+      await withAnonymousStaffPage({
+        ...anonymous,
+        attachmentName: "e2e-safe-browser-signals-first-submit",
+        action: async (staffPage) => {
+          const submit = new StaffSubmitPage(staffPage);
+          await submit.goto(first.token);
+          await submit.expectFormVisible();
+          await submit.toggleDay(mondayLabel);
+          await submit.changeTime(monday, "22:00", "15:00");
+          await submit.expectWorkingTime(monday, "09:00", "15:00");
+          await submit.submit();
+          await submit.expectCompletionVisible();
         },
-        cleanup: () => context.close(),
       });
+      await appShifts.expectSubmissionCount(recruitment, 1, 3);
     });
 
-    await test.step("管理者が店舗名付きカードからシフト表を開いて確定する", async () => {
-      await appShifts.expectSubmissionCount({ ...dates, shopName: SCENARIO_SHOP_NAME }, 1, 1);
-      await appShifts.openRecruitment({ ...dates, shopName: SCENARIO_SHOP_NAME });
-      await shiftBoard.expectOverviewStaffTimeCount("田中太郎", 1);
-      await shiftBoard.confirm(1);
+    const second = { shopId: seed.shopId, recruitmentId: first.recruitmentId, staffEmail: seed.satoEmail };
+    await test.step("2人目が前週の月曜の希望を適用し、11時から17時へ変更して提出する", async () => {
+      const link = await waitForMagicLinkToken({ ...second, purpose: "submit" });
+      await withAnonymousStaffPage({
+        ...anonymous,
+        attachmentName: "e2e-safe-browser-signals-anonymous-submit",
+        action: async (staffPage) => {
+          const submit = new StaffSubmitPage(staffPage);
+          await submit.goto(link.token);
+          await submit.expectFormVisible();
+          await submit.applyPreviousTimeShift();
+          await submit.expectWorkingTime(monday, "10:00", "18:00");
+          await submit.changeTime(monday, "10:00", "11:00");
+          await submit.changeTime(monday, "18:00", "17:00");
+          await submit.expectWorkingTime(monday, "11:00", "17:00");
+          await submit.submit();
+          await submit.expectCompletionVisible();
+          await submit.expectCompletionPersistsAcrossReloadAndHistory();
+        },
+      });
+      await appShifts.expectSubmissionCount(recruitment, 2, 3);
+    });
+
+    const restOfWeek = dates.dates.slice(1).map(() => "—");
+    const tanaka = { name: "田中太郎", days: ["09:00–15:00", ...restOfWeek], total: "6h" };
+    const suzuki = { name: "鈴木一郎", days: dates.dates.map(() => "—"), total: "—" };
+    const adjusted = { name: "佐藤花子", days: ["12:00–17:00", ...restOfWeek], total: "5h" };
+
+    await test.step("店舗名付きカードから開くと2名の希望が本人の行に入り、未提出の1名に勤務はない", async () => {
+      await appShifts.openRecruitment(recruitment);
+      await cells.expectTimeOverview(dates.dates, [
+        tanaka,
+        { name: "佐藤花子", days: ["11:00–17:00", ...restOfWeek], total: "6h" },
+        { ...suzuki, unsubmitted: true },
+      ]);
+    });
+
+    await test.step("管理者が2人目だけ開始を12時へ変更し、一覧で確認して確定する", async () => {
+      await shiftBoard.changeWorkStart(adjusted.name, mondayLabel, "11:00〜17:00", "12:00");
+      await cells.expectTimeOverview(dates.dates, [tanaka, adjusted, { ...suzuki, unsubmitted: true }]);
+      await shiftBoard.confirm();
       await shiftBoard.expectConfirmedStatus();
     });
 
-    const viewCapability = await waitForMagicLinkToken({
-      shopId: seed.shopId,
-      staffEmail: e2eClerkUser,
-      purpose: "view",
-    });
-
-    await test.step("匿名スタッフが確定シフトを閲覧する", async () => {
-      const context = await browser.newContext({ baseURL, locale: "ja-JP", timezoneId: "Asia/Tokyo" });
-      const anonymousPage = await context.newPage();
-      const viewPage = new StaffViewPage(anonymousPage);
-      await runWithE2ERuntimeSignalMonitoring({
-        page: anonymousPage,
-        testInfo,
-        baseURL,
+    await test.step("2人目の閲覧リンクで開くと、調整した勤務とほかの2名の勤務が確定どおりに表示される", async () => {
+      const link = await waitForMagicLinkToken({ ...second, purpose: "view" });
+      await withAnonymousStaffPage({
+        ...anonymous,
         attachmentName: "e2e-safe-browser-signals-anonymous-view",
-        action: async () => {
-          await viewPage.goto(viewCapability.token);
-          await viewPage.expectShiftViewVisible();
-          await viewPage.expectStaffVisible("田中太郎");
-          await viewPage.expectShiftTimeVisible();
+        action: async (staffPage) => {
+          const view = new StaffViewPage(staffPage);
+          await view.goto(link.token);
+          await view.expectShiftViewVisible();
+          await new ShiftFormCells(staffPage).expectTimeOverview(dates.dates, [tanaka, adjusted, suzuki]);
         },
-        cleanup: () => context.close(),
       });
     });
   });

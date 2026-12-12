@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
 import { expect, userEvent, waitFor, within } from "storybook/test";
 import { ActionInboxView } from "./ActionInboxView";
+import { getBounceGuidance } from "./bounceGuidance";
 import type { ActionInboxItem } from "./types";
 
 const noop = () => undefined;
@@ -101,6 +102,26 @@ const allItems: readonly ActionInboxItem[] = [
   },
 ];
 
+// 届かなかった理由が分かる項目。注意書きの代わりに、理由と次にすることを灰色の枠で出す。
+const causeGuidanceItems: readonly ActionInboxItem[] = [
+  {
+    ...allItems[2],
+    id: "notification-permanent",
+    guidance: getBounceGuidance("permanent", "staffNotification"),
+  },
+  {
+    ...allItems[2],
+    id: "notification-mailbox-full",
+    title: "佐藤さんへ確定シフトを送れませんでした",
+    guidance: getBounceGuidance("mailbox_full", "staffNotification"),
+  },
+  {
+    ...allItems[3],
+    id: "management-permanent",
+    guidance: getBounceGuidance("permanent", "managerInvitation"),
+  },
+];
+
 const meta = {
   title: "Features/ActionInbox/ActionInboxView",
   component: ActionInboxView,
@@ -152,6 +173,25 @@ export const RetryGuidance: Story = {
       await expect(link).toHaveAttribute("target", "_blank");
       await expect(link).toHaveAttribute("rel", "noopener noreferrer");
     }
+  },
+};
+
+export const CauseGuidance: Story = {
+  args: { items: causeGuidanceItems },
+};
+
+export const CauseGuidanceMobile: Story = {
+  args: { items: causeGuidanceItems },
+  tags: ["vrt-mobile2"],
+  globals: { viewport: { value: "mobile2", isRotated: false } },
+};
+
+export const CauseGuidanceList: Story = {
+  args: {
+    items: [causeGuidanceItems[0], causeGuidanceItems[1], allItems[2]],
+    itemVariant: "list",
+    ariaLabel: "送れなかった通知",
+    hideEmpty: true,
   },
 };
 

@@ -31,8 +31,8 @@ export type StaffInvitationViewModel = {
   isConfirmingRegistrationLinkRotation: boolean;
   isRotatingRegistrationLink: boolean;
   isAddingStaffs: boolean;
-  addingOrganizationPersonId: Id<"organizationPeople"> | null;
-  isAddingOrganizationPerson: boolean;
+  selectedOrganizationPersonIds: Id<"organizationPeople">[];
+  isAddingOrganizationPeople: boolean;
   onOpen: () => void | Promise<void>;
   onClose: () => void;
   onSelectMethod: (method: StaffInvitationMethod) => void;
@@ -42,7 +42,9 @@ export type StaffInvitationViewModel = {
   onCancelRegistrationLinkRotation: () => void;
   onRotateRegistrationLink: () => void | Promise<void>;
   onAddStaffs: (data: AddStaffFormData) => void | Promise<void>;
-  onAddOrganizationPerson: (personId: Id<"organizationPeople">) => void | Promise<void>;
+  onToggleOrganizationPerson: (personId: Id<"organizationPeople">) => void;
+  onSyncOrganizationPersonCandidates: (personIds: Id<"organizationPeople">[]) => void;
+  onAddOrganizationPeople: () => void | Promise<void>;
   onOpenBillingSettings?: () => void;
 };
 
@@ -81,9 +83,10 @@ function getOrganizationPeopleContent(invitation: StaffInvitationViewModel, isRe
         invitation.selectedMethod === "organization"
       }
       isReadOnly={isReadOnly}
-      addingPersonId={invitation.addingOrganizationPersonId}
-      isAdding={invitation.isAddingOrganizationPerson}
-      onAdd={invitation.onAddOrganizationPerson}
+      selectedPersonIds={invitation.selectedOrganizationPersonIds}
+      isAdding={invitation.isAddingOrganizationPeople}
+      onToggle={invitation.onToggleOrganizationPerson}
+      onCandidatesChange={invitation.onSyncOrganizationPersonCandidates}
     />
   );
 }
@@ -108,7 +111,7 @@ export function StaffInvitationDialogView({ invitation, isReadOnly = false, orga
 function StaffInvitationDialogBody({ invitation, organizationPeopleContent }: BodyProps) {
   const selectedMethod = getStaffInvitationSelectedMethod(invitation);
   const isBusy =
-    invitation.isAddingStaffs || invitation.isAddingOrganizationPerson || invitation.isRotatingRegistrationLink;
+    invitation.isAddingStaffs || invitation.isAddingOrganizationPeople || invitation.isRotatingRegistrationLink;
   const methodButtonRefs = useRef<Partial<Record<StaffInvitationMethod, HTMLButtonElement | null>>>({});
   const detailHeadingRef = useRef<HTMLHeadingElement>(null);
   const rotationTriggerRef = useRef<HTMLButtonElement>(null);

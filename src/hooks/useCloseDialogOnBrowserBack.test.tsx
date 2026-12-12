@@ -66,6 +66,7 @@ const createHistoryMock = () => {
     flush: vi.fn(),
     destroy: vi.fn(),
     notify: vi.fn(),
+    _getBlockers: () => blockers,
   } satisfies RouterHistory;
 
   return { blockers, history };

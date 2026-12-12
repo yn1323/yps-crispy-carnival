@@ -721,4 +721,194 @@ describe("希望シフト回収シナリオ", () => {
     const board = await asManager.getShiftBoardData(currentRecruitmentId);
     expect(board?.requestedSlots).toEqual(repeatedRequests.map((request) => ({ staffId, ...request })));
   });
+
+  it("2人が前回と同じシフトを当てはめても、本人の時間とメモだけが営業日に入り、定休日と臨時休業日には入らない", async () => {
+    const t = convexTest(schema, modules);
+    const scenario = createScenario(t);
+    const asManager = scenario.manager(MANAGER_SUBJECT);
+    const staff = scenario.staff();
+
+    // Arrange: 水曜が定休日の店舗に3名。第1週は月曜から日曜、第2週は金曜が臨時休業日になる。
+    const ids = await t.run(async (ctx) => {
+      const seeded = await seedManagerShop(ctx, {
+        subject: MANAGER_SUBJECT,
+        email: "previous-pattern-manager@example.com",
+        shopName: "前回のシフトの店舗",
+      });
+      const staffA = await seedStaff(ctx, {
+        shopId: seeded.shopId,
+        name: "スタッフA",
+        email: "previous-a@example.com",
+      });
+      const staffB = await seedStaff(ctx, {
+        shopId: seeded.shopId,
+        name: "スタッフB",
+        email: "previous-b@example.com",
+      });
+      const staffC = await seedStaff(ctx, {
+        shopId: seeded.shopId,
+        name: "スタッフC",
+        email: "previous-c@example.com",
+      });
+      return { shopId: seeded.shopId, staffA, staffB, staffC };
+    });
+    await asManager.updateShopSettings({ shopName: "前回のシフトの店舗", regularClosedDays: ["wed"] });
+    // SCENARIO_NOW（2026-05-10）は日曜日。第1週は翌週の月曜（05-18）から始める。
+    const firstMonday = scenarioDate(8);
+    const secondMonday = scenarioDate(15);
+    const firstRecruitmentId = await asManager.createRecruitment({
+      periodStart: firstMonday,
+      periodEnd: addDays(firstMonday, 6),
+      deadline: scenarioDate(7),
+      shopClosedDates: [addDays(firstMonday, 2)],
+    });
+    const secondClosedDates = [addDays(secondMonday, 2), addDays(secondMonday, 4)];
+    const secondRecruitmentId = await asManager.createRecruitment({
+      periodStart: secondMonday,
+      periodEnd: addDays(secondMonday, 6),
+      deadline: scenarioDate(14),
+      shopClosedDates: secondClosedDates,
+    });
+    const sessionOf = (name: string, week: "first" | "second") => `previous-pattern-${name}-${week}`;
+    await t.run(async (ctx) => {
+      for (const [name, staffId] of [
+        ["a", ids.staffA],
+        ["b", ids.staffB],
+        ["c", ids.staffC],
+      ] as const) {
+        await seedSession(ctx, {
+          sessionToken: sessionOf(name, "first"),
+          staffId,
+          shopId: ids.shopId,
+          recruitmentId: firstRecruitmentId,
+        });
+        await seedSession(ctx, {
+          sessionToken: sessionOf(name, "second"),
+          staffId,
+          shopId: ids.shopId,
+          recruitmentId: secondRecruitmentId,
+        });
+      }
+    });
+
+    // Act: 第1週に、AとBが別々の曜日と時間の希望と、出勤日と休みの日のメモを提出する。Cは提出しない。
+    await staff.submitShiftRequests({
+      sessionToken: sessionOf("a", "first"),
+      recruitmentId: firstRecruitmentId,
+      acceptedLegal: true,
+      submission: {
+        kind: "time",
+        requests: [
+          { date: firstMonday, startTime: "10:00", endTime: "18:00" },
+          { date: addDays(firstMonday, 4), startTime: "12:00", endTime: "20:00" },
+        ],
+      },
+      dateNotes: [
+        { date: firstMonday, note: "Aの月曜は17時まで" },
+        { date: addDays(firstMonday, 3), note: "Aの木曜は通院" },
+      ],
+    });
+    await staff.submitShiftRequests({
+      sessionToken: sessionOf("b", "first"),
+      recruitmentId: firstRecruitmentId,
+      acceptedLegal: true,
+      submission: {
+        kind: "time",
+        requests: [
+          { date: addDays(firstMonday, 1), startTime: "09:00", endTime: "15:00" },
+          { date: addDays(firstMonday, 4), startTime: "17:00", endTime: "22:00" },
+        ],
+      },
+      dateNotes: [
+        { date: addDays(firstMonday, 1), note: "Bの火曜は早上がり" },
+        { date: addDays(firstMonday, 5), note: "Bの土曜は休み希望" },
+      ],
+    });
+
+    // Assert: 第2週の提出画面には、本人の第1週の時間とメモだけが返り、提出していないCには何も返らない。
+    const readPreviousPattern = async (name: string) => {
+      const page = await staff.getSubmissionPageData({
+        sessionToken: sessionOf(name, "second"),
+        recruitmentId: secondRecruitmentId,
+      });
+      if (page.status !== "ok") throw new Error("提出画面を取得できませんでした");
+      return page.data.previousWeeklyPattern;
+    };
+    const patternOfA = await readPreviousPattern("a");
+    const patternOfB = await readPreviousPattern("b");
+    expect(patternOfA).toEqual({
+      sourceWeekStart: firstMonday,
+      days: [
+        { weekday: 1, startTime: "10:00", endTime: "18:00" },
+        { weekday: 5, startTime: "12:00", endTime: "20:00" },
+      ],
+      notes: [
+        { weekday: 1, note: "Aの月曜は17時まで" },
+        { weekday: 4, note: "Aの木曜は通院" },
+      ],
+    });
+    expect(patternOfB).toEqual({
+      sourceWeekStart: firstMonday,
+      days: [
+        { weekday: 2, startTime: "09:00", endTime: "15:00" },
+        { weekday: 5, startTime: "17:00", endTime: "22:00" },
+      ],
+      notes: [
+        { weekday: 2, note: "Bの火曜は早上がり" },
+        { weekday: 6, note: "Bの土曜は休み希望" },
+      ],
+    });
+    await expect(readPreviousPattern("c")).resolves.toBeNull();
+
+    // Act: 返された内容を、提出画面と同じく曜日の合う営業日へ当てはめて、第2週の希望として提出する。
+    const secondWeekDates = Array.from({ length: 7 }, (_, index) => addDays(secondMonday, index)).filter(
+      (date) => !secondClosedDates.includes(date),
+    );
+    const weekdayOf = (date: string) => new Date(`${date}T00:00:00Z`).getUTCDay();
+    const applyToSecondWeek = (pattern: NonNullable<typeof patternOfA>) => ({
+      requests: secondWeekDates.flatMap((date) =>
+        pattern.days
+          .filter((day) => day.weekday === weekdayOf(date))
+          .map(({ startTime, endTime }) => ({ date, startTime, endTime })),
+      ),
+      dateNotes: secondWeekDates.flatMap((date) =>
+        pattern.notes.filter((entry) => entry.weekday === weekdayOf(date)).map(({ note }) => ({ date, note })),
+      ),
+    });
+    if (!patternOfA || !patternOfB) throw new Error("前回のシフトが返りませんでした");
+    for (const [name, pattern] of [
+      ["a", patternOfA],
+      ["b", patternOfB],
+    ] as const) {
+      const applied = applyToSecondWeek(pattern);
+      await staff.submitShiftRequests({
+        sessionToken: sessionOf(name, "second"),
+        recruitmentId: secondRecruitmentId,
+        submission: { kind: "time", requests: applied.requests },
+        dateNotes: applied.dateNotes,
+      });
+    }
+
+    // Assert: 第2週のシフト表には、Aの月曜とBの火曜だけが入る。臨時休業日の金曜の希望は、2人とも入らない。
+    const board = await asManager.getShiftBoardData(secondRecruitmentId);
+    const byStaffAndDate = (left: { staffId: string; date: string }, right: { staffId: string; date: string }) =>
+      `${left.staffId}:${left.date}`.localeCompare(`${right.staffId}:${right.date}`);
+    expect([...(board?.requestedSlots ?? [])].sort(byStaffAndDate)).toEqual(
+      [
+        { staffId: ids.staffA, date: secondMonday, startTime: "10:00", endTime: "18:00" },
+        { staffId: ids.staffB, date: addDays(secondMonday, 1), startTime: "09:00", endTime: "15:00" },
+      ].sort(byStaffAndDate),
+    );
+
+    // Assert: 連絡事項にも、本人のメモだけが、出勤日にも休みの日にも営業日の分だけ入る。
+    const notes = await asManager.getShiftBoardDateNotes(secondRecruitmentId);
+    expect([...(notes ?? [])].sort(byStaffAndDate)).toEqual(
+      [
+        { staffId: ids.staffA, date: secondMonday, note: "Aの月曜は17時まで" },
+        { staffId: ids.staffA, date: addDays(secondMonday, 3), note: "Aの木曜は通院" },
+        { staffId: ids.staffB, date: addDays(secondMonday, 1), note: "Bの火曜は早上がり" },
+        { staffId: ids.staffB, date: addDays(secondMonday, 5), note: "Bの土曜は休み希望" },
+      ].sort(byStaffAndDate),
+    );
+  });
 });

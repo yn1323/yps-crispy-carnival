@@ -1,6 +1,6 @@
 import { Box, Container, Flex, Icon, Link, LinkBox, LinkOverlay, SimpleGrid, Text } from "@chakra-ui/react";
 import type { IconType } from "react-icons";
-import { LuArrowRight } from "react-icons/lu";
+import { LuArrowRight, LuChevronRight } from "react-icons/lu";
 import { PRODUCT_FEATURES } from "@/src/components/features/ProductFeatures/productFeatureContent";
 import { PRODUCT_FEATURES_HREF } from "@/src/components/features/ProductFeatures/productFeatureRoutes";
 import { LANDING_HEADER_SCROLL_MARGIN_TOP } from "../constants";
@@ -15,7 +15,7 @@ export const FeaturesOverviewSection = () => (
     scrollMarginTop={LANDING_HEADER_SCROLL_MARGIN_TOP}
   >
     <Container maxW="7xl">
-      <SectionHeading phrases={["シフトリの主な機能"]} textAlign="center" />
+      <SectionHeading phrases={["シフトリの機能"]} textAlign="center" />
 
       <SimpleGrid columns={{ base: 1, md: 2, lg: 3 }} gap={4} mt={{ base: 8, md: 10 }}>
         {PRODUCT_FEATURES.map((feature) => (
@@ -79,10 +79,8 @@ const FeatureLinkCard = ({
       <Text color="gray.700" fontSize="sm" lineHeight="1.8">
         {body}
       </Text>
-      <Flex align="center" gap={1.5} mt="auto" pt={1} color="teal.700" fontSize="sm" fontWeight="bold">
-        詳しく見る
-        <Icon as={LuArrowRight} boxSize={4} aria-hidden />
-      </Flex>
     </Flex>
+    {/* カード全体が詳細へのリンクのため、右端の上下中央に置いた記号で、押すと移ることを示す。 */}
+    <Icon as={LuChevronRight} boxSize={5} color="teal.700" flexShrink={0} alignSelf="center" aria-hidden />
   </LinkBox>
 );

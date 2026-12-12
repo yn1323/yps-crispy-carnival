@@ -4,7 +4,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { toAuditRequestKey } from "../_lib/auditCorrelation";
 import { todayJST } from "../_lib/dateFormat";
-import { observedInternalMutation as internalMutation } from "../_lib/errorObservability";
+import { expectedConvexError, observedInternalMutation as internalMutation } from "../_lib/errorObservability";
 import { managerMutation } from "../_lib/functions";
 import { checkRateLimit, rateLimit } from "../_lib/rateLimits";
 import { sha256Hex } from "../_lib/sha256";
@@ -15,6 +15,7 @@ import {
   ORGANIZATION_PERSON_REMOVAL_ASSIGNMENT_LIMIT,
   ORGANIZATION_USER_DETAIL_SHOP_SCAN_LIMIT,
   ORGANIZATION_USER_DETAIL_STAFF_SCAN_LIMIT,
+  STAFF_ADD_ENTRIES_MAX,
 } from "../constants";
 import {
   getOrganizationPersonLineState,
@@ -313,7 +314,7 @@ async function addStaffEntries(ctx: ManagerStaffMutationCtx, args: AddStaffEntri
   const inputEmails = new Set<string>();
   for (const entry of validEntries) {
     if (inputEmails.has(entry.email)) {
-      throw new ConvexError("同じメールアドレスが複数入力されています。");
+      throw expectedConvexError("already_exists", "同じメールアドレスが複数入力されています。");
     }
     inputEmails.add(entry.email);
 
@@ -321,7 +322,7 @@ async function addStaffEntries(ctx: ManagerStaffMutationCtx, args: AddStaffEntri
 
     const existingStaff = await findActiveStaffByEmail(ctx, ctx.shop._id, entry.email);
     if (existingStaff) {
-      throw new ConvexError("このメールアドレスはすでに登録されています。");
+      throw expectedConvexError("already_exists", "このメールアドレスはすでに登録されています。");
     }
 
     const pendingRequest = await ctx.db
@@ -331,7 +332,7 @@ async function addStaffEntries(ctx: ManagerStaffMutationCtx, args: AddStaffEntri
       )
       .first();
     if (pendingRequest) {
-      throw new ConvexError("このメールアドレスはスタッフ登録の承認待ちです。");
+      throw expectedConvexError("already_exists", "このメールアドレスはスタッフ登録の承認待ちです。");
     }
   }
 
@@ -357,7 +358,10 @@ async function addStaffEntries(ctx: ManagerStaffMutationCtx, args: AddStaffEntri
           person.emailNormalized !== entry.email ||
           !(await hasValidOrganizationPersonUserLifecycle(ctx, person))
         ) {
-          throw new ConvexError("スタッフの追加対象が変更されています。\n画面を更新して、もう一度お試しください。");
+          throw expectedConvexError(
+            "stale_state",
+            "スタッフの追加対象が変更されています。\n画面を更新して、もう一度お試しください。",
+          );
         }
         return person;
       }),
@@ -458,11 +462,16 @@ async function addStaffEntries(ctx: ManagerStaffMutationCtx, args: AddStaffEntri
     }
     // スタッフ追加直後に必要な案内をまとめて fire-and-forget する。
     // mutation は登録完了を優先し、外部送信の失敗や dry-run 判定は action 側で扱う。
-    await ctx.scheduler.runAfter(0, internal.legal.actions.sendStaffConsentEmail, {
-      staffId,
-      ...notificationOrigin,
-    });
-    if (!lineRecipients[index]) {
+    // 同じ組織に登録済みの人を別の店舗へ追加したときは、同意のお願いを重ねて送らない。
+    // 追加先の店舗でまだ同意していない場合は、希望シフトの提出時に同意を受ける。
+    if (entry.sourceState !== "activePerson") {
+      await ctx.scheduler.runAfter(0, internal.legal.actions.sendStaffConsentEmail, {
+        staffId,
+        ...notificationOrigin,
+      });
+    }
+    const lineRecipient = lineRecipients[index];
+    if (!lineRecipient) {
       await ctx.scheduler.runAfter(0, internal.line.actions.sendInviteEmail, {
         staffId,
         organizationPersonId: entry.organizationPersonId,
@@ -470,10 +479,14 @@ async function addStaffEntries(ctx: ManagerStaffMutationCtx, args: AddStaffEntri
         ...notificationOrigin,
       });
     }
-    await ctx.scheduler.runAfter(0, internal.notification.actions.sendOpenRecruitmentNotificationEmailsForStaff, {
-      staffId,
-      ...notificationOrigin,
-    });
+    // 募集中シフトの案内は、LINEで受け取れる人にはLINE、それ以外の人にはメールで送る。
+    await ctx.scheduler.runAfter(
+      0,
+      lineRecipient?.following
+        ? internal.notification.actions.sendOpenRecruitmentNotificationsForAddedStaff
+        : internal.notification.actions.sendOpenRecruitmentNotificationEmailsForStaff,
+      { staffId, ...notificationOrigin },
+    );
   }
 
   const correlationBase = `${organizationId}:staff-add:${requestId}`;
@@ -522,50 +535,68 @@ export const addStaffs = managerMutation({
   handler: addStaffEntries,
 });
 
-export const addOrganizationPersonToShop = managerMutation({
+export const addOrganizationPeopleToShop = managerMutation({
   args: {
-    personId: v.id("organizationPeople"),
+    personIds: v.array(v.id("organizationPeople")),
     requestId: v.string(),
   },
-  returns: v.object({ staffId: v.id("staffs") }),
+  returns: v.object({ staffIds: v.array(v.id("staffs")) }),
   handler: async (ctx, args) => {
     if (!ctx.organization || ctx.shop.organizationId !== ctx.organization._id) {
       throw new ConvexError("Not found");
     }
-
-    const person = await ctx.db.get(args.personId);
-    if (
-      !person ||
-      person.organizationId !== ctx.organization._id ||
-      person.status !== "active" ||
-      normalizeEmail(person.email) !== person.emailNormalized ||
-      !(await hasValidOrganizationPersonUserLifecycle(ctx, person))
-    ) {
-      throw new ConvexError("Not found");
+    if (args.personIds.length === 0) {
+      throw new ConvexError("追加するスタッフを選んでください。");
+    }
+    if (args.personIds.length > STAFF_ADD_ENTRIES_MAX) {
+      throw new ConvexError(`スタッフは一度に${STAFF_ADD_ENTRIES_MAX}件まで追加できます`);
+    }
+    if (new Set(args.personIds).size !== args.personIds.length) {
+      throw new ConvexError("同じスタッフが複数選ばれています。\n画面を更新して、もう一度お試しください。");
     }
 
+    const organizationId = ctx.organization._id;
+    const people: Doc<"organizationPeople">[] = [];
+    for (const personId of args.personIds) {
+      const person = await ctx.db.get(personId);
+      if (
+        !person ||
+        person.organizationId !== organizationId ||
+        person.status !== "active" ||
+        normalizeEmail(person.email) !== person.emailNormalized ||
+        !(await hasValidOrganizationPersonUserLifecycle(ctx, person))
+      ) {
+        throw new ConvexError("Not found");
+      }
+      people.push(person);
+    }
+
+    // 選んだ全員を1つのtransactionで追加し、途中で失敗したときは誰も追加しない。
     const result = await addStaffEntries(ctx, {
-      entries: [{ name: person.name, email: person.email }],
+      entries: people.map((person) => ({ name: person.name, email: person.email })),
       requestId: args.requestId,
     });
-    if (result.staffIds.length !== 1) {
+    if (result.staffIds.length !== people.length) {
       throw new ConvexError("スタッフの追加結果を確認できません。\n画面を更新して、もう一度お試しください。");
     }
-    const staffId = result.staffIds[0];
-    const staff = await ctx.db.get(staffId);
-    if (
-      !staff ||
-      staff.isDeleted ||
-      staff.shopId !== ctx.shop._id ||
-      staff.organizationId !== ctx.organization._id ||
-      staff.organizationPersonId !== person._id ||
-      staff.name !== person.name ||
-      staff.email !== person.emailNormalized ||
-      staff.emailNormalized !== person.emailNormalized
-    ) {
-      throw new ConvexError("スタッフの追加結果を確認できません。\n画面を更新して、もう一度お試しください。");
+    for (const [index, staffId] of result.staffIds.entries()) {
+      const person = people[index];
+      const staff = await ctx.db.get(staffId);
+      if (
+        !person ||
+        !staff ||
+        staff.isDeleted ||
+        staff.shopId !== ctx.shop._id ||
+        staff.organizationId !== organizationId ||
+        staff.organizationPersonId !== person._id ||
+        staff.name !== person.name ||
+        staff.email !== person.emailNormalized ||
+        staff.emailNormalized !== person.emailNormalized
+      ) {
+        throw new ConvexError("スタッフの追加結果を確認できません。\n画面を更新して、もう一度お試しください。");
+      }
     }
-    return { staffId };
+    return { staffIds: result.staffIds };
   },
 });
 
@@ -804,7 +835,7 @@ export const changeOrganizationPersonShopMemberships = managerMutation({
       })),
     );
     if (currentFingerprint !== args.expectedMembershipFingerprint) {
-      throw new ConvexError(STALE_SHOP_MEMBERSHIP_CHANGE_ERROR);
+      throw expectedConvexError("stale_state", STALE_SHOP_MEMBERSHIP_CHANGE_ERROR);
     }
 
     const desiredShopIds = sortShopIds(args.desiredShopIds);
@@ -834,14 +865,14 @@ export const changeOrganizationPersonShopMemberships = managerMutation({
         return !membership || membership.staff._id !== preview.staffId;
       })
     ) {
-      throw new ConvexError(STALE_PERSON_REMOVAL_PREVIEW_ERROR);
+      throw expectedConvexError("stale_state", STALE_PERSON_REMOVAL_PREVIEW_ERROR);
     }
 
     const removalPreviewByShopId = new Map(args.removalPreviews.map((preview) => [preview.shopId, preview]));
     const assignmentIds = new Set<Id<"shiftAssignments">>();
     for (const membership of removals) {
       const expectedPreview = removalPreviewByShopId.get(membership.shop._id);
-      if (!expectedPreview) throw new ConvexError(STALE_PERSON_REMOVAL_PREVIEW_ERROR);
+      if (!expectedPreview) throw expectedConvexError("stale_state", STALE_PERSON_REMOVAL_PREVIEW_ERROR);
       const preview = await collectPersonRemovalPreview(ctx, {
         scope: {
           kind: "shop",
@@ -853,7 +884,8 @@ export const changeOrganizationPersonShopMemberships = managerMutation({
         asOfDate: todayJST(),
       });
       if (preview.kind === "tooMany") {
-        throw new ConvexError(
+        throw expectedConvexError(
+          "business_rule",
           `今日以降のシフトの割り当てが${preview.limit}件を超えています。\n先にシフトを整理してから、変更してください。`,
         );
       }
@@ -861,12 +893,13 @@ export const changeOrganizationPersonShopMemberships = managerMutation({
         expectedPreview.assignmentCount !== preview.assignmentCount ||
         expectedPreview.fingerprint !== preview.fingerprint
       ) {
-        throw new ConvexError(STALE_PERSON_REMOVAL_PREVIEW_ERROR);
+        throw expectedConvexError("stale_state", STALE_PERSON_REMOVAL_PREVIEW_ERROR);
       }
       for (const assignmentId of preview.assignmentIds) {
         assignmentIds.add(assignmentId);
         if (assignmentIds.size > ORGANIZATION_PERSON_REMOVAL_ASSIGNMENT_LIMIT) {
-          throw new ConvexError(
+          throw expectedConvexError(
+            "business_rule",
             `今日以降のシフトの割り当てが${ORGANIZATION_PERSON_REMOVAL_ASSIGNMENT_LIMIT}件を超えています。\n先にシフトを整理してから、変更してください。`,
           );
         }
@@ -1173,7 +1206,7 @@ export const changeOrganizationShopStaffMemberships = managerMutation({
       throw new ConvexError("所属スタッフを確認できません。\n画面を更新して、もう一度お試しください。");
     }
     if (snapshot.membershipFingerprint !== args.expectedMembershipFingerprint) {
-      throw new ConvexError(STALE_SHOP_MEMBERSHIP_CHANGE_ERROR);
+      throw expectedConvexError("stale_state", STALE_SHOP_MEMBERSHIP_CHANGE_ERROR);
     }
     const desiredPersonIdSet = new Set(args.desiredActivePersonIds);
     const snapshotPersonIdSet = new Set(snapshot.people.map((entry) => entry.person._id));
@@ -1184,7 +1217,7 @@ export const changeOrganizationShopStaffMemberships = managerMutation({
       if (entry.canChange) continue;
       const desired = desiredPersonIdSet.has(entry.person._id);
       if (desired !== Boolean(entry.currentStaff)) {
-        throw new ConvexError(entry.changeDisabledReason ?? "入力内容を確認してください。");
+        throw expectedConvexError("stale_state", entry.changeDisabledReason ?? "入力内容を確認してください。");
       }
     }
 
@@ -1204,7 +1237,7 @@ export const changeOrganizationShopStaffMemberships = managerMutation({
       key: `${ctx.user._id}:${ctx.shop._id}`,
     });
     if (!rateLimitResult.ok) {
-      throw new ConvexError("変更操作が続いています。\n少し待ってから、もう一度お試しください。");
+      throw expectedConvexError("rate_limited", "変更操作が続いています。\n少し待ってから、もう一度お試しください。");
     }
 
     const removalByPersonId = new Map(removals.map((entry) => [entry.person._id, entry]));
@@ -1215,7 +1248,7 @@ export const changeOrganizationShopStaffMemberships = managerMutation({
         return !entry?.currentStaff || entry.currentStaff._id !== preview.staffId;
       })
     ) {
-      throw new ConvexError(STALE_PERSON_REMOVAL_PREVIEW_ERROR);
+      throw expectedConvexError("stale_state", STALE_PERSON_REMOVAL_PREVIEW_ERROR);
     }
 
     const removalPreviewByPersonId = new Map(args.removalPreviews.map((preview) => [preview.personId, preview]));
@@ -1223,14 +1256,15 @@ export const changeOrganizationShopStaffMemberships = managerMutation({
     for (const entry of removals) {
       const staff = entry.currentStaff;
       const expectedPreview = removalPreviewByPersonId.get(entry.person._id);
-      if (!staff || !expectedPreview) throw new ConvexError(STALE_PERSON_REMOVAL_PREVIEW_ERROR);
+      if (!staff || !expectedPreview) throw expectedConvexError("stale_state", STALE_PERSON_REMOVAL_PREVIEW_ERROR);
       const preview = await collectPersonRemovalPreview(ctx, {
         scope: { kind: "shop", organizationId, shopId: ctx.shop._id, staffId: staff._id },
         staffs: [staff],
         asOfDate: todayJST(),
       });
       if (preview.kind === "tooMany") {
-        throw new ConvexError(
+        throw expectedConvexError(
+          "business_rule",
           `今日以降のシフトの割り当てが${preview.limit}件を超えています。\n先にシフトを整理してから、変更してください。`,
         );
       }
@@ -1238,12 +1272,13 @@ export const changeOrganizationShopStaffMemberships = managerMutation({
         preview.assignmentCount !== expectedPreview.assignmentCount ||
         preview.fingerprint !== expectedPreview.fingerprint
       ) {
-        throw new ConvexError(STALE_PERSON_REMOVAL_PREVIEW_ERROR);
+        throw expectedConvexError("stale_state", STALE_PERSON_REMOVAL_PREVIEW_ERROR);
       }
       for (const assignmentId of preview.assignmentIds) {
         assignmentIds.add(assignmentId);
         if (assignmentIds.size > ORGANIZATION_PERSON_REMOVAL_ASSIGNMENT_LIMIT) {
-          throw new ConvexError(
+          throw expectedConvexError(
+            "business_rule",
             `今日以降のシフトの割り当てが${ORGANIZATION_PERSON_REMOVAL_ASSIGNMENT_LIMIT}件を超えています。\n先にシフトを整理してから、変更してください。`,
           );
         }
@@ -1276,7 +1311,7 @@ export const changeOrganizationShopStaffMemberships = managerMutation({
     await deletePersonRemovalAssignments(ctx, [...assignmentIds]);
     for (const entry of removals) {
       const staff = entry.currentStaff;
-      if (!staff) throw new ConvexError(STALE_SHOP_MEMBERSHIP_CHANGE_ERROR);
+      if (!staff) throw expectedConvexError("stale_state", STALE_SHOP_MEMBERSHIP_CHANGE_ERROR);
       await ctx.db.patch(staff._id, { isDeleted: true });
       await ctx.scheduler.runAfter(0, internal.notificationOutbox.mutations.deleteStaffNotificationHistoryBatch, {
         shopId: ctx.shop._id,
@@ -1296,7 +1331,7 @@ export const changeOrganizationShopStaffMemberships = managerMutation({
     }
     for (const entry of removals) {
       const staff = entry.currentStaff;
-      if (!staff) throw new ConvexError(STALE_SHOP_MEMBERSHIP_CHANGE_ERROR);
+      if (!staff) throw expectedConvexError("stale_state", STALE_SHOP_MEMBERSHIP_CHANGE_ERROR);
       await recordOrganizationAuditEvent(ctx, {
         organizationId,
         actorUserId: ctx.user._id,

@@ -79,8 +79,12 @@ E2Eで見ると遅すぎるDB状態遷移、通知、集計、dashboard表示用
 - 状態遷移は `初期 -> 中間 -> 最終` の各契約を確認する。対象外化と復帰なら、対象一覧、旧session/linkの失効、通知なし、新linkの一意な発行、復帰後の実提出までをつなげる。
 - 通知シナリオはscheduled/internal actionを完了させ、対象ID、outbox、dedupe、link、snapshotを対象範囲で完全一致させる。古いcapabilityが失敗し、新しいcapabilityが動くことも必要に応じて確認する。
 - schedulerを含む一気通貫シナリオでは、手書き引数でinternal actionを直呼びせず、実際に予約されたqueueを進めて最終状態を確認する。予約境界だけをFunction Testで保証する場合とは分ける。
+- 配送まで守る通知シナリオは、`convex/_test/notificationScenario.test-helper.ts`の`stubNotificationProviders`で外部の送信先を受け取り、`deliverPendingNotifications`で定期実行と同じ配送の処理を実行し、送信直前の有効性確認を通す。届いた宛先と本文を、本人のIDごとに完全一致させる。
+- 人ごとに結果が分かれるflow（通知、並べ替え、勤務の一括保存、スキルの保存）は、状態の違う3名以上を同じ店舗に置く。たとえばメールで届く人、LINEで届く人、対象外の人を混ぜる。宛先、本文のリンク、保存値を本人のIDへ射影し、ほかの人の値が混ざらないことを確かめる。
+- 通知の集合を`hasScheduledJob`や`countScheduledJobs`の予約確認だけで終えない。予約を進め、対象の店舗または募集で絞ったOutboxを安定したキーで並べて`toEqual`で全件一致させる。
 - fake timerを使う各テストは独立した`convexTest`で実行する。時刻固定はseed前、予約時刻の変更はAct直前に行い、非同期timer APIはawaitする。timer、env、global mockは`afterEach`または`try/finally`で必ず復元する。
 - zero-delay jobだけを実行する場合は、jobを確認してから`vi.advanceTimersByTime(0)`と`await t.finishInProgressScheduledFunctions()`で完了を待つ。未来の催促や期限切れjobまで進めない。
+- zero-delay jobが次のzero-delay jobを予約するflow（LINE連携後の案内など）は、`drainDueScheduledFunctions`で実行待ちがなくなるまで進める。
 - queue全体を将来時刻までdrainする契約だけ`finishAllScheduledFunctions(vi.runAllTimers)`を使い、実行後の失敗jobと未処理例外を放置しない。
 - 中断復旧はinternal actionを都合よく直呼びせず、永続jobのcursor、lease期限、通常のschedulerまたはreaperを通して再開する。
 - fanoutでは対象ID、outbox、dedupeKeyを完全一致させ、中断前後の重複と取りこぼしがないことを確認する。

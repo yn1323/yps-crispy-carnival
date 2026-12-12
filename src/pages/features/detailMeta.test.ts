@@ -23,9 +23,18 @@ describe("buildFeatureDetailPageHead", () => {
       itemListElement: [
         { "@type": "ListItem", position: 1, name: "シフトリ", item: "https://shiftori.app/" },
         { "@type": "ListItem", position: 2, name: "機能一覧", item: "https://shiftori.app/features" },
-        { "@type": "ListItem", position: 3, name: "提出状況の確認と自動催促" },
+        { "@type": "ListItem", position: 3, name: "提出の自動催促" },
       ],
     });
+  });
+
+  it("よくある質問のない機能ページはFAQPageの構造化データを出さない", () => {
+    const { meta } = buildFeatureDetailPageHead("shift-auto-creation");
+
+    const jsonLd = meta.flatMap((entry) =>
+      "script:ld+json" in entry ? [(entry as { "script:ld+json": Record<string, unknown> })["script:ld+json"]] : [],
+    );
+    expect(jsonLd.map((payload) => payload["@type"])).toEqual(["BreadcrumbList"]);
   });
 
   it("存在しない機能ページはcanonicalを出さずnoindexにする", () => {

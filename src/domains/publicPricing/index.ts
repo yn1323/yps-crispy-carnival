@@ -2,7 +2,7 @@ import {
   formatBillingUnit,
   formatPricePresentation,
   formatPricePresentationLine,
-} from "../organizationBilling/pricePresentation";
+} from "../organizationBilling/pricePresentation.ts";
 
 export const PUBLIC_PAID_PLANS = ["standard", "pro"] as const;
 

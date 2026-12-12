@@ -11,7 +11,7 @@ import { recordStaffLegalConsent } from "../legal/service";
 import { recordOrganizationAuditEvent } from "../organization/audit";
 import { scheduleOrganizationBillingStateDeadline } from "../organizationBilling/deadline";
 import { calculateTrialEndsAt } from "../organizationBilling/policy";
-import { ensureDefaultPosition } from "../position/service";
+import { createInitialPositions } from "../position/service";
 import type { RegularClosedDay } from "../shop/schemas";
 import { sendReminderRef } from "../shopActivationReminder/refs";
 
@@ -147,7 +147,7 @@ export async function createOrganizationWithFirstShop(
     });
   }
 
-  await ensureDefaultPosition(ctx, shopId);
+  await createInitialPositions(ctx, shopId);
 
   // manager もスタッフ一覧に含める。自分のシフトやLINE通知を同じ画面で扱うため、
   // users と staffs は userId で紐付け、後続の編集時に表示名を同期する。
