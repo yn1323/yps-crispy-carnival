@@ -89,7 +89,11 @@ Skillは特定作業の進め方であり、常時制約や設計原則の正本
 
 - 新しいbranchやworktreeを作らず、現在のcheckoutで作業する。
 - 依頼外の既存変更は残し、revert、削除、stageをしない。
-- Convex、Storybook、Viteの開発サーバーはユーザーが起動しているため、新規起動しない。
+- 開発環境を使う前に、このリポジトリのViteとConvexの起動状況を確認し、起動済みのものは再利用する。
+- Viteが未起動なら`pnpm dev --strictPort`で起動する。起動済みの場合も、Viteが既定のポート（`http://localhost:3000`）で応答することを必ず確認する。
+- 3000番ポートが競合した場合は、別のポートに切り替えずに競合を報告する。
+- Convexの接続先が[ローカル環境](#各convex環境への接続)であることを確認し、未起動なら`pnpm convex`で起動する。HTTPSの既定ポート（443番）での接続と同期の完了を必ず確認する。
+- Storybookは新規起動しない。
 - `.env`は直接複製しない。`pnpm convex:env:setup`は`scripts/setupEnv.ts`のallowlistにある変数を、現在選択中のdeploymentへ同期する。Productionまたは別projectでは使わず、完全修飾deployment名を指定したConvex CLIまたはDashboardで設定する。
 - 秘密値や個人情報をログ、文書、コミットへ含めない。
 
