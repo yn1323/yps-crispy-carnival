@@ -231,7 +231,7 @@ export const ShiftGrid = ({ onShiftClick }: ShiftGridProps) => {
       data-tour="shift-grid"
       data-position-reveal={isRevealingPositions || undefined}
     >
-      <Box ref={scrollContainerRef} flex={1} minH={0} overflowY="auto" overflowX="hidden">
+      <Box ref={scrollContainerRef} data-tour="shift-grid-scroll" flex={1} minH={0} overflowY="auto" overflowX="hidden">
         <Flex direction="column" w="100%" minH="100%">
           {/* Sticky header */}
           <Flex

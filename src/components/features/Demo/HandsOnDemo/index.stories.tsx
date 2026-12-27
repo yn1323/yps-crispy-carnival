@@ -147,6 +147,32 @@ export const ListsStaffInScenarioOrder: Story = {
   },
 };
 
+/** 金曜始まりだと佐藤さんは9行目になる。背の低いPC画面でも、希望の両端でドラッグできることを確かめる。 */
+export const CanDragEntireRequest: Story = {
+  args: { variant: "detail", periodStart: "2027-01-01" },
+  globals: { viewport: { value: "desktop", isRotated: false } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole("button", { name: "シフトを作る" }));
+    await userEvent.click(await screen.findByRole("button", { name: "次へ" }, { timeout: 5000 }));
+    await userEvent.click(await screen.findByRole("button", { name: "次へ" }));
+    await userEvent.click(canvas.getByRole("radio", { name: "ホール" }));
+    await screen.findByText("17時〜22時をドラッグしましょう");
+
+    const row = canvas.getByText("佐藤 大輔").closest("[data-tour]");
+    await expect(row).toBeInTheDocument();
+    // 吹き出しが移動し終わると、暗い面の切り抜きから対象の行を直接操作できる。
+    await waitFor(() => {
+      const name = canvas.getByText("佐藤 大輔").getBoundingClientRect();
+      for (const time of ["17:00", "22:00"]) {
+        const hour = canvas.getAllByText(time)[0].getBoundingClientRect();
+        const hit = document.elementFromPoint(hour.left + hour.width / 2, name.top + name.height / 2);
+        expect(row?.contains(hit), `${time}で佐藤さんの行を操作できる`).toBe(true);
+      }
+    });
+  },
+};
+
 const mobileGlobals = { viewport: { value: "mobile2", isRotated: false } };
 
 /** 暗くした面が、その位置の一番上にあるか。押しても後ろの操作へ届かない。 */

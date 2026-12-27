@@ -360,6 +360,8 @@ export const BoardStep = ({ variant, scenario, completedShifts, isBackdrop, onCo
     if (stepIndex === 10) setStaffingRead(true);
   }, [stepIndex, variant, isPc]);
 
+  const tourTarget = isTourReady && !isFreePlay ? HANDS_ON_TOUR_STEPS[variant][stepIndex]?.target : undefined;
+
   return (
     // 動きを終えたあとも残すと重なりの基準（stacking context）が残り、範囲を選んだときのメニューが吹き出しの暗い面の下に入る。
     // そのため、終えたあとは動きを残さない（backwards）。
@@ -388,6 +390,7 @@ export const BoardStep = ({ variant, scenario, completedShifts, isBackdrop, onCo
         <TodoCard
           labels={HANDS_ON_TODO_LABELS[variant]}
           current={HANDS_ON_TODO_INDEX[variant][stepIndex] ?? stepIndex}
+          targetSelector={typeof tourTarget === "string" ? tourTarget : undefined}
           raised={variant === "detail"}
           zIndex={TODO_Z_INDEX}
         />
