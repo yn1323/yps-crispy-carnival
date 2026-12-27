@@ -46,7 +46,8 @@ const PAST_SHIFT_DETAIL_MODE_ERROR = "過去のシフトでは、表示を切り
 const PAST_SHIFT_NOTIFY_ERROR = "過去のシフトはスタッフに通知できません。";
 const PREVIOUS_CONFIRMATION_NOTIFICATION_PROCESSING_ERROR =
   "前回の確定シフト通知を送信中です。\n少し時間をおいて、もう一度お試しください。";
-const SHIFT_CONFIRMATION_OPERATION_VERSION = 1;
+const CONFIRMATION_START_ERROR = "通知処理を開始できません";
+const SHIFT_CONFIRMATION_CONTENT_VERSION = 1;
 
 async function getUndeliveredPreviousConfirmationStaffIds(
   ctx: MutationCtx,
@@ -69,7 +70,7 @@ async function getUndeliveredPreviousConfirmationStaffIds(
   };
 }
 
-async function buildConfirmationNotificationOperationKey(args: {
+async function buildConfirmationNotificationContentKey(args: {
   organizationId: string;
   shopId: string;
   shopName: string;
@@ -80,7 +81,7 @@ async function buildConfirmationNotificationOperationKey(args: {
   recipients: Array<{ staffId: string; name: string; email: string; snapshotSignature: string }>;
 }) {
   const semanticInput = JSON.stringify({
-    version: SHIFT_CONFIRMATION_OPERATION_VERSION,
+    version: SHIFT_CONFIRMATION_CONTENT_VERSION,
     organizationId: args.organizationId,
     shopId: args.shopId,
     shopName: args.shopName,
@@ -94,6 +95,11 @@ async function buildConfirmationNotificationOperationKey(args: {
     periodEnd: args.periodEnd,
   });
   return await sha256Hex(semanticInput);
+}
+
+// 同じ勤務に戻したときに、以前の完了済みの配信処理を再利用しないよう、受付ごとに実行番号を付ける。
+function buildConfirmationNotificationOperationKey(contentKey: string, runId: number) {
+  return `shift.confirmation:v2:${runId}:${contentKey}`;
 }
 
 async function scheduleSupplementalConfirmationResends(
@@ -520,7 +526,7 @@ export const confirmRecruitment = managerMutation({
 
     const targetStaffIdSet = new Set(targetStaffIds);
     const currentSnapshotByStaffId = new Map(currentSnapshots.map((snapshot) => [snapshot.staffId, snapshot]));
-    const operationKey = await buildConfirmationNotificationOperationKey({
+    const contentKey = await buildConfirmationNotificationContentKey({
       organizationId: String(ctx.shop.organizationId),
       shopId: String(ctx.shop._id),
       shopName: ctx.shop.name,
@@ -537,7 +543,12 @@ export const confirmRecruitment = managerMutation({
           snapshotSignature: currentSnapshotByStaffId.get(staff._id)?.signature ?? "",
         })),
     });
-    if (previousOperationKey === operationKey) {
+    const previousRunId = recruitment.lastConfirmationNotificationRunId ?? 0;
+    // 連打と未配信分の再送は直前の受付とだけ比べる。旧形式では内容のキーをそのまま保存していた。
+    if (
+      previousOperationKey === contentKey ||
+      previousOperationKey === buildConfirmationNotificationOperationKey(contentKey, previousRunId)
+    ) {
       const previousOperation = await ctx.db
         .query("notificationFanoutOperations")
         .withIndex("by_operationKey", (q) => q.eq("operationKey", previousOperationKey))
@@ -560,10 +571,11 @@ export const confirmRecruitment = managerMutation({
         ? { status: "scheduled" as const, notifiedStaffCount: scheduledStaffCount }
         : { status: "no_changes" as const, notifiedStaffCount: 0 };
     }
-    const notificationRunId = (recruitment.lastConfirmationNotificationRunId ?? 0) + 1;
+    const notificationRunId = previousRunId + 1;
     if (!Number.isSafeInteger(notificationRunId)) {
-      throw new ConvexError("通知処理を開始できません");
+      throw new ConvexError(CONFIRMATION_START_ERROR);
     }
+    const operationKey = buildConfirmationNotificationOperationKey(contentKey, notificationRunId);
     const confirmedAt = Date.now();
     // 再確定も同じ導線で許可する。再通知では前回通知時点から変わったスタッフだけに届ける。
     // 未確定から確定へ変わるときだけ、確定した時点のポジションと必要人数を残す。再確定では書き直さない。
@@ -616,7 +628,7 @@ export const confirmRecruitment = managerMutation({
       });
     }
     const notificationOrigin = await getBusinessNotificationOrigin(ctx, { shopId: ctx.shop._id });
-    const { operation: fanoutOperation } = await ensureNotificationFanoutOperation(ctx, {
+    const { operation: fanoutOperation, created } = await ensureNotificationFanoutOperation(ctx, {
       operationKey,
       kind: "confirmation",
       purpose: isResend ? "confirmation_resend" : "confirmation",
@@ -628,6 +640,9 @@ export const confirmRecruitment = managerMutation({
       notificationRunId,
       ...notificationOrigin,
     });
+
+    // 新しい実行番号で既存の処理が返るのは不整合。確定もロールバックし、画面に通知成功を返さない。
+    if (!created) throw new ConvexError(CONFIRMATION_START_ERROR);
 
     const fanoutScheduledFunctionId = await ctx.scheduler.runAfter(
       0,

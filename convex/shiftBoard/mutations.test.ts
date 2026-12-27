@@ -2676,6 +2676,55 @@ describe("shiftBoard/mutations", () => {
       expect(finalState.jobs.map((job) => job.args[0]?.notificationRunId)).toEqual([2, 3, 4]);
     });
 
+    it("旧形式のキーで受付済みの変更通知をもう一度押しても、予約を増やさない", async () => {
+      const t = convexTest(schema, modules);
+      const { shopId, recruitmentId } = await setupTestData(t);
+      const manager = t.withIdentity({ subject: "user_manager" });
+      const args = { shopId, recruitmentId, expectedOrganizationId: await getExpectedOrganizationId(t, shopId) };
+      await manager.mutation(api.shiftBoard.mutations.confirmRecruitment, args);
+      const resend = () => manager.mutation(api.shiftBoard.mutations.confirmRecruitment, { ...args, intent: "resend" });
+      await resend();
+
+      // 旧版では、実行番号を含まない内容のハッシュだけを募集と配信処理に保存していた。
+      const legacyKey = await t.run(async (ctx) => {
+        const operation = await ctx.db
+          .query("notificationFanoutOperations")
+          .withIndex("by_recruitmentId_status", (q) => q.eq("recruitmentId", recruitmentId).eq("status", "pending"))
+          .unique();
+        if (!operation) throw new Error("変更通知が予約されていません");
+        const key = operation.operationKey.replace(/^shift\.confirmation:v2:2:/, "");
+        await ctx.db.patch(operation._id, { operationKey: key });
+        await ctx.db.patch(recruitmentId, { lastConfirmationNotificationOperationKey: key });
+        return key;
+      });
+      expect(legacyKey).toMatch(/^[0-9a-f]{64}$/);
+      await expect(resend()).resolves.toEqual({ status: "no_changes", notifiedStaffCount: 0 });
+      const recruitment = await t.run((ctx) => ctx.db.get(recruitmentId));
+      expect(recruitment).toMatchObject({
+        lastConfirmationNotificationOperationKey: legacyKey,
+        lastConfirmationNotificationRunId: 2,
+      });
+      const jobs = await t.run((ctx) => ctx.db.system.query("_scheduled_functions").collect());
+      expect(jobs.filter((job) => job.name === CONFIRMATION_EMAIL_JOB && job.args[0]?.isResend)).toHaveLength(1);
+    });
+
+    it("新しい通知の実行番号が過去の処理と衝突したら、確定を取り消して予約を増やさない", async () => {
+      const t = convexTest(schema, modules);
+      const { shopId, recruitmentId } = await setupTestData(t);
+      const manager = t.withIdentity({ subject: "user_manager" });
+      const args = { shopId, recruitmentId, expectedOrganizationId: await getExpectedOrganizationId(t, shopId) };
+      const confirm = () => manager.mutation(api.shiftBoard.mutations.confirmRecruitment, args);
+      const original = await t.run((ctx) => ctx.db.get(recruitmentId));
+      if (!original) throw new Error("募集がありません");
+      await confirm();
+      // 募集の記録だけが確定前に戻り、同じ番号の配信処理がすでに存在する状態を作る。
+      await t.run((ctx) => ctx.db.replace(recruitmentId, original));
+      await expect(confirm()).rejects.toThrowError("通知処理を開始できません");
+      expect(await t.run((ctx) => ctx.db.get(recruitmentId))).toEqual(original);
+      const jobs = await t.run((ctx) => ctx.db.system.query("_scheduled_functions").collect());
+      expect(jobs.filter((job) => job.name === CONFIRMATION_EMAIL_JOB)).toHaveLength(1);
+    });
+
     it("再通知で変更対象がいない場合は通知を予約しない", async () => {
       const t = convexTest(schema, modules);
       const { shopId, recruitmentId, staffId1, staffId2 } = await setupTestData(t);

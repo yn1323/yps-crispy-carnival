@@ -56,6 +56,68 @@ describe("通知の宛先と文面の取り違え防止シナリオ", () => {
     vi.restoreAllMocks();
   });
 
+  it("退勤を16時→17時→16時→17時と変えると、最後の17時もメールとLINEで本人に1件ずつ届く", async () => {
+    const { emails, lineMessages } = stubNotificationProviders();
+    const t = convexTest(schema, modules);
+    const manager = createScenario(t).manager(MANAGER_SUBJECT);
+    const { emailStaff, lineStaff } = await t.run(async (ctx) => {
+      const { shopId } = await seedManagerShop(ctx, { subject: MANAGER_SUBJECT });
+      const emailStaff = await seedStaff(ctx, { shopId, name: "メール担当", email: "a@example.com" });
+      const lineStaff = await seedStaff(ctx, { shopId, name: "LINE担当", email: "b@example.com" });
+      await seedCanonicalStaffLineRecipient(ctx, { staffId: lineStaff, lineUserId: "U_b", following: true });
+      await seedStaff(ctx, { shopId, name: "対象外", email: "c@example.com", excludedFromShift: true });
+      return { emailStaff, lineStaff };
+    });
+    const date = scenarioDate(7);
+    const recruitmentId = await manager.createRecruitment({
+      periodStart: date,
+      periodEnd: scenarioDate(9),
+      deadline: scenarioDate(3),
+    });
+    await runDueScheduledFunctions(t);
+    await deliverPendingNotifications(t);
+
+    // LINEは代替テキストにも同じ勤務を載せる。送信件数と、文面に登場する勤務の種類を分けて比べる。
+    const timesIn = (text: string) => [...new Set(text.match(/\d\d:\d\d-\d\d:\d\d/g))];
+    // 毎回配信を終えてから変更する。2回目と4回目は宛先も勤務も同じだが、どちらも直前の通知から変わっている。
+    for (const [index, endTime] of ["16:00", "17:00", "16:00", "17:00"].entries()) {
+      emails.length = 0;
+      lineMessages.length = 0;
+      const previousIds = new Set((await listRecruitmentOutbox(t, recruitmentId)).map((job) => job._id));
+      await manager.saveShiftAssignments({
+        recruitmentId,
+        assignments: [
+          { staffId: emailStaff, date, startTime: "10:00", endTime },
+          { staffId: lineStaff, date, startTime: "12:00", endTime },
+        ],
+      });
+      const result =
+        index === 0 ? await manager.confirmRecruitment(recruitmentId) : await manager.notifyShiftChanges(recruitmentId);
+      expect(result).toEqual({ status: "scheduled", notifiedStaffCount: 2 });
+      await runDueScheduledFunctions(t);
+      await deliverPendingNotifications(t);
+
+      const added = (await listRecruitmentOutbox(t, recruitmentId)).filter((job) => !previousIds.has(job._id));
+      expect(added.map(toDelivery).sort(byStaffId)).toEqual(
+        [
+          { staffId: emailStaff, channel: "email", to: "a@example.com", status: "sent" },
+          { staffId: lineStaff, channel: "line", to: "U_b", status: "sent" },
+        ].sort(byStaffId),
+      );
+      expect(emails.map(({ to, html }) => ({ to, times: timesIn(html) }))).toEqual([
+        { to: "a@example.com", times: [`10:00-${endTime}`] },
+      ]);
+      expect(lineMessages.map(({ to, body }) => ({ to, times: timesIn(body) }))).toEqual([
+        { to: "U_b", times: [`12:00-${endTime}`] },
+      ]);
+    }
+
+    await expect(manager.notifyShiftChanges(recruitmentId)).resolves.toEqual({
+      status: "no_changes",
+      notifiedStaffCount: 0,
+    });
+  });
+
   it("メールとLINEのスタッフが混在する店舗で、募集、確定、変更の通知が本人だけに本人の内容で届く", async () => {
     const providers = stubNotificationProviders();
     const t = convexTest(schema, modules);
