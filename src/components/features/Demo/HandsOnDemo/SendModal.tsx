@@ -352,12 +352,12 @@ const buildConfirmMessageNotes = (showsPositionNote: boolean): PhoneTourNote[] =
   { target: CONFIRM_MESSAGE_TOUR_TARGETS.staff, text: "スタッフごとにシフトが届きます" },
   {
     target: CONFIRM_MESSAGE_TOUR_TARGETS.shifts,
-    text: "個別の勤務日・時間が届きます",
-    note: showsPositionNote ? "※ポジションは「全員のシフトを確認」から見れます" : undefined,
+    text: "自分の勤務日と勤務時間が表示されます。",
+    note: showsPositionNote ? "ポジションは「全員のシフトを確認する」から見られます。" : undefined,
   },
   {
     target: CONFIRM_MESSAGE_TOUR_TARGETS.all,
-    text: "先ほどの全体画面のシフトも必要に応じて確認できます",
+    text: "このボタンから全員の確定シフトを確認できます。",
     press: "ボタンを押してみましょう。",
   },
 ];
@@ -528,7 +528,7 @@ type Props = {
   deadlineLabel: string;
   periodStart: string;
   confirmRows: ConfirmRow[];
-  /** 確定のお知らせの説明に、ポジションは「全員のシフトを確認」から見られることを添えるか。くわしく表示で添える。 */
+  /** 確定のお知らせの説明に、ポジションは「全員のシフトを確認する」から見られることを添えるか。くわしく表示で添える。 */
   showsPositionNote: boolean;
   /** 場面の中で、次へ進む操作をした。 */
   onNext: () => void;

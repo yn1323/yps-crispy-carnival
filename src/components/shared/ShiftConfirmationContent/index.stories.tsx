@@ -39,7 +39,7 @@ type Story = StoryObj<typeof meta>;
 
 const mobileGlobals = { viewport: { value: "mobile2", isRotated: false } };
 
-const description = "スタッフに12/25(金)〜12/31(木)のシフトがメール・LINEで届きます";
+const description = "12/25(金)〜12/31(木)のシフトを、スタッフにメールまたはLINEでお知らせします。";
 
 const unsubmittedNames = ["石川 誠", "岡田 修", "鈴木 美咲"];
 
@@ -148,8 +148,8 @@ const resendRequestMismatches = [
 ];
 
 /**
- * 初回の確定。未提出の人、希望外の勤務、時間帯人数とポジションを、この順に並べる。
- * 人の一覧は3名まで、時間帯人数とポジションは同じ日を1行にまとめて3日分まで出す。
+ * 初回の確定。未提出の人、希望外の勤務、時間帯別の人数とポジションを、この順に並べる。
+ * 人の一覧は3名まで、時間帯別の人数とポジションは同じ日を1行にまとめて3日分まで出す。
  */
 export const Confirm: Story = {
   args: { description, unsubmittedNames, requestMismatches, staffingItems },
@@ -170,7 +170,8 @@ export const ConfirmWithoutChecks: Story = {
 /** 確定後の再通知。通知が届くスタッフを1行で書き、シフトが変わった人の一覧、変わった日の希望外の勤務を続ける。 */
 export const Resend: Story = {
   args: {
-    description: "勤務時間を変更したスタッフにのみ通知します",
+    description:
+      "勤務日や勤務時間などが変わったスタッフに通知します。\n前回の送信が完了していない人や、前回の記録を確認できない人も対象です。",
     changes,
     requestMismatches: resendRequestMismatches,
   },
@@ -187,7 +188,9 @@ export const ResendSP: Story = {
 
 /** シフトが変わった人はいないが、前回の通知が届いていない人にもう一度届く再通知。一覧の代わりに理由を書く。 */
 export const ResendUndeliveredOnly: Story = {
-  args: { description: "前回の通知が届いていないスタッフに、同じシフトがもう一度届きます" },
+  args: {
+    description: "前回の送信が完了していないスタッフや、前回の記録を確認できないスタッフに、確定シフトを再送します。",
+  },
   render: renderInDialog("確定してスタッフに通知しますか？", "確定する"),
 };
 

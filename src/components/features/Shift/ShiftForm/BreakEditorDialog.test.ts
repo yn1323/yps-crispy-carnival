@@ -5,8 +5,8 @@ import type { PositionSegment, ShiftData } from "@/src/domains/shift/types";
 import { buildNewBreak, findBreakEditorError, getBreakEditorRange } from "./BreakEditorDialog";
 
 const INVALID_TIME_ERROR = "休憩の終了時間は開始時間より後にしてください";
-const OUT_OF_WORK_ERROR = "休憩は勤務の開始より後、終了より前にしてください";
-const WHOLE_WORK_ERROR = "休憩は勤務時間の一部にしてください";
+const OUT_OF_WORK_ERROR = "休憩の開始は勤務開始より後、休憩の終了は勤務終了より前に設定してください。";
+const WHOLE_WORK_ERROR = "1つの勤務時間帯をすべて休憩にすることはできません。";
 
 const segment = (start: string, end: string, overrides: Partial<PositionSegment> = {}): PositionSegment => ({
   id: `seg-${start}-${end}`,

@@ -227,7 +227,10 @@ export const SaveLink: Story = {
     },
   },
   play: async ({ canvasElement }) => {
-    await expect(within(canvasElement).getByRole("link", { name: "ここ" })).toHaveAttribute("download", "シフト表.pdf");
+    await expect(within(canvasElement).getByRole("link", { name: "ファイルを保存" })).toHaveAttribute(
+      "download",
+      "シフト表.pdf",
+    );
   },
 };
 

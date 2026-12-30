@@ -1100,7 +1100,7 @@ export const DetailBandSegmentInteractive: Story = {
 
     const popover = within(await body.findByRole("dialog", { name: "ホールの人数" }));
     await expect(popover.getByText("1/2人 担当")).toBeInTheDocument();
-    await expect(popover.getByText("スキル見習いのみ")).toBeInTheDocument();
+    await expect(popover.getByText("担当者は全員見習いです")).toBeInTheDocument();
     // 見習いだけの時間帯は、確認事項として、その日の件数に入る。
     const dateChip = canvasElement.querySelector(`[data-date-chip="${WEEKDAY}"]`) as HTMLElement;
     await expect(within(dateChip).getByLabelText("確認事項1件")).toBeInTheDocument();

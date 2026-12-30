@@ -122,7 +122,7 @@ export function DayTemplateEditor({ draft, drafts, setup, canWrite, issueMessage
 
       <Stack gap={2}>
         <Text id={dayLabelId} fontSize="sm" fontWeight="semibold" color="gray.900">
-          テンプレート利用日（複数選択可）
+          テンプレートを使う日（複数選択可）
         </Text>
         <Flex role="group" aria-labelledby={dayLabelId} gap={{ base: 2, md: 3 }} wrap="wrap">
           <Grid templateColumns="repeat(7, minmax(0, 1fr))" gap={{ base: 1, md: 1.5 }} flex="1 1 16rem" maxW="26rem">
@@ -169,7 +169,8 @@ export function DayTemplateEditor({ draft, drafts, setup, canWrite, issueMessage
         <Alert.Root status="warning" borderRadius="lg">
           <Alert.Indicator />
           <Alert.Content>
-            <Alert.Title>希望シフトの集め方を変更したため、再設定が必要です。</Alert.Title>
+            <Alert.Title>希望シフトの提出方法が変わりました。</Alert.Title>
+            <Alert.Description>必要人数を再設定してください。</Alert.Description>
           </Alert.Content>
         </Alert.Root>
       )}
@@ -346,7 +347,7 @@ function CopyRequirementsDialog({ isOpen, templateLabel, sources, onClose, onCop
 
   return (
     <Dialog
-      title="別テンプレートの必要人数をコピーする"
+      title="別のテンプレートから必要人数をコピーする"
       isOpen={isOpen && source !== undefined}
       onOpenChange={({ open }) => {
         if (!open) onClose();
@@ -359,7 +360,7 @@ function CopyRequirementsDialog({ isOpen, templateLabel, sources, onClose, onCop
     >
       <Stack gap={4}>
         <Field.Root>
-          <Field.Label>コピーもとテンプレート</Field.Label>
+          <Field.Label>コピー元のテンプレート</Field.Label>
           <NativeSelect.Root>
             <NativeSelect.Field
               value={source?.rowKey ?? ""}
@@ -377,7 +378,7 @@ function CopyRequirementsDialog({ isOpen, templateLabel, sources, onClose, onCop
           </NativeSelect.Root>
         </Field.Root>
         <Text fontSize="sm" lineHeight="tall">
-          「{templateLabel}」に反映します。
+          「{templateLabel}」の必要人数を、選んだテンプレートの人数に置き換えます。
         </Text>
       </Stack>
     </Dialog>

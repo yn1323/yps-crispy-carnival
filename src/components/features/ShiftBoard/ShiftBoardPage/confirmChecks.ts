@@ -14,7 +14,7 @@ import {
   REST_LABEL,
 } from "./confirmationChanges";
 
-// 確定の前の確認に出す、希望外の勤務と、時間帯人数とポジションの一覧。
+// 確定の前の確認に出す、希望外の勤務と、時間帯別の人数とポジションの一覧。
 
 const cellKey = (staffId: string, date: string) => `${staffId}\u0000${date}`;
 

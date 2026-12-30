@@ -126,13 +126,13 @@ const Crackers = () => {
 };
 
 type Props = {
-  /** 「シフト作成をもっとよく見る」を押した。シフト表へ戻り、確定した下書きのまま操作を続ける。 */
+  /** 「シフト表に戻って編集を続ける」を押した。シフト表へ戻り、確定した下書きのまま操作を続ける。 */
   onContinue: () => void;
 };
 
 /**
  * シフトの完成を、シフトリのロゴと、紙吹雪とクラッカーで祝う。主の行動は「シフトリを使ってみる」で、
- * 白抜きの「シフト作成をもっとよく見る」から、シフト表へ戻って操作を続けることもできる。
+ * 白抜きの「シフト表に戻って編集を続ける」から、シフト表へ戻って操作を続けることもできる。
  */
 export const PraiseScene = ({ onContinue }: Props) => (
   <Flex
@@ -143,7 +143,7 @@ export const PraiseScene = ({ onContinue }: Props) => (
     justify="center"
     bg="whiteAlpha.900"
     backdropFilter="blur(3px)"
-    px={6}
+    px={{ base: 4, md: 6 }}
     style={{ animation: "hodSceneIn .35s ease-out both" }}
   >
     <Confetti />
@@ -160,7 +160,7 @@ export const PraiseScene = ({ onContinue }: Props) => (
       bg="white"
       borderRadius="3xl"
       boxShadow="2xl"
-      px={{ base: 6, md: 12 }}
+      px={{ base: 4, md: 12 }}
       py={{ base: 8, md: 10 }}
     >
       <Image
@@ -187,21 +187,33 @@ export const PraiseScene = ({ onContinue }: Props) => (
         w={{ base: "full", md: "auto" }}
         style={{ animation: "hodFadeUp .5s ease-out .75s both" }}
       >
-        <Button asChild colorPalette="teal" h={12} px={10} borderRadius="md" fontSize="lg" fontWeight="bold">
+        <Button
+          asChild
+          colorPalette="teal"
+          h={12}
+          px={{ base: 1.5, md: 10 }}
+          borderRadius="md"
+          fontSize={{ base: "md", md: "lg" }}
+          fontWeight="bold"
+        >
           <a href="/signup">シフトリを使ってみる</a>
         </Button>
         <Button
           variant="outline"
           colorPalette="gray"
           bg="white"
-          h={12}
-          px={10}
+          minH={12}
+          h="auto"
+          px={{ base: 1.5, md: 10 }}
           borderRadius="md"
-          fontSize="lg"
+          fontSize={{ base: "md", md: "lg" }}
           fontWeight="bold"
+          whiteSpace="normal"
+          wordBreak="auto-phrase"
+          textWrap="balance"
           onClick={onContinue}
         >
-          シフト作成をもっとよく見る
+          シフト表に戻って編集を続ける
         </Button>
       </Flex>
     </Flex>

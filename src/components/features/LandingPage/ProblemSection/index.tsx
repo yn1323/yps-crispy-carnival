@@ -19,7 +19,7 @@ const problems: Array<{ icon: IconType; title: string; body: string }> = [
   {
     icon: LuFileSpreadsheet,
     title: "Excelへの転記に時間がかかる",
-    body: "転記する手間とミスが発生",
+    body: "書き写すのに手間がかかり、ミスも起きる",
   },
   {
     icon: LuImage,

@@ -61,15 +61,15 @@ import type {
   StaffPositionLevels,
 } from "./types";
 
-const ASSIST_UNAVAILABLE_MESSAGE = "いまはAIの下書きを使えません。\n「テンプレートを作る」から手で作れます。";
+const ASSIST_UNAVAILABLE_MESSAGE = "今はAIで下書きを作れません。\n必要人数は手動で入力できます。";
 const ASSIST_RATE_LIMITED_MESSAGE =
-  "短い時間に続けて作ったため、いまは下書きを作れません。\n少し時間をおいて、もう一度お試しください。";
+  "下書きの作成が短時間に集中しています。\nしばらく待ってから、もう一度お試しください。";
 // 集め方を変えたあとのテンプレートは、以前の必要人数を保存したまま、空の必要人数で表示している。
 // そのまま保存すると以前の必要人数が空で置き換わるため、再設定が済むまでテンプレートを保存しない。
 const SAVED_TITLE = "保存しました";
 const REENTRY_REQUIRED_TITLE = "再設定が必要なテンプレートがあります";
 const REENTRY_REQUIRED_DESCRIPTION = "必要人数を入れるか、テンプレートを削除してから保存してください。";
-const ASSIST_EMPTY_MESSAGE = "下書きに入れるテンプレートがありませんでした。\n「テンプレートを作る」から手で作れます。";
+const ASSIST_EMPTY_MESSAGE = "テンプレートを作成できませんでした。\n必要人数は手動で入力できます。";
 
 type Input = {
   setup: ShiftSetupData;
@@ -308,7 +308,10 @@ export function useShiftSetupEditor({ setup, remote }: Input) {
       setTemplateSelection({ rowKey: suggested[0].rowKey, index: 0 });
       setHasAttemptedSave(false);
       assistDialog.close();
-      showSuccessToast({ title: "下書きを表に入れました", description: "内容を確かめてから保存してください。" });
+      showSuccessToast({
+        title: "必要人数の下書きを作成しました",
+        description: "内容を確認してから保存してください。",
+      });
       trackProductEvent({ kind: "shift_setup_assist", result: "created" });
     } catch (error) {
       showErrorToast(error);

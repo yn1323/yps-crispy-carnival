@@ -263,7 +263,7 @@ export const PCNewcomerOnlyConfirm: Story = {
     await userEvent.click(await canvas.findByRole("button", { name: "確定" }));
 
     const dialog = within(await screen.findByRole("dialog", { name: "シフトを確定しますか？" }));
-    const list = await dialog.findByRole("list", { name: "時間帯人数とポジション" });
+    const list = await dialog.findByRole("list", { name: "時間帯別の人数とポジション" });
     // ポジションが1つの店舗では、ポジション名を省く。同じ日の時間帯は、押すと同じ日を開くため1つの行にまとめる。
     await expect(
       within(list)

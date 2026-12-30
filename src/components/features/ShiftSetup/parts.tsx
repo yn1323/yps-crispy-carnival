@@ -60,7 +60,7 @@ export function SetupSection({ headingId, title, step, description, action, isBu
         {action}
       </Flex>
       {description && (
-        <Text fontSize="sm" color="fg.muted" lineHeight="tall">
+        <Text fontSize="sm" color="fg.muted" lineHeight="tall" whiteSpace="pre-line" wordBreak="auto-phrase">
           {description}
         </Text>
       )}

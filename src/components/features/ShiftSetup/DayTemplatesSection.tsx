@@ -24,7 +24,7 @@ import type { DayTemplateDraft, ShiftSetupData, ShiftSetupEditorView, ShiftSetup
 
 /** スマートフォンで押しやすい高さを確保する、ページ上の主なボタンの高さ。 */
 const MOBILE_TAP_HEIGHT = { base: "44px", md: "40px" };
-const SECTION_DESCRIPTION = "時間帯ごとの必要な人員配置を設定し、シフト作成時のテンプレートとします。";
+const SECTION_DESCRIPTION = "ポジションごとの必要人数を、シフト作成用のテンプレートに登録します。";
 
 type Props = {
   setup: ShiftSetupData;

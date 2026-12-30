@@ -166,7 +166,7 @@ const PRODUCT_FEATURE_DEFINITIONS: Record<ProductFeatureSlug, Omit<ProductFeatur
     capabilities: [
       {
         title: "提出リンクがLINE・メールで届く",
-        body: "募集開始で自動でスタッフにお届け",
+        body: "募集を始めると、スタッフに提出リンクを自動で送ります。",
       },
       {
         title: "アプリ・会員登録不要",
@@ -178,26 +178,26 @@ const PRODUCT_FEATURE_DEFINITIONS: Record<ProductFeatureSlug, Omit<ProductFeatur
         inChanges: true,
       },
       {
-        title: "期日まで再提出可能",
-        body: "締切までは変更可能",
+        title: "提出後も変更できる",
+        body: "提出期限までは同じリンクから再提出できます。",
       },
     ],
     faqs: [
       {
         q: "スタッフにアプリを入れてもらう必要はありますか？",
-        a: "いいえ、必要ない。届いたリンクをブラウザで開いて提出。アカウント登録も不要。",
+        a: "いいえ。スタッフは届いたリンクをブラウザで開き、希望シフトを提出できます。アカウント登録も不要です。",
       },
       {
         q: "お店でLINE公式アカウントを用意する必要はありますか？",
-        a: "いいえ、必要ない。シフトリの公式アカウントから届く。",
+        a: "いいえ。シフトリのLINE公式アカウントからスタッフにお知らせを送ります。",
       },
       {
         q: "LINEを使っていないスタッフはどうなりますか？",
-        a: "登録したメールアドレスに届く。送り先はシフトリが自動で切り替える。",
+        a: "登録したメールアドレスにお知らせが届きます。通知方法はシフトリが自動で切り替えます。",
       },
       {
         q: "提出方法はあとから変えられますか？",
-        a: "はい、店舗設定から変更できる。次のシフト募集から反映される。",
+        a: "はい。店舗設定で変更できます。新しい提出方法は次のシフト募集から適用されます。",
       },
     ],
     related: ["submission-reminder", "shift-schedule", "shift-sharing"],
@@ -238,7 +238,7 @@ const PRODUCT_FEATURE_DEFINITIONS: Record<ProductFeatureSlug, Omit<ProductFeatur
         body: "提出期限の前日17時に催促。",
         screen: {
           src: reminderNoticeImage,
-          alt: "スタッフのLINEに届いた、提出期限が近いことと提出期限の日付を知らせるお知らせ",
+          alt: "提出期限の日付と、期限が近づいていることを伝えるLINE通知",
           frame: "phone",
         },
       },
@@ -250,28 +250,28 @@ const PRODUCT_FEATURE_DEFINITIONS: Record<ProductFeatureSlug, Omit<ProductFeatur
         inChanges: true,
       },
       {
-        title: "締切前日にお知らせ",
+        title: "提出期限の前日にお知らせ",
         // 予定時刻を過ぎてから作成・変更した募集には予約しない（convex/recruitment/mutations.ts）。
         body: "未提出の人にだけ届く。17時より前に作った募集が対象。",
         inChanges: true,
       },
       {
-        title: "管理者にもリマインドあり",
-        body: "集まったシフト調整を管理者にリマインド",
+        title: "シフトが未確定なら管理者にもお知らせ",
+        body: "提出期限の翌日17時に、店舗に所属する管理者にシフトの確定を促します。",
       },
     ],
     faqs: [
       {
         q: "催促のお知らせは、提出済みのスタッフにも届きますか？",
-        a: "いいえ、届かない。送る時点で未提出の人にだけ届く。",
+        a: "いいえ。催促を送る時点で、まだ提出していないスタッフだけが対象です。",
       },
       {
         q: "催促を送る日時は変えられますか？",
-        a: "いいえ、提出期限の前日17時に固定。期限を変えた場合は、新しい期限の前日17時に送る。その時刻を過ぎてから作成・変更した募集には送らない。",
+        a: "いいえ。催促の送信時刻は提出期限の前日17時です。提出期限を変えると、新しい期限の前日17時に送ります。募集を作成・変更した時点でその時刻を迎えている場合は送りません。",
       },
       {
         q: "特定のスタッフにだけ、もう一度お知らせできますか？",
-        a: "はい、スタッフごとの画面から送り直せる。",
+        a: "はい。「スタッフ詳細」で該当する店舗の「通知」を開くと、そのスタッフにだけ再送できます。",
       },
     ],
     related: ["shift-request-collection", "shift-schedule", "shift-sharing"],
@@ -304,7 +304,7 @@ const PRODUCT_FEATURE_DEFINITIONS: Record<ProductFeatureSlug, Omit<ProductFeatur
       {
         pain: "PCがないとシフトを直せない",
         title: "PCでもスマホでも作れる",
-        body: "スマホでも全機能利用可能。",
+        body: "スマホでは1日ずつ勤務を編集し、シフトを確定できます。",
         screen: {
           src: shiftBoardSpImage,
           alt: "スマートフォンで1日分のスタッフの勤務を割り当てる画面",
@@ -313,8 +313,8 @@ const PRODUCT_FEATURE_DEFINITIONS: Record<ProductFeatureSlug, Omit<ProductFeatur
       },
       {
         pain: "休み希望を見落として勤務を入れた",
-        title: "シフトミス防止機能つき",
-        body: "シフトのミスを事前に防ぐ。",
+        title: "休み希望の見落としに気づける",
+        body: "休みを希望した日に勤務を入れると、シフト表に注意マークが出ます。",
         screen: {
           src: shiftBoardWarningSpImage,
           alt: "スマートフォンのシフト表で、確かめたいことがあるスタッフの勤務時間の横に注意のアイコンが出ている画面",
@@ -334,8 +334,8 @@ const PRODUCT_FEATURE_DEFINITIONS: Record<ProductFeatureSlug, Omit<ProductFeatur
         inChanges: true,
       },
       {
-        title: "シフト作成の一時中断機能あり",
-        body: "スキマ時間にコツコツ進める",
+        title: "下書きを保存できる",
+        body: "空いた時間に編集を再開できます。",
       },
       {
         title: "PDF・Excelに出力できる",
@@ -346,22 +346,22 @@ const PRODUCT_FEATURE_DEFINITIONS: Record<ProductFeatureSlug, Omit<ProductFeatur
         body: "ホール、キッチンなどの配置を登録可能",
       },
       {
-        title: "充足機能あり",
-        body: "時間帯別の人数不足も表示",
+        title: "人数が足りない時間帯を確認",
+        body: "必要人数に対して何人足りないかが分かります。",
       },
     ],
     faqs: [
       {
         q: "スマホだけでシフト表を作れますか？",
-        a: "はい、作成から確定までスマホでできる。複数の時間帯を入れる日は、PCで編集する。",
+        a: "はい。スマホだけでシフトを作成し、確定できます。提出方法が「時間指定」なら、「勤務時間を追加」を押して同じ日に複数の時間帯を設定できます。",
       },
       {
         q: "シフトを自動で組んでくれますか？",
-        a: "はい、希望と必要人数から作れる。作った下書きは、調整してから確定する。",
+        a: "はい。希望シフトと必要人数をもとに下書きを自動で作成できます。内容を調整してから確定してください。",
       },
       {
         q: "Excelで直した表を取り込めますか？",
-        a: "いいえ、取り込めない。変更はシフトリのシフト表で行う。",
+        a: "いいえ。Excelで編集したシフト表は取り込めません。変更はシフトリのシフト表で行ってください。",
       },
     ],
     related: ["submission-reminder", "shift-sharing", "shift-request-collection"],
@@ -379,7 +379,7 @@ const PRODUCT_FEATURE_DEFINITIONS: Record<ProductFeatureSlug, Omit<ProductFeatur
     metaTitle: "シフト自動作成｜希望と必要人数から下書きを作る",
     metaDescription:
       "スタッフから集めたシフトの希望をもとに、ホールやキッチンに何人必要かも考えて、シフト表を自動で作ります。「17時まで」などのスタッフのメモに合わせて、AIで直すこともできます。人が足りない時間もすぐ分かります。無料プランあり。",
-    heading: ["シフト希望と必要人数から", "シフトを自動で作る"],
+    heading: ["希望シフトと必要人数をもとに", "シフトを自動で作る"],
     lead: "らくらく作成で、あとは確認するだけ",
     illustration: {
       src: shiftAutoCreationImage,
@@ -399,7 +399,7 @@ const PRODUCT_FEATURE_DEFINITIONS: Record<ProductFeatureSlug, Omit<ProductFeatur
       {
         pain: "シフト調整がパズル化している",
         title: "足りない時間帯が見える",
-        body: "不足の人数をポジション別に表示。どこを直せばよいかが分かる。",
+        body: "どのポジションで何人足りないか、時間帯ごとに確認できます。",
         screen: {
           src: staffingShortageSpImage,
           alt: "スマートフォンのシフト表で、ポジションごとの不足の人数が赤く表示された画面",
@@ -428,8 +428,8 @@ const PRODUCT_FEATURE_DEFINITIONS: Record<ProductFeatureSlug, Omit<ProductFeatur
         body: "勤務の長さに応じて自動で休憩を設定",
       },
       {
-        title: "メモに合わせてAIで手直し",
-        body: "「17時まで」などのメモもAIが見逃さない",
+        title: "連絡事項に合わせてAIで手直し",
+        body: "「17時まで」などの連絡事項をもとに、AIで下書きを調整できます。",
       },
     ],
     faqs: [],
@@ -467,11 +467,11 @@ const PRODUCT_FEATURE_DEFINITIONS: Record<ProductFeatureSlug, Omit<ProductFeatur
       },
       {
         pain: "シフト変更を伝えるのが手間",
-        title: "勤務が変わった人には自動でお知らせ",
-        body: "変更があった人にだけお届け。",
+        title: "シフトの変更をお知らせ",
+        body: "「変更を通知」を押すと、勤務が変わった人や前回の通知を送れなかった人などにお知らせします。",
         screen: {
           src: shiftChangeNoticeImage,
-          alt: "スタッフのLINEに届いた、シフトの変更と、変更後の勤務日と時間を知らせるお知らせ",
+          alt: "変更後の勤務日と勤務時間を伝えるLINE通知",
           frame: "phone",
         },
       },
@@ -499,15 +499,15 @@ const PRODUCT_FEATURE_DEFINITIONS: Record<ProductFeatureSlug, Omit<ProductFeatur
     faqs: [
       {
         q: "確定シフトのお知らせには、何が書かれていますか？",
-        a: "受け取った人自身の勤務日と時間。リンクから確定シフトも開ける。",
+        a: "本人の勤務日と、提出方法に応じた勤務内容が載ります。「時間指定」では勤務時間、「パターン選択」では勤務パターン名と時間、「日付選択」では「出勤」と表示されます。お知らせのリンクからは全員の確定シフトを確認できます。",
       },
       {
         q: "シフトを変更したら、全員にもう一度届きますか？",
-        a: "いいえ、勤務が変わった人にだけ届く。",
+        a: "いいえ。勤務日や勤務時間などが変わった人にお知らせします。前回の送信が完了していない人や、前回の通知記録がない人も対象です。",
       },
       {
         q: "紙に印刷して掲示したい場合はどうすればよいですか？",
-        a: "PDFやExcelに出力して印刷できる。",
+        a: "シフト表をPDFまたはExcelで保存してから印刷してください。",
       },
     ],
     related: ["shift-schedule", "shift-request-collection", "multi-store"],
@@ -521,7 +521,7 @@ const PRODUCT_FEATURE_DEFINITIONS: Record<ProductFeatureSlug, Omit<ProductFeatur
   "multi-store": {
     name: "複数店舗・スタッフ管理",
     icon: LuStore,
-    summary: "複数店舗運営、複数人管理に対応",
+    summary: "複数の店舗をまとめて管理し、シフト作成を分担できる",
     metaTitle: "複数店舗のシフト管理｜掛け持ちスタッフと複数の管理者に対応",
     metaDescription: `ひとつの組織で最大${paidLimits.maxShops}店舗、管理者${paidLimits.maxActiveManagers}名までシフトを管理できます。店舗を掛け持ちするスタッフも1名として登録でき、スタッフ本人が店舗専用のQRコードから参加を申請することもできます。`,
     heading: ["複数店舗とスタッフを", "まとめて管理する"],
@@ -544,7 +544,7 @@ const PRODUCT_FEATURE_DEFINITIONS: Record<ProductFeatureSlug, Omit<ProductFeatur
       {
         pain: "掛け持ちスタッフを何度も登録している",
         title: "掛け持ちスタッフも1名で登録",
-        body: "登録済みの情報から店舗に追加できる。何店舗に所属しても1名。",
+        body: "登録済みのスタッフは別の店舗にも追加できます。同じ組織なら何店舗で働いても1名として数えます。",
         screen: {
           src: organizationPeopleSpImage,
           alt: "同じ組織に登録済みのスタッフの一覧から、店舗に追加するスタッフを選ぶ画面",
@@ -574,22 +574,22 @@ const PRODUCT_FEATURE_DEFINITIONS: Record<ProductFeatureSlug, Omit<ProductFeatur
         inChanges: true,
       },
       {
-        title: "QRコードでらくらく参加申請",
-        body: "担当者の承認で登録が完了する",
+        title: "QRコードからスタッフ登録を申請",
+        body: "管理者が承認すると登録が完了します。",
       },
     ],
     faqs: [
       {
         q: "何店舗まで管理できますか？",
-        a: `無料トライアル・Standard・Proは${paidLimits.maxShops}店舗まで。Freeプランは${freeLimits.maxShops}店舗まで。`,
+        a: `無料トライアルとStandard・Proプランでは${paidLimits.maxShops}店舗まで、Freeプランでは${freeLimits.maxShops}店舗まで管理できます。`,
       },
       {
         q: "店舗を掛け持ちするスタッフは、何人として数えますか？",
-        a: "同じ組織の中なら、何店舗でも1名。",
+        a: "同じ組織なら、何店舗で働いていても1名として数えます。",
       },
       {
         q: "管理者は何人まで登録できますか？",
-        a: `無料トライアル・Standard・Proは${paidLimits.maxActiveManagers}名まで。Freeプランは${freeLimits.maxActiveManagers}名まで。`,
+        a: `無料トライアルとStandard・Proプランでは${paidLimits.maxActiveManagers}名まで、Freeプランでは${freeLimits.maxActiveManagers}名まで登録できます。`,
       },
     ],
     related: ["shift-request-collection", "shift-sharing", "submission-reminder"],

@@ -1366,17 +1366,17 @@ describe("shiftSetup/mutations", () => {
       {
         name: "バーが30分刻みでない",
         build: (ids) => [template({ requirements: timeRequirements([bar(ids.hallPositionId, "09:15", "12:00")]) })],
-        message: "人数を入れる時間は30分単位にしてください",
+        message: "必要人数を設定する時間帯は、30分単位で指定してください。",
       },
       {
         name: "バーの終了が開始より前",
         build: (ids) => [template({ requirements: timeRequirements([bar(ids.hallPositionId, "12:00", "09:00")]) })],
-        message: "人数を入れる時間の終了は、開始より後にしてください",
+        message: "必要人数を設定する時間帯の終了時刻は、開始時刻より後にしてください。",
       },
       {
         name: "バーが受付時間の外に出る",
         build: (ids) => [template({ requirements: timeRequirements([bar(ids.hallPositionId, "08:00", "10:00")]) })],
-        message: "受付時間の外に人数が入っています",
+        message: "受付時間外にも必要人数が設定されています",
       },
       {
         name: "同時に重なるバーが1つのポジションで上限を超える",
@@ -1409,7 +1409,7 @@ describe("shiftSetup/mutations", () => {
         build: (ids) => [
           template({ requirements: { kind: "dateOnly", counts: [{ positionId: ids.hallPositionId, count: 1 }] } }),
         ],
-        message: "希望シフトの集め方に合わない必要人数があります",
+        message: "今の提出方法に合わせて、必要人数を設定し直してください。",
       },
     ])("$name 保存は拒否する", async ({ build, message }) => {
       const t = convexTest(schema, modules);
@@ -1428,7 +1428,7 @@ describe("shiftSetup/mutations", () => {
         name: "パターン選択の店舗へ、バー",
         pattern: SHIFT_TYPE_PATTERN,
         build: (ids) => timeRequirements([bar(ids.hallPositionId, "09:00", "15:00")]),
-        message: "希望シフトの集め方に合わない必要人数があります",
+        message: "今の提出方法に合わせて、必要人数を設定し直してください。",
       },
       {
         name: "パターン選択の店舗へ、店舗にない勤務パターン",
@@ -1469,7 +1469,7 @@ describe("shiftSetup/mutations", () => {
         name: "日付選択の店舗へ、勤務パターンごとの人数",
         pattern: DATE_ONLY_PATTERN,
         build: () => ({ kind: "shiftType", options: [] }),
-        message: "希望シフトの集め方に合わない必要人数があります",
+        message: "今の提出方法に合わせて、必要人数を設定し直してください。",
       },
       {
         name: "日付選択の店舗へ、整数でない人数",
@@ -2190,7 +2190,7 @@ describe("shiftSetup/mutations", () => {
       await expectRejectedWithoutChange(
         t,
         () => apply(t, ids, { dates: ["2026-01-20"], templateId: shiftTypeTemplates.eventTemplateId }),
-        "この募集の集め方に合わないテンプレートは当てられません",
+        "このシフト募集の提出方法に合うテンプレートを選んでください。",
       );
     });
   });
@@ -2367,12 +2367,12 @@ describe("shiftSetup/mutations", () => {
               options: [{ optionId: "early", counts: [{ positionId: ids.hallPositionId, count: 1 }] }],
             },
           }),
-        "希望シフトの集め方に合わない必要人数があります",
+        "今の提出方法に合わせて、必要人数を設定し直してください。",
       );
       await expectRejectedWithoutChange(
         t,
         () => saveCustom(t, ids, { requirements: timeRequirements([bar(ids.hallPositionId, "09:00", "12:00")]) }),
-        "受付時間の外に人数が入っています",
+        "受付時間外にも必要人数が設定されています",
       );
 
       await saveCustom(t, ids, { requirements: timeRequirements([bar(ids.hallPositionId, "10:00", "20:00")]) });
@@ -2391,7 +2391,7 @@ describe("shiftSetup/mutations", () => {
       {
         name: "30分刻みでないバー",
         build: (ids) => timeRequirements([bar(ids.hallPositionId, "10:00", "10:45")]),
-        message: "人数を入れる時間は30分単位にしてください",
+        message: "必要人数を設定する時間帯は、30分単位で指定してください。",
       },
       {
         name: "1つのポジションで同時に上限を超えて重なるバー",

@@ -27,7 +27,7 @@ export type StaffingCountBandLayout = "wide" | "narrow";
 export type BandMetrics = {
   /** ポジション名を置く、左の列の幅。narrowでは名前を帯の上に置くため0にする。 */
   labelColumnWidth: number;
-  /** 「時間を選んで入れる」のボタンを置く、右の列の幅。narrowでは名前の横に置くため0にする。 */
+  /** 「時間帯を選んで人数を入力」のボタンを置く、右の列の幅。narrowでは名前の横に置くため0にする。 */
   actionColumnWidth: number;
   /** 時間の軸の左右のパディング。端の時刻の見出しを収める。 */
   axisPadding: number;

@@ -72,7 +72,14 @@ function FaqItem({ entry, metas }: { entry: HelpFaqContent; metas: readonly Help
         >
           <Stack flex="1" minW={0} gap={2} align="flex-start">
             <HelpAudienceBadge audience={meta.audience} />
-            <Text as="span" color="gray.950" fontWeight="bold" lineHeight="1.7">
+            <Text
+              as="span"
+              color="gray.950"
+              fontWeight="bold"
+              lineHeight="1.7"
+              wordBreak="auto-phrase"
+              textWrap="balance"
+            >
               {meta.title}
             </Text>
           </Stack>

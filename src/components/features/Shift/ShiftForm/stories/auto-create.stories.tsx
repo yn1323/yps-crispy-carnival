@@ -137,7 +137,7 @@ export const CreateRunsAction: Story = {
     await userEvent.click(await canvas.findByRole("button", { name: "自動作成" }));
     const dialog = within(await body.findByRole("dialog", { name: "シフトを自動作成" }));
     // 時間指定の募集なので、休憩時間も作るかの選択が出る。外してから作る。
-    await userEvent.click(dialog.getByText("休憩時間も自動作成する"));
+    await userEvent.click(dialog.getByText("休憩時間も自動で設定する"));
     await userEvent.click(dialog.getByRole("button", { name: "作成する" }));
 
     await waitFor(() => expect(body.queryByRole("dialog")).not.toBeInTheDocument());

@@ -144,7 +144,7 @@ export const LineRecruitScreen = ({ shopName, staffName, periodLabel, deadlineLa
       提出期限：{deadlineLabel}
     </Text>
     <Text fontSize="2xs" color="gray.500" mt={2}>
-      提出後も提出期限まではリンクから訂正が可能です。
+      提出期限までは同じリンクから希望シフトを変更できます。
     </Text>
   </LineChat>
 );

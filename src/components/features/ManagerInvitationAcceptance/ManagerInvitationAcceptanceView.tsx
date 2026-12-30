@@ -288,7 +288,7 @@ function getStatusContent(
     case "invalid":
       return {
         title: "招待リンクが正しくありません",
-        description: "招待リンクが誤っています。\n担当者に確認してください。",
+        description: "招待した管理者に、正しいリンクを送ってもらってください。",
         icon: LuLink,
         iconBg: "gray.100",
         iconColor: "gray.700",

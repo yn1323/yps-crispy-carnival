@@ -1435,7 +1435,7 @@ describe("staff/mutations", () => {
             email: `staff-${index + 1}@example.com`,
           })),
         }),
-      ).rejects.toThrow("スタッフは一度に50件まで追加できます");
+      ).rejects.toThrow("一度に追加できるスタッフは50名までです。");
     });
 
     it("Businessの残り利用枠までスタッフを一括追加できる", async () => {

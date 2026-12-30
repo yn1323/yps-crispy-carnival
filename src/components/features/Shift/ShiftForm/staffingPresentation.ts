@@ -163,7 +163,7 @@ export const getBandSegmentStyle = (
  */
 export const describeStaffingCount = (view: StaffingCountView): { count: string; newcomerNote: string | null } => ({
   count: view.required === null ? `${view.count}人 担当` : `${view.count}/${view.required}人 担当`,
-  newcomerNote: view.isNewcomerOnly ? "スキル見習いのみ" : null,
+  newcomerNote: view.isNewcomerOnly ? "担当者は全員見習いです" : null,
 });
 
 // ==========================================

@@ -146,6 +146,6 @@ export class ShiftBoardPage {
     const dialog = this.page.getByRole("dialog", { name: "確定してスタッフに通知しますか？" });
     await expect(dialog).toBeVisible();
     await dialog.getByRole("button", { name: "確定する", exact: true }).click();
-    await expect(this.page.getByText("勤務が変わったスタッフに変更を通知しました", { exact: true })).toBeVisible();
+    await expect(this.page.getByText("確定シフトの通知を受け付けました", { exact: true })).toBeVisible();
   }
 }

@@ -80,12 +80,12 @@ export const JumpsBetweenChapters: Story = {
     await expect(within(shifts).getAllByText("17:00-22:00")).toHaveLength(2);
 
     // 照らして説明する2つを「次へ」で進め、3つ目で「全員のシフトを確認する」を押すと、閲覧だけのシフト画面へ進む。
-    for (const text of ["スタッフごとにシフトが届きます", "個別の勤務日・時間が届きます"]) {
+    for (const text of ["スタッフごとにシフトが届きます", "自分の勤務日と勤務時間が表示されます。"]) {
       // 吹き出しは、位置を決めてから現れる。
       await waitFor(() => expect(screen.getByText(text)).toBeVisible(), { timeout: 3000 });
       await userEvent.click(screen.getByRole("button", { name: "次へ" }));
     }
-    await waitFor(() => expect(screen.getByText("先ほどの全体画面のシフトも必要に応じて確認できます")).toBeVisible(), {
+    await waitFor(() => expect(screen.getByText("このボタンから全員の確定シフトを確認できます。")).toBeVisible(), {
       timeout: 3000,
     });
     await userEvent.click(canvas.getByRole("button", { name: "全員のシフトを確認する" }));
@@ -99,7 +99,7 @@ export const JumpsBetweenChapters: Story = {
 
 /**
  * 確定したあとの場面からシフト表へ戻ると、案内を終えたものとして、吹き出しと暗くした面を出さない。
- * 「シフト作成をもっとよく見る」と同じく、どこでも自由に操作できるようにするため。
+ * 「シフト表に戻って編集を続ける」と同じく、どこでも自由に操作できるようにするため。
  */
 export const ReturnsToBoardWithoutGuide: Story = {
   parameters: { screenshot: { skip: true } },
@@ -204,7 +204,7 @@ export const PhoneGuide: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "佐藤 大輔の勤務を追加" }));
 
     const sheet = within(await screen.findByRole("dialog", { name: /^佐藤 大輔のシフト/ }));
-    await expect(guide).toHaveTextContent("開始と終了で、17:00〜22:00を選びましょう");
+    await expect(guide).toHaveTextContent("開始時間に17:00、終了時間に22:00を選びましょう。");
     await expectDimmedAt(sheet.getByRole("button", { name: "キャンセル" }));
     await userEvent.click(sheet.getByRole("combobox", { name: "開始時間" }));
     await userEvent.click(await sheet.findByRole("option", { name: "17:00" }));
@@ -268,11 +268,11 @@ const finishAfterConfirmAndRestart = async (canvasElement: HTMLElement) => {
   // 入れた佐藤さんの17時から22時が、届いたお知らせに入っている。
   const shifts = (await canvas.findByText("▼あなたのシフト")).parentElement as HTMLElement;
   await expect(within(shifts).getAllByText("17:00-22:00").length).toBeGreaterThan(0);
-  for (const text of ["スタッフごとにシフトが届きます", "個別の勤務日・時間が届きます"]) {
+  for (const text of ["スタッフごとにシフトが届きます", "自分の勤務日と勤務時間が表示されます。"]) {
     await waitFor(() => expect(screen.getByText(text)).toBeVisible(), { timeout: 3000 });
     await userEvent.click(screen.getByRole("button", { name: "次へ" }));
   }
-  await waitFor(() => expect(screen.getByText("先ほどの全体画面のシフトも必要に応じて確認できます")).toBeVisible(), {
+  await waitFor(() => expect(screen.getByText("このボタンから全員の確定シフトを確認できます。")).toBeVisible(), {
     timeout: 3000,
   });
   await userEvent.click(canvas.getByRole("button", { name: "全員のシフトを確認する" }));

@@ -36,7 +36,7 @@ type AutoCreateDialogProps = {
    * "unsupported"は、AIの手直しと、AIを使うときの個人情報の案内を出さない。
    */
   aiUnavailableReason?: AiUnavailableReason;
-  /** 「休憩時間も自動作成する」の選択を出すか。休憩を扱う時間指定の募集でだけ出す。 */
+  /** 「休憩時間も自動で設定する」の選択を出すか。休憩を扱う時間指定の募集でだけ出す。 */
   showsBreakOption?: boolean;
   /** 作成中かどうか。作成中は「作成する」に進行を出し、閉じる操作を止める。 */
   isCreating?: boolean;
@@ -125,9 +125,9 @@ export const AutoCreateDialog = ({
     >
       <Stack gap={4}>
         <Text fontSize="sm" lineHeight="tall" color="gray.800">
-          希望シフト、必要人数、過去のシフトをもとに、勤務を自動で作ります。
+          希望シフト、必要人数、過去のシフトをもとに下書きを作成します。
           <br />
-          いまの下書きは作った勤務に置き換わります。
+          現在の下書きはすべて新しい内容に置き換わります。
         </Text>
         {(showsBreakOption || showsAi) && (
           <Stack role="group" aria-label="オプション" gap={3}>
@@ -145,7 +145,7 @@ export const AutoCreateDialog = ({
                 <Checkbox.HiddenInput />
                 <Checkbox.Control />
                 <Checkbox.Label fontSize="sm" color="gray.800">
-                  休憩時間も自動作成する
+                  休憩時間も自動で設定する
                 </Checkbox.Label>
               </Checkbox.Root>
             )}
@@ -198,11 +198,10 @@ export const AutoCreateDialog = ({
         )}
         {showsAi && (
           <Text fontSize="xs" lineHeight="tall" color="gray.600">
-            ※AIに送られる情報は、
             <LegalDocumentLink
               href={AI_PRIVACY_HELP_PATH}
               textDecoration="underline"
-              aria-label="AIに送られる情報（別タブで開きます）"
+              aria-label="AIに送信する情報を確認する（別タブで開きます）"
               onClick={() =>
                 trackProductEvent({
                   kind: "content_select",
@@ -211,16 +210,15 @@ export const AutoCreateDialog = ({
                 })
               }
             >
-              こちら
+              AIに送信する情報を確認する
             </LegalDocumentLink>
-            で確認できます。
           </Text>
         )}
         {/* 必要人数がないことの知らせは、AIに送られる情報の案内の下に出す。 */}
         {isRequirementMissing && (
           <Box borderWidth="1px" borderColor="orange.200" bg="orange.50" borderRadius="md" px={3} py={2.5}>
             <Text fontSize="sm" lineHeight="tall" color="gray.800">
-              自動作成には必要人数の設定が必要です
+              自動作成するには、募集期間内の必要人数を設定してください。
             </Text>
             {onOpenSetup && (
               <Button variant="plain" size="sm" h="auto" p={0} mt={1} color="teal.700" onClick={onOpenSetup}>

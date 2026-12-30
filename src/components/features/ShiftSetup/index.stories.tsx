@@ -577,7 +577,7 @@ async function selectTemplate(canvas: Canvas, name: string, usage: string, statu
 }
 
 /**
- * 「時間を選んで入れる」から、開始・終了・人数を選んで入れる。PCとスマートフォンで同じ操作になる。
+ * 「時間帯を選んで人数を入力」から、開始・終了・人数を選んで入れる。PCとスマートフォンで同じ操作になる。
  * 人数を選ぶ欄は、PCでは帯の近くの吹き出し、スマートフォンでは帯のすぐ下に出る。
  */
 async function setCountByForm(
@@ -587,7 +587,7 @@ async function setCountByForm(
 ) {
   const body = within(canvasElement.ownerDocument.body);
   const band = within(await within(canvasElement).findByRole("group", { name: `${positionName}の必要人数` }));
-  await userEvent.click(band.getByRole("button", { name: "時間を選んで入れる" }));
+  await userEvent.click(band.getByRole("button", { name: "時間帯を選んで人数を入力" }));
   const form = within(await body.findByLabelText(`${positionName}の必要人数を入れる`));
   await userEvent.selectOptions(form.getByRole("combobox", { name: "開始" }), input.start);
   await userEvent.selectOptions(form.getByRole("combobox", { name: "終了" }), input.end);
@@ -680,7 +680,7 @@ export const CopyDialog: Story = {
     const canvas = within(canvasElement);
     const body = within(canvasElement.ownerDocument.body);
     await userEvent.click(canvas.getByRole("button", { name: "コピーする" }));
-    const dialog = await body.findByRole("dialog", { name: "別テンプレートの必要人数をコピーする" });
+    const dialog = await body.findByRole("dialog", { name: "別のテンプレートから必要人数をコピーする" });
     await waitFor(() => expect(dialog).toBeVisible());
   },
 };
@@ -1243,12 +1243,12 @@ const trimOutsideRangeAndSave: Story["play"] = async ({ canvasElement }) => {
   // 外に出た人数を残したまま保存を試すと、保存されず、そのテンプレートに誤りが出る。
   await userEvent.click(template.getByRole("button", { name: "日曜日" }));
   await saveChanges(canvasElement);
-  await expect(await template.findByRole("alert")).toHaveTextContent("受付時間の外に人数が入っています");
+  await expect(await template.findByRole("alert")).toHaveTextContent("受付時間外にも必要人数が設定されています");
   await expect(readRemoteCalls(canvasElement)).toEqual([]);
 
   await userEvent.click(template.getByRole("button", { name: "受付時間に合わせる" }));
   await waitFor(() => expect(template.queryByRole("alert")).not.toBeInTheDocument());
-  await expect(template.queryByText("受付時間の外に人数が入っています")).not.toBeInTheDocument();
+  await expect(template.queryByText("受付時間外にも必要人数が設定されています")).not.toBeInTheDocument();
 
   await saveChanges(canvasElement);
   await waitFor(() => expect(readSavedTemplates(canvasElement)).toHaveLength(1));
@@ -1367,8 +1367,9 @@ export const ReentryBehavior: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const template = within(canvas.getByRole("group", { name: "通常" }));
-    const notice = "希望シフトの集め方を変更したため、再設定が必要です。";
+    const notice = "希望シフトの提出方法が変わりました。";
     await expect(template.getByText(notice)).toBeVisible();
+    await expect(template.getByText("必要人数を再設定してください。")).toBeVisible();
 
     await userEvent.type(template.getByRole("spinbutton", { name: "1日のホールの必要人数" }), "3");
 
@@ -1385,11 +1386,11 @@ const copyRequirements: Story["play"] = async ({ canvasElement }) => {
   const holiday = await selectTemplate(canvas, "祝日", "祝日");
 
   await userEvent.click(holiday.getByRole("button", { name: "コピーする" }));
-  const dialog = within(await body.findByRole("dialog", { name: "別テンプレートの必要人数をコピーする" }));
-  await userEvent.selectOptions(dialog.getByRole("combobox", { name: "コピーもとテンプレート" }), "土日");
+  const dialog = within(await body.findByRole("dialog", { name: "別のテンプレートから必要人数をコピーする" }));
+  await userEvent.selectOptions(dialog.getByRole("combobox", { name: "コピー元のテンプレート" }), "土日");
   await userEvent.click(dialog.getByRole("button", { name: "コピーする" }));
   await waitFor(() =>
-    expect(body.queryByRole("dialog", { name: "別テンプレートの必要人数をコピーする" })).not.toBeInTheDocument(),
+    expect(body.queryByRole("dialog", { name: "別のテンプレートから必要人数をコピーする" })).not.toBeInTheDocument(),
   );
   // 見えている範囲がほとんど変わらないため、どのテンプレートから写したかを通知で伝える。
   await expect(await body.findByText("「土日」の必要人数をコピーしました")).toBeVisible();
@@ -1579,7 +1580,7 @@ export const AssistRateLimitedBehavior: Story = {
     await userEvent.click(within(dialog).getByRole("button", { name: "下書きを作る" }));
 
     await expect(await within(dialog).findByRole("alert")).toHaveTextContent(
-      "少し時間をおいて、もう一度お試しください。",
+      "しばらく待ってから、もう一度お試しください。",
     );
     // 入力した文章といまのテンプレートは、そのまま残る。
     await expect(situation).toHaveValue("土日は夜が忙しいです");
@@ -1699,7 +1700,7 @@ export const PositionRemovedNoticeBehavior: Story = {
     const canvas = within(canvasElement);
     const body = within(canvasElement.ownerDocument.body);
     const section = within(canvas.getByRole("region", { name: "ポジション" }));
-    const notice = "削除したポジションは、新しい勤務に選べなくなります。";
+    const notice = "新しい勤務を登録するときは、削除したポジションを選べません。";
     await expect(section.queryByText(notice)).not.toBeInTheDocument();
 
     await userEvent.click(section.getByRole("button", { name: "ポジションを編集する" }));
@@ -2139,7 +2140,7 @@ const expectReadOnly: Story["play"] = async ({ canvasElement }) => {
   await expect(weekday.getByRole("button", { name: "コピーする" })).toBeDisabled();
   await expect(weekday.getByRole("button", { name: "削除する" })).toBeDisabled();
   // 人数を入れる操作は出さない。人数は読める。
-  await expect(weekday.queryByRole("button", { name: "時間を選んで入れる" })).not.toBeInTheDocument();
+  await expect(weekday.queryByRole("button", { name: "時間帯を選んで人数を入力" })).not.toBeInTheDocument();
   await expect(weekday.getByRole("img", { name: "キッチン 11:00〜14:00 2人" })).toBeVisible();
   await expect(canvas.getByRole("button", { name: "テンプレートを追加" })).toBeDisabled();
   // スタッフの値は読めるが、変えられない。

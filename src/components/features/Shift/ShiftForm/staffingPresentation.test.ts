@@ -195,10 +195,10 @@ describe("describeStaffingCount", () => {
     });
   });
 
-  it("見習いだけの区間は、スキル見習いのみであることを添える", () => {
+  it("担当者が全員見習いの区間に説明を添える", () => {
     expect(describeStaffingCount(buildStaffingCountView({ count: 2, required: 1, isNewcomerOnly: true }))).toEqual({
       count: "2/1人 担当",
-      newcomerNote: "スキル見習いのみ",
+      newcomerNote: "担当者は全員見習いです",
     });
   });
 

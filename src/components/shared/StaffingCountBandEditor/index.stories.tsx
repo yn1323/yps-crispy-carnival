@@ -154,7 +154,7 @@ const halfHourArgs = {
 /** PC: 受付時間が30分で始まり30分で終わる。端に残る編集できない時間を灰色にする。 */
 export const HalfHourRange: Story = { args: halfHourArgs };
 
-/** PC: 閲覧専用。説明文と「時間を選んで入れる」を出さない。 */
+/** PC: 閲覧専用。説明文と「時間帯を選んで人数を入力」を出さない。 */
 export const ReadOnly: Story = { args: { isReadOnly: true } };
 
 /** PC: 閲覧専用で、人数が入っていない。 */
@@ -178,7 +178,7 @@ export const MobileReadOnly: Story = { tags: ["vrt-mobile2"], globals: mobile2Gl
 
 export const MobileHalfHourRange: Story = { tags: ["vrt-mobile2"], globals: mobile2Globals, args: halfHourArgs };
 
-/** スマートフォン: ポジションが10件。長い名前は2行までで省き、「時間を選んで入れる」を押せる幅で残す。 */
+/** スマートフォン: ポジションが10件。長い名前は2行までで省き、「時間帯を選んで人数を入力」を押せる幅で残す。 */
 export const MobileTenPositions: Story = {
   tags: ["vrt-mobile1"],
   globals: mobile1Globals,
@@ -623,13 +623,13 @@ export const NewRangeWaitsForCountInteractive: Story = {
   },
 };
 
-/** 「時間を選んで入れる」から、なぞらずに開始・終了・人数を選んで入れられる。 */
+/** 「時間帯を選んで人数を入力」から、なぞらずに開始・終了・人数を選んで入れられる。 */
 export const PickTimeInteractive: Story = {
   name: "Pick Time Interactive",
   parameters: behaviorOnly,
   play: async ({ canvasElement }) => {
     const group = within(await within(canvasElement).findByRole("group", { name: "レジの必要人数" }));
-    const pickButton = group.getByRole("button", { name: "時間を選んで入れる" });
+    const pickButton = group.getByRole("button", { name: "時間帯を選んで人数を入力" });
 
     await userEvent.click(pickButton);
     const dialog = await findCountDialog("レジ");

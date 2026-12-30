@@ -93,7 +93,7 @@ export const ConfirmViewScene = ({ variant, scenario, shifts, onFinish }: Props)
               lineHeight="1.45"
               wordBreak="auto-phrase"
             >
-              スタッフが見る閲覧専用の画面です
+              スタッフ向けの閲覧画面です。
             </Text>
             <Text
               mt={1}
@@ -104,10 +104,10 @@ export const ConfirmViewScene = ({ variant, scenario, shifts, onFinish }: Props)
             >
               {/* 2つの文は、文の切れ目で折り返す。 */}
               <Box as="span" display="block">
-                全員の確定したシフトを確認できます。
+                全員の確定シフトを確認できます。
               </Box>
               <Box as="span" display="block">
-                変更はできません。
+                この画面では変更できません。
               </Box>
             </Text>
           </Box>

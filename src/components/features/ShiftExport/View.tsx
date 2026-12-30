@@ -137,15 +137,15 @@ export function ShiftExportView({
         )}
         {download.download && (
           <Text role="status" fontSize="sm" px={4} pb={3}>
-            ダウンロードが始まらない場合、
+            ダウンロードが始まらない場合は「
             <a
               className="shift-export-download-link"
               href={download.download.url}
               download={download.download.fileName}
             >
-              ここ
+              ファイルを保存
             </a>
-            を押して保存してください。
+            」を押してください。
           </Text>
         )}
         {download.error && (

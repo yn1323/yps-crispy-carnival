@@ -3,7 +3,7 @@ import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { LuArrowRight, LuChevronRight } from "react-icons/lu";
 
 // 「シフトを確定しますか？」と「確定してスタッフに通知しますか？」の本文。
-// 店長が確かめる順（届くこと、確定すると戻せないこと、希望外の勤務、時間帯人数とポジション）に並べ、件数ではなく誰のどの日かを出す。
+// 店長が確かめる順（届くこと、確定すると戻せないこと、希望外の勤務、時間帯別の人数とポジション）に並べ、件数ではなく誰のどの日かを出す。
 
 /** 再通知の確認に出す、シフトが変わった人ごとの変更前と変更後。 */
 export type ConfirmShiftChangeItem = {
@@ -34,7 +34,7 @@ export type ConfirmStaffingItem = {
 export type ConfirmSelectTarget = { date: string; staffId?: string };
 
 type Props = {
-  /** 本文の最初の1行。初回の確定では届く期間と届け方を、再通知では通知が届くスタッフを書く。 */
+  /** 最初の段落。初回の確定では対象期間と通知方法を、再通知では通知が届くスタッフを書く。 */
   description?: string;
   /** 確定すると希望シフトを提出できなくなる人。初回の確定でだけ渡す。 */
   unsubmittedNames?: readonly string[];
@@ -56,7 +56,7 @@ export const ConfirmShiftContent = ({
 }: Props) => (
   <Stack gap={5}>
     {description && (
-      <Text fontSize="sm" lineHeight="tall" color="gray.600">
+      <Text fontSize="sm" lineHeight="tall" color="gray.600" whiteSpace="pre-line" wordBreak="auto-phrase">
         {description}
       </Text>
     )}
@@ -119,7 +119,7 @@ export const ConfirmShiftContent = ({
     )}
     {staffingItems.length > 0 && (
       <CheckSection
-        title="時間帯人数とポジション"
+        title="時間帯別の人数とポジション"
         tone="staffing"
         items={groupStaffingItemsByDate(staffingItems)}
         getKey={(day) => day.date}
@@ -146,7 +146,7 @@ export const ConfirmShiftContent = ({
   </Stack>
 );
 
-/** 「時間帯人数とポジション」の1行。同じ日の項目は押すと同じ日を開くため、日付を1つにまとめる。 */
+/** 「時間帯別の人数とポジション」の1行。同じ日の項目は押すと同じ日を開くため、日付を1つにまとめる。 */
 type StaffingDay = { date: string; dateLabel: string; items: ConfirmStaffingItem[] };
 
 const groupStaffingItemsByDate = (items: ReadonlyArray<ConfirmStaffingItem>): StaffingDay[] => {
@@ -180,7 +180,7 @@ const UnsubmittedNotice = ({ names }: { names: readonly string[] }) => {
       py={2.5}
     >
       <Text as="h3" id={titleId} fontSize="sm" fontWeight={800} lineHeight="short" color="orange.800">
-        未提出者は確定すると希望シフトを提出できなくなります
+        シフトを確定すると、まだ提出していないスタッフは希望シフトを出せなくなります。
       </Text>
       <Text mt={1} fontSize="sm" color="orange.900">
         {names.join("・")}

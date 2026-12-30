@@ -113,7 +113,7 @@ export const NewcomerOnlyBandFollowsPositionOnDesktop: Story = {
     await userEvent.click(kitchenSegment);
 
     const popover = within(await within(document.body).findByRole("dialog", { name: "キッチンの人数" }));
-    await expect(popover.getByText("スキル見習いのみ")).toBeInTheDocument();
+    await expect(popover.getByText("担当者は全員見習いです")).toBeInTheDocument();
   },
 };
 

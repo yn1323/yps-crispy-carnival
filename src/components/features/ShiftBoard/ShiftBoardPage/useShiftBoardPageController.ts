@@ -109,7 +109,7 @@ export function resolveReminderStatus({
   if (isReminderScheduleActive) {
     return {
       kind: "scheduled",
-      label: "期限前日17時に再通知します",
+      label: "提出期限の前日17時に催促します",
     };
   }
   return { kind: "unconfirmed" };
@@ -578,18 +578,17 @@ export const useShiftBoardPageController = (
     canCompareWithNotified && undelivered === undefined && confirmationChangeList.length === 0;
   const hasNothingToNotify =
     canCompareWithNotified && undelivered !== undefined && confirmationChangeList.length === 0 && !hasResendOnlyStaff;
-  // 本文の最初の1行。初回の確定では、届く期間と届け方を書く。
-  // 再通知では、勤務時間を変えたスタッフにだけ届くことを書く。一覧に出す人がいないのに、届いていない人へ通知が届くときだけ、そのことを書く。
+  // 初回は対象期間と通知方法を示す。再送だけの場合は、シフトが変わった人への案内を省く。
   const confirmDescription = !isConfirmed
-    ? `スタッフに${periodLabel}がメール・LINEで届きます`
+    ? `${periodLabel}を、スタッフにメールまたはLINEでお知らせします。`
     : canCompareWithNotified && confirmationChangeList.length === 0 && hasResendOnlyStaff
-      ? "前回の通知が届いていないスタッフに、同じシフトがもう一度届きます"
-      : "勤務時間を変更したスタッフにのみ通知します";
+      ? "前回の送信が完了していないスタッフや、前回の記録を確認できないスタッフに、確定シフトを再送します。"
+      : "勤務日や勤務時間などが変わったスタッフに通知します。\n前回の送信が完了していない人や、前回の記録を確認できない人も対象です。";
   const unsubmittedNames = useMemo(
     () => data.staffs.filter((staff) => !staff.isSubmitted).map((staff) => staff.name),
     [data.staffs],
   );
-  // 確定の前の確認に出す、希望外の勤務と、時間帯人数とポジション。確認を開いている間だけ作る。
+  // 確定前に確認する希望外の勤務と、時間帯別の人数とポジション。確認を開いている間だけ作る。
   const requestMismatchList = useMemo(
     () =>
       confirmModal.isOpen && checkedShifts
@@ -783,7 +782,7 @@ export const useShiftBoardPageController = (
         return;
       }
       showSuccessToast({
-        title: isConfirmed ? "勤務が変わったスタッフに変更を通知しました" : "シフトを確定しました",
+        title: isConfirmed ? "確定シフトの通知を受け付けました" : "シフトを確定しました",
       });
     } catch (error) {
       if (handleMutationError(error)) {

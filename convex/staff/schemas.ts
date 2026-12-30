@@ -35,7 +35,7 @@ export const staffEntrySchema = z
 export const addStaffsSchema = z
   .object({
     entries: z.array(staffEntrySchema).max(STAFF_ADD_ENTRIES_MAX, {
-      message: `スタッフは一度に${STAFF_ADD_ENTRIES_MAX}件まで追加できます`,
+      message: `一度に追加できるスタッフは${STAFF_ADD_ENTRIES_MAX}名までです。`,
     }),
   })
   .refine((data) => data.entries.some((e) => e.name !== ""), {

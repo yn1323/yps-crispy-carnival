@@ -37,7 +37,7 @@ describe("resolveReminderStatus", () => {
       }),
     ).toEqual({
       kind: "scheduled",
-      label: "期限前日17時に再通知します",
+      label: "提出期限の前日17時に催促します",
     });
   });
 
