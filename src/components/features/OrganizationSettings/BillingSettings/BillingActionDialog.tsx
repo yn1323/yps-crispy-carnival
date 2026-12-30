@@ -1,4 +1,5 @@
 import { Box, Grid, Stack, Text } from "@chakra-ui/react";
+import type { ReactNode } from "react";
 import { Button } from "@/src/components/ui/Button";
 import { Dialog } from "@/src/components/ui/Dialog";
 import {
@@ -6,7 +7,9 @@ import {
   formatBillingBoundaryDate,
   formatCurrencyAmount,
   formatPlanPriceLine,
+  formatRenewalInterval,
   planLabel,
+  planLimitLabels,
 } from "./script";
 
 type Props = {
@@ -43,6 +46,11 @@ export function BillingActionDialog({ dialog, isRunning, onClose, onRetryPrice, 
       role="alertdialog"
       mobileFullScreen
       maxW={{ base: "calc(100vw - 24px)", md: "560px" }}
+      contentProps={
+        dialog.kind === "startPaidPlan"
+          ? { css: { "& .chakra-dialog__header": { pe: "14" }, "--billing-label-width": "clamp(70px, 20vw, 112px)" } }
+          : undefined
+      }
     >
       <Stack gap={4}>
         {content.description && (
@@ -51,7 +59,14 @@ export function BillingActionDialog({ dialog, isRunning, onClose, onRetryPrice, 
           </Text>
         )}
 
-        <Stack gap={2} borderWidth="1px" borderColor="blackAlpha.100" borderRadius="lg" bg="gray.50" p={4}>
+        <Stack
+          gap={2}
+          borderWidth="1px"
+          borderColor="blackAlpha.100"
+          borderRadius="lg"
+          bg="gray.50"
+          p={dialog.kind === "startPaidPlan" ? { base: 3, md: 4 } : 4}
+        >
           <SummaryRow label="対象組織" value={dialog.organizationName} />
           {dialog.kind === "startPaidPlan" && <StartPaidPlanSummary dialog={dialog} onRetry={onRetryPrice} />}
           {dialog.kind === "changePaidPlanNow" && (
@@ -83,6 +98,13 @@ export function BillingActionDialog({ dialog, isRunning, onClose, onRetryPrice, 
           )}
         </Stack>
 
+        {dialog.kind === "startPaidPlan" && dialog.price.status === "available" && (
+          <Text fontSize="sm" lineHeight="tall">
+            {formatRenewalInterval(dialog.price.value)}
+            自動更新されます。次回の請求を止めるには、更新前に解約してください。
+          </Text>
+        )}
+
         {content.note && (
           <Box borderRadius="lg" bg="blue.50" px={4} py={3}>
             <Text fontSize="sm" color="blue.900" lineHeight="tall" whiteSpace="pre-line">
@@ -107,6 +129,15 @@ function StartPaidPlanSummary({
       <PlanTransitionRow currentPlan={dialog.currentPlan} targetPlan={dialog.targetPlan} />
       <PlanPriceSummaryRow label="料金" price={dialog.price} onRetry={onRetry} />
       <SummaryRow label="請求開始日" value={dialog.billingStartsOn} />
+      <SummaryRow
+        label="利用上限"
+        value={planLimitLabels(dialog.targetPlan).map((label, index, labels) => (
+          <Box key={label} as="span" display="inline-block">
+            {label}
+            {index < labels.length - 1 && "・"}
+          </Box>
+        ))}
+      />
     </>
   );
 }
@@ -217,9 +248,9 @@ function RetryButton({ label, onRetry }: { label: string; onRetry: () => void })
   );
 }
 
-function SummaryRow({ label, value }: { label: string; value: string }) {
+function SummaryRow({ label, value }: { label: string; value: ReactNode }) {
   return (
-    <Grid templateColumns="112px minmax(0, 1fr)" gap={3} alignItems="start">
+    <Grid templateColumns="var(--billing-label-width, 112px) minmax(0, 1fr)" gap={3} alignItems="start">
       <Text fontSize="sm" color="fg.muted">
         {label}
       </Text>
@@ -242,15 +273,16 @@ function dialogContent(dialog: BillingActionDialogState): {
       return dialog.source === "trial"
         ? {
             title: `トライアル終了後、${planLabel(dialog.targetPlan)}プランを継続しますか？`,
-            description: "トライアル終了の翌日から請求開始日となります。",
+            description:
+              "支払い方法を登録すると、有料プランの予約が完了します。トライアル中の請求はありません。終了前に予約を取り消すと、終了後はFreeプランに移ります。",
             submitLabel: "支払いへ進む",
             submitColorPalette: "teal",
           }
         : {
             title: `${planLabel(dialog.targetPlan)}プランを開始しますか？`,
+            description: "契約開始時に初回料金を請求します。",
             submitLabel: "支払いを続ける",
             submitColorPalette: "teal",
-            note: "",
           };
     case "changePaidPlanNow":
       return {

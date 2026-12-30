@@ -16,14 +16,14 @@ export const submitStoryBaseData: SubmissionData = {
   legalDocuments: {
     terms: {
       title: "スタッフ向け利用規約",
-      documentVersion: "staff-terms-doc-2026-11-25",
-      requiredConsentVersion: "staff-terms-consent-2026-11-25",
+      documentVersion: "staff-terms-doc-2027-01-03",
+      requiredConsentVersion: "staff-terms-consent-2027-01-03",
       path: "/terms/staff",
     },
     privacy: {
       title: "スタッフ向けプライバシーポリシー",
-      documentVersion: "staff-privacy-doc-2026-11-25",
-      requiredConsentVersion: "staff-privacy-consent-2026-11-25",
+      documentVersion: "staff-privacy-doc-2027-01-03",
+      requiredConsentVersion: "staff-privacy-consent-2027-01-03",
       path: "/privacy/staff",
     },
   },

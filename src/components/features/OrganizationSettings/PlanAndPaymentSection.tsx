@@ -16,6 +16,7 @@ import {
   formatPlanPriceLine,
   getRequiredReductions,
   planLabel,
+  planLimitLabels,
   resolveBillingPlanAction,
 } from "./BillingSettings/script";
 import type {
@@ -46,8 +47,7 @@ type Props = {
 };
 
 function formatPlanLimitsDescription(plan: keyof typeof ORGANIZATION_PLAN_LIMITS, suffix: string): string {
-  const limits = ORGANIZATION_PLAN_LIMITS[plan];
-  return `利用人数${limits.maxPeople}名・店舗${limits.maxShops}件・管理者${limits.maxActiveManagers}名まで${suffix}`;
+  return `${planLimitLabels(plan).join("・")}まで${suffix}`;
 }
 
 const STATE_PRESENTATION: Record<

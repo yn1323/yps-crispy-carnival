@@ -1,6 +1,6 @@
 import { ORGANIZATION_PLAN_LIMITS } from "@/convex/organizationBilling/planLimits";
 import { organizationPlanLabel } from "@/convex/organizationBilling/planPresentation";
-import { formatPricePresentationLine } from "@/src/domains/organizationBilling/pricePresentation";
+import { formatBillingUnit, formatPricePresentationLine } from "@/src/domains/organizationBilling/pricePresentation";
 import type {
   BillingPlan,
   BillingPlanPrice,
@@ -126,6 +126,18 @@ export function resolveBillingPlanAction(
 
 export function formatPlanPriceLine(price: BillingPlanPrice): string {
   return formatPricePresentationLine(price);
+}
+
+export function formatRenewalInterval({
+  interval,
+  intervalCount,
+}: Pick<BillingPlanPrice, "interval" | "intervalCount">) {
+  return interval === "month" && intervalCount === 1 ? "毎月" : `${formatBillingUnit(interval, intervalCount)}ごとに`;
+}
+
+export function planLimitLabels(plan: keyof typeof ORGANIZATION_PLAN_LIMITS): string[] {
+  const limits = ORGANIZATION_PLAN_LIMITS[plan];
+  return [`利用人数${limits.maxPeople}名`, `店舗${limits.maxShops}件`, `管理者${limits.maxActiveManagers}名`];
 }
 
 export { formatCurrencyAmount } from "@/src/domains/organizationBilling/pricePresentation";
