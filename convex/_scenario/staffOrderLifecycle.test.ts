@@ -4,6 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
+import { seedSession, seedStaff } from "../_test/scenarioBuilders";
+import { createScenario } from "../_test/scenarioFixtures";
 import { getTestOrganizationId, seedOrganizationManagerShop } from "../_test/seed";
 import { modules, schema } from "../_test/setup.test-helper";
 
@@ -203,5 +205,140 @@ describe("スタッフ並び順のライフサイクルシナリオ", () => {
     ]);
     expect(afterPersonRemoval.shops.every(({ entries }) => entries.length === 0)).toBe(true);
     await expect(t.run(async (ctx) => ctx.db.get(ids.targetPersonId))).resolves.toMatchObject({ status: "removed" });
+  });
+
+  it("並べ替えた順が、ダッシュボード、シフト表、必要人数設定、スタッフの確定シフトでそろい、古い画面からの保存と再追加で崩れない", async () => {
+    const t = convexTest(schema, modules);
+    const subject = "staff_order_screens_manager";
+    const scenario = createScenario(t);
+    const asManager = scenario.manager(subject);
+    const staff = scenario.staff();
+
+    // Arrange: スタッフB、管理者A、スタッフC、スタッフDの順に登録した店舗で、シフトを確定しておく。
+    const ids = await t.run(async (ctx) => {
+      const base = await seedOrganizationManagerShop(ctx, {
+        subject,
+        email: "staff-order-screens-manager@example.com",
+        complimentary: true,
+      });
+      const staffB = await seedStaff(ctx, { shopId: base.shopId, name: "スタッフB", email: "order-b@example.com" });
+      const staffA = await seedStaff(ctx, {
+        shopId: base.shopId,
+        userId: base.userId,
+        name: "管理者A",
+        email: "staff-order-screens-manager@example.com",
+      });
+      const staffC = await seedStaff(ctx, { shopId: base.shopId, name: "スタッフC", email: "order-c@example.com" });
+      const staffD = await seedStaff(ctx, { shopId: base.shopId, name: "スタッフD", email: "order-d@example.com" });
+      const personOf = async (staffId: Id<"staffs">) => {
+        const personId = (await ctx.db.get(staffId))?.organizationPersonId;
+        if (!personId) throw new Error("staff person is missing");
+        return personId;
+      };
+      return {
+        shopId: base.shopId,
+        staffA,
+        staffB,
+        staffC,
+        staffD,
+        personA: await personOf(staffA),
+        personB: await personOf(staffB),
+        personC: await personOf(staffC),
+        personD: await personOf(staffD),
+      };
+    });
+    const recruitmentId = await asManager.createRecruitment({
+      periodStart: "2026-08-27",
+      periodEnd: "2026-08-29",
+      deadline: "2026-08-23",
+    });
+    await asManager.saveShiftAssignments({
+      recruitmentId,
+      assignments: [
+        { staffId: ids.staffB, date: "2026-08-27", startTime: "10:00", endTime: "18:00" },
+        { staffId: ids.staffD, date: "2026-08-28", startTime: "12:00", endTime: "20:00" },
+      ],
+    });
+    await asManager.confirmRecruitment(recruitmentId);
+    await t.run(async (ctx) => {
+      await seedSession(ctx, {
+        sessionToken: "staff-order-view-session",
+        staffId: ids.staffB,
+        shopId: ids.shopId,
+        recruitmentId,
+        accessKind: "view",
+      });
+    });
+    const readStaffOrders = async () => {
+      const [dashboard, board, setup, view] = await Promise.all([
+        asManager.getDashboardStaffsInSavedOrder(),
+        asManager.getShiftBoardData(recruitmentId),
+        asManager.getShiftSetup(),
+        staff.getShiftViewData({ sessionToken: "staff-order-view-session", recruitmentId }),
+      ]);
+      if (!board || !setup || !view) throw new Error("staff order source is missing");
+      return {
+        dashboard: dashboard.page.map((entry) => entry._id),
+        board: board.exportStaffOrder,
+        setup: setup.staffs.map((entry) => entry._id),
+        view: view.staffs.map((entry) => entry._id),
+      };
+    };
+
+    // Assert: 並べ替える前は、シフト表だけが管理者Aを先頭にする。スタッフの確定シフトは登録した順のままで、だれが管理者かを示さない。
+    // ダッシュボードの一覧は登録した順で返し、管理者を先頭にする並べ替えは画面が行う。
+    await expect(readStaffOrders()).resolves.toEqual({
+      dashboard: [ids.staffB, ids.staffA, ids.staffC, ids.staffD],
+      board: [ids.staffA, ids.staffB, ids.staffC, ids.staffD],
+      setup: [ids.staffB, ids.staffA, ids.staffC, ids.staffD],
+      view: [ids.staffB, ids.staffA, ids.staffC, ids.staffD],
+    });
+
+    // Act: スタッフのページで D、B、A、C の順に並べ替える。
+    const editor = await asManager.getStaffOrderEditor();
+    await expect(
+      asManager.saveStaffOrder({
+        orderedPersonIds: [ids.personD, ids.personB, ids.personA, ids.personC],
+        expectedOrderFingerprint: editor.orderFingerprint,
+      }),
+    ).resolves.toMatchObject({ changed: true, revision: 1 });
+
+    // Assert: 4つの画面のすべてで、同じ D、B、A、C の順になる。
+    const savedOrder = [ids.staffD, ids.staffB, ids.staffA, ids.staffC];
+    await expect(readStaffOrders()).resolves.toEqual({
+      dashboard: savedOrder,
+      board: savedOrder,
+      setup: savedOrder,
+      view: savedOrder,
+    });
+
+    // Act: 並べ替える前から開いていた画面が、別の順で保存しようとする。
+    await expect(
+      asManager.saveStaffOrder({
+        orderedPersonIds: [ids.personC, ids.personA, ids.personB, ids.personD],
+        expectedOrderFingerprint: editor.orderFingerprint,
+      }),
+    ).rejects.toThrowError("スタッフ情報が変更されています。");
+
+    // Assert: 古い画面からの保存は受け付けず、D、B、A、C の順が残る。
+    await expect(readStaffOrders()).resolves.toEqual({
+      dashboard: savedOrder,
+      board: savedOrder,
+      setup: savedOrder,
+      view: savedOrder,
+    });
+
+    // Act: 先頭のDを組織から削除し、同じメールアドレスで追加し直す。
+    await expect(asManager.removePersonFromOrganization(ids.personD)).resolves.toEqual({ changed: true });
+    const [readdedStaffD] = await asManager.addStaffs([{ name: "スタッフD", email: "order-d@example.com" }]);
+
+    // Assert: 追加し直したDは先頭へ戻らず、4つの画面のすべてで最後に並ぶ。
+    const orderAfterReadd = [ids.staffB, ids.staffA, ids.staffC, readdedStaffD];
+    await expect(readStaffOrders()).resolves.toEqual({
+      dashboard: orderAfterReadd,
+      board: orderAfterReadd,
+      setup: orderAfterReadd,
+      view: orderAfterReadd,
+    });
   });
 });

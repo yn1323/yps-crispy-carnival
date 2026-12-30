@@ -430,6 +430,138 @@ describe("appOrganization/actionInboxQueries.getActionInbox", () => {
     expect(page.continuationByKind).toEqual({});
   });
 
+  it("通知失敗のbounceReasonは、Resendのbounceで理由が残っているメールの失敗だけに付ける", async () => {
+    const t = convexTest(schema, modules);
+    const ids = await t.run(async (ctx) => {
+      const base = await seedOrganizationManagerShop(ctx, {
+        subject: "action_failure_bounce_reason",
+        complimentary: true,
+      });
+      const staffId = await seedStaff(ctx, {
+        shopId: base.shopId,
+        name: "不達スタッフ",
+        email: "bounce-staff@example.com",
+        excludedFromShift: false,
+      });
+      // どの失敗も、理由が残った送信記録を指す。失敗の記録の種類だけで返すかどうかが決まることを確かめる。
+      const seedFailureWithBouncedOutbox = async (
+        key: string,
+        lastFailedAt: number,
+        failure: {
+          sourceType: "provider" | "outbox";
+          channel: "email" | "line";
+          lastError: string;
+        },
+      ) => {
+        const outboxId = await ctx.db.insert("notificationOutbox", {
+          channel: "email",
+          status: "sent",
+          dedupeKey: `action-failure-bounce-reason:${key}`,
+          shopId: base.shopId,
+          organizationId: base.organizationId,
+          staffId,
+          purpose: "business",
+          notificationContext: "line.sendInviteEmail",
+          deliverySuppressed: false,
+          payload: {
+            kind: "email",
+            from: "noreply@example.com",
+            to: "bounce-staff@example.com",
+            subject: "bounce",
+            html: "<p>bounce</p>",
+            context: "line.sendInviteEmail",
+          },
+          attemptCount: 1,
+          nextRunAt: NOW,
+          sentAt: NOW,
+          resendEmailId: `action-failure-bounce-reason-${key}`,
+          resendLastEventType: "email.bounced",
+          resendLastEventAt: lastFailedAt,
+          resendDeliveryStatus: "bounced",
+          resendBounceReason: "mailbox_full",
+          createdAt: NOW,
+          updatedAt: lastFailedAt,
+        });
+        return await ctx.db.insert("notificationFailureInbox", {
+          failureKey: `action-failure-bounce-reason:${key}`,
+          status: "open",
+          shopId: base.shopId,
+          staffId,
+          outboxId,
+          dedupeKey: `action-failure-bounce-reason:${key}`,
+          notificationContext: "line.sendInviteEmail",
+          firstFailedAt: lastFailedAt,
+          lastFailedAt,
+          createdAt: lastFailedAt,
+          updatedAt: lastFailedAt,
+          ...failure,
+        });
+      };
+      const bouncedFailureId = await seedFailureWithBouncedOutbox("bounced", NOW - 1_000, {
+        sourceType: "provider",
+        channel: "email",
+        lastError: "email_delivery_bounced",
+      });
+      const lineFailureId = await seedFailureWithBouncedOutbox("line", NOW - 2_000, {
+        sourceType: "provider",
+        channel: "line",
+        lastError: "email_delivery_bounced",
+      });
+      const sendErrorFailureId = await seedFailureWithBouncedOutbox("send-error", NOW - 3_000, {
+        sourceType: "outbox",
+        channel: "email",
+        lastError: "email_recipient_rejected",
+      });
+      return { ...base, bouncedFailureId, lineFailureId, sendErrorFailureId };
+    });
+
+    const result = await t
+      .withIdentity({ subject: "action_failure_bounce_reason" })
+      .query(api.appOrganization.actionInboxQueries.getActionInbox, {
+        organizationId: ids.organizationId,
+        shopFilter: "all",
+        refreshBucket: 0,
+      });
+
+    const scope = { kind: "shop", organizationId: ids.organizationId, shopId: ids.shopId };
+    const common = {
+      kind: "notificationFailure",
+      scope,
+      shopName: expect.any(String),
+      staffName: "不達スタッフ",
+      notificationKindLabel: "LINE連携案内",
+      canRetry: true,
+      canResolve: true,
+    };
+    expect(result.items).toEqual([
+      {
+        ...common,
+        id: `notificationFailure:${ids.bouncedFailureId}`,
+        failureId: ids.bouncedFailureId,
+        channel: "email",
+        lastFailedAt: NOW - 1_000,
+        occurredAt: NOW - 1_000,
+        bounceReason: "mailbox_full",
+      },
+      {
+        ...common,
+        id: `notificationFailure:${ids.lineFailureId}`,
+        failureId: ids.lineFailureId,
+        channel: "line",
+        lastFailedAt: NOW - 2_000,
+        occurredAt: NOW - 2_000,
+      },
+      {
+        ...common,
+        id: `notificationFailure:${ids.sendErrorFailureId}`,
+        failureId: ids.sendErrorFailureId,
+        channel: "email",
+        lastFailedAt: NOW - 3_000,
+        occurredAt: NOW - 3_000,
+      },
+    ]);
+  });
+
   it("終了済みshiftがscan上限を埋めても、empty continuationから後続の要対応shiftへ到達する", async () => {
     const t = convexTest(schema, modules);
     const ids = await t.run(async (ctx) => {

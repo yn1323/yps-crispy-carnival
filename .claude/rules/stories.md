@@ -57,7 +57,8 @@ play functionは振る舞い、VRTは見た目で役割を分ける。
 - VRT対象のStory、`parameters`、tagは変更契約に合わせて更新する。
 - UIの見た目を変えた場合は、変更した箇所が写るStoryまたは画面をブラウザで開き、その箇所だけを目視確認する。
 - 変更していない箇所とほかのStoryは目視確認しない。
-- 開発サーバーが起動しておらず確認できなかった場合は、完了報告で目視確認が未実施であることを示す。
+- 開発サーバーが起動していない場合は、`.agents/skills/ui-architect/references/capture.md`の手順で変更した箇所を撮り、その画像で確認する。これは変更した箇所だけの目視確認で、VRTのcaptureではない。
+- それでも確認できなかった場合は、完了報告で目視確認が未実施であることを示す。
 - 通常の実装作業では、ローカルの`pnpm vrt`、screenshot capture、RegSuit compareを実行しない。
 - VRTのbuild、capture、差分確認、承認、baseline更新はGitHub ActionsのVRT workflowへ委ねる。
 - ユーザーがローカル実行を明示した場合、またはVRT workflow自体を診断する場合だけ、必要なVRT commandをローカルで実行する。

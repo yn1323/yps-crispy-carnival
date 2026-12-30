@@ -3,6 +3,7 @@ export {
   ActionInboxConfirmationDialog,
 } from "./ActionInboxConfirmationDialog";
 export { ActionInboxView } from "./ActionInboxView";
+export { type ActionInboxBounceReason, getBounceGuidance } from "./bounceGuidance";
 export type {
   NotificationFailureActionInboxCommands,
   NotificationFailureActionInboxData,
@@ -19,6 +20,7 @@ export type {
   ActionInboxActionContext,
   ActionInboxActions,
   ActionInboxCategory,
+  ActionInboxGuidance,
   ActionInboxItem,
   ActionInboxItemCategory,
   ActionInboxMetadataItem,

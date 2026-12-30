@@ -40,6 +40,24 @@ export class StaffSubmitPage {
       .click();
   }
 
+  async applyPreviousTimeShift() {
+    await this.page.getByRole("button", { name: "前回と同じシフトを適用", exact: true }).click();
+  }
+
+  async expectWorkingTime(date: string, start: string, end: string) {
+    await expect(this.page.locator(`[data-day-card="${date}"]`).getByRole("combobox")).toHaveText([start, end]);
+  }
+
+  /** 開始と終了に別々のラベルがないため、日付と変更前の時刻で欄を選ぶ。 */
+  async changeTime(date: string, from: string, to: string) {
+    const fields = this.page.locator(`[data-day-card="${date}"]`).getByRole("combobox");
+    await fields.filter({ hasText: from }).click();
+    const options = this.page.getByRole("listbox");
+    await options.getByRole("option", { name: to, exact: true }).click();
+    await expect(options).toBeHidden();
+    await expect(fields.filter({ hasText: to })).toBeVisible();
+  }
+
   async expectSchedule(deadlineText: string, includedDateText: string, excludedDateText: string) {
     await expect(this.page.getByText(`提出期限：${deadlineText} 23:59`, { exact: true })).toBeVisible();
     await expect(this.page.getByText(includedDateText, { exact: true })).toBeVisible();

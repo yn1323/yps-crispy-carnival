@@ -43,9 +43,9 @@ beforeEach(() => {
 describe("OrganizationPeopleCandidateList", () => {
   it("選択中だけ候補queryを開始し、追加方法へ戻るとquery subtreeを外す", () => {
     const props = {
-      addingPersonId: null,
+      selectedPersonIds: [],
       isAdding: false,
-      onAdd: vi.fn(),
+      onToggle: vi.fn(),
     };
     const { rerender } = render(
       <ChakraProvider>

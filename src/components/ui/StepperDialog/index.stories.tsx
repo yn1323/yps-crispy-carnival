@@ -278,6 +278,8 @@ export const StepTransitionsAndActionOrderBehavior: Story = {
     const cancel = within(dialog).getByRole("button", { name: "キャンセル" });
     const next = within(dialog).getByRole("button", { name: "次へ" });
     await expect(cancel.compareDocumentPosition(next) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // Dialogが開いた直後の初期フォーカスが入る前に動かすと、後から初期フォーカスで上書きされる。
+    await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true));
     cancel.focus();
     await expect(cancel).toHaveFocus();
     await userEvent.tab();

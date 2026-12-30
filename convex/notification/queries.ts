@@ -12,6 +12,7 @@ import {
 import { observedInternalQuery as internalQuery } from "../_lib/errorObservability";
 import { getRecruitmentEditVersion } from "../_lib/recruitmentEditing";
 import { normalizeExactAdjacentTimeAssignments } from "../_lib/shiftAssignmentNormalization";
+import { toShiftAssignmentCore } from "../_lib/shiftAssignmentValidators";
 import { isShopAvailable } from "../_lib/shopAvailability";
 import { buildShiftTimeLabel } from "../_lib/time";
 import { normalizeEmail } from "../_lib/validation";
@@ -37,6 +38,9 @@ type AssignmentTime = {
   endTime: string;
   optionId?: string;
 };
+
+/** 通知の文に使う勤務を、ポジションを区別せずにまとめるための共通の値。保存はしない。 */
+const NOTIFICATION_TEXT_POSITION_KEY = "notification-text";
 
 type ConfirmationStaffEntry = {
   staffId: Id<"staffs">;
@@ -112,6 +116,15 @@ async function buildConfirmationStaffEntries(
   const dates = generateDateRange(recruitment.periodStart, recruitment.periodEnd);
   const shopClosedDateSet = new Set(recruitment.shopClosedDates);
   const submissionPattern = recruitment.submissionPattern;
+  // 通知の文は、休憩もポジション名も添えず、時刻だけを伝える。
+  // 名前を出さないため、時間指定では、ポジションが違っても続いている勤務を1つの時間にまとめる。
+  // まとめるのは文に使う勤務だけで、前回の通知と比べるための記録には、保存してあるポジションのまま使う。
+  const displayAssignments =
+    submissionPattern.kind === "time"
+      ? normalizeExactAdjacentTimeAssignments(
+          assignments.map((assignment) => ({ ...assignment, positionId: NOTIFICATION_TEXT_POSITION_KEY })),
+        )
+      : assignments;
   const projectedAssignments =
     submissionPattern.kind === "time" ? normalizeExactAdjacentTimeAssignments(assignments) : assignments;
 
@@ -125,7 +138,7 @@ async function buildConfirmationStaffEntries(
       if (!contact) return null;
       const staffAssignments = projectedAssignments.filter((a) => a.staffId === staff._id);
       const assignmentsByDate = new Map<string, AssignmentTime[]>();
-      for (const assignment of staffAssignments) {
+      for (const assignment of displayAssignments.filter((a) => a.staffId === staff._id)) {
         const items = assignmentsByDate.get(assignment.date) ?? [];
         items.push({
           startTime: assignment.startTime,
@@ -143,13 +156,7 @@ async function buildConfirmationStaffEntries(
           timeLabel,
         };
       });
-      const rawSnapshotAssignments = staffAssignments.map((assignment) => ({
-        date: assignment.date,
-        startTime: assignment.startTime,
-        endTime: assignment.endTime,
-        positionId: assignment.positionId,
-        ...(assignment.optionId !== undefined ? { optionId: assignment.optionId } : {}),
-      }));
+      const rawSnapshotAssignments = staffAssignments.map(toShiftAssignmentCore);
       const snapshotAssignments =
         submissionPattern.kind === "time"
           ? canonicalizeConfirmationSnapshotAssignments(rawSnapshotAssignments)

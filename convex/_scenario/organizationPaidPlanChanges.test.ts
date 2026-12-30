@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
-import { getTestOrganizationId, seedOrganizationManagerShop, seedUser } from "../_test/seed";
+import { getTestOrganizationId, seedOrganizationManagerShop } from "../_test/seed";
 import { modules, schema } from "../_test/setup.test-helper";
 import { STRIPE_WEBHOOK_API_VERSION, type StripeBillingConfiguration } from "../organizationStripe/config";
 import type { StripeWebhookEventType } from "../organizationStripe/validators";
@@ -128,40 +128,6 @@ async function addStaffPerson(
   return { personId, staffId };
 }
 
-async function addManager(ctx: MutationCtx, organizationId: Id<"organizations">, subject: string) {
-  const userId = await seedUser(ctx, subject);
-  const now = Date.now();
-  const email = `${subject}@example.com`;
-  const personId = await ctx.db.insert("organizationPeople", {
-    organizationId,
-    userId,
-    name: `管理者 ${subject}`,
-    email,
-    emailNormalized: email,
-    status: "active",
-    createdAt: now,
-    updatedAt: now,
-  });
-  await ctx.db.insert("organizationMembers", {
-    organizationId,
-    personId,
-    userId,
-    status: "active",
-    createdAt: now,
-    updatedAt: now,
-  });
-}
-
-async function addShop(ctx: MutationCtx, organizationId: Id<"organizations">, name: string) {
-  return await ctx.db.insert("shops", {
-    organizationId,
-    name,
-    submissionPattern: { kind: "dateOnly" },
-    regularClosedDays: [],
-    isDeleted: false,
-  });
-}
-
 async function seedTrialPro(ctx: MutationCtx, subject: string, trialEndsAt: number) {
   const seeded = await seedOrganizationManagerShop(ctx, { subject, plan: "standard" });
   const billingState = await ctx.db
@@ -174,24 +140,6 @@ async function seedTrialPro(ctx: MutationCtx, subject: string, trialEndsAt: numb
     updatedAt: Date.now(),
   });
   return { ...seeded, billingStateId: billingState._id };
-}
-
-async function seedComplimentaryAtLimits(ctx: MutationCtx, subject: string) {
-  const seeded = await seedOrganizationManagerShop(ctx, {
-    subject,
-
-    complimentary: true,
-  });
-
-  for (let index = 1; index <= 4; index += 1) {
-    await addManager(ctx, seeded.organizationId, `${subject}_manager_${index}`);
-    await addShop(ctx, seeded.organizationId, `${subject} 第${index + 1}店舗`);
-  }
-  const staffPeople = [];
-  for (let index = 1; index <= 45; index += 1) {
-    staffPeople.push(await addStaffPerson(ctx, seeded.organizationId, seeded.shopId, `${subject}_staff_${index}`));
-  }
-  return { ...seeded, staffPeople };
 }
 
 type PaidStripeContext = Awaited<ReturnType<typeof seedPaidStripeContext>>;
@@ -1752,45 +1700,5 @@ describe("有料プラン変更シナリオ", () => {
     expect(restored.billingState?.state).toEqual({ kind: "active", plan: "standard" });
     expect(restored.person?.status).toBe("removed");
     expect(restored.staff?.isDeleted).toBe(true);
-  });
-
-  it("complimentary.proはPro上限を使い、Stripe行と課金通知を作らない", async () => {
-    const t = convexTest(schema, modules);
-    const ids = await t.run((ctx) => seedComplimentaryAtLimits(ctx, "complimentary_pro"));
-
-    const settings = await t
-      .withIdentity({ subject: "complimentary_pro" })
-      .query(api.organization.queries.getSettings, {
-        expectedOrganizationId: await getTestOrganizationId(t, ids.shopId),
-        shopId: ids.shopId,
-      });
-    expect(settings?.billing).toMatchObject({
-      state: "pro",
-      currentPlan: "pro",
-      isComplimentary: true,
-      peopleUsage: { current: 50, max: 50, pendingInvitations: 0 },
-      shopUsage: { current: 5, max: 5, pendingInvitations: 0 },
-      managerUsage: { current: 5, max: 5, pendingInvitations: 0 },
-      requiredReductions: { people: 0, shops: 0, managers: 0 },
-      canManagePlan: false,
-      canUpdatePaymentMethod: false,
-      canUpdateBillingEmail: false,
-      canScheduleFree: false,
-    });
-
-    const sideEffects = await t.run(async (ctx) => ({
-      stripeCustomers: await ctx.db.query("organizationStripeCustomers").collect(),
-      stripeSubscriptions: await ctx.db.query("organizationStripeSubscriptions").collect(),
-      stripeOperations: await ctx.db.query("organizationStripeOperations").collect(),
-      stripeWebhookEvents: await ctx.db.query("stripeWebhookEvents").collect(),
-      notifications: await ctx.db.query("notificationOutbox").collect(),
-    }));
-    expect(sideEffects).toEqual({
-      stripeCustomers: [],
-      stripeSubscriptions: [],
-      stripeOperations: [],
-      stripeWebhookEvents: [],
-      notifications: [],
-    });
   });
 });

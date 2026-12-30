@@ -178,6 +178,31 @@ describe("ActionInbox builders", () => {
     expect(retry).toHaveBeenCalledExactlyOnceWith();
   });
 
+  it.each([
+    ["permanent", "メールアドレスが誤っています。", "受信者に確認して正しいメールアドレスに変更してください。"],
+    [
+      "mailbox_full",
+      "メールボックスの容量がいっぱいで届きませんでした。",
+      "空き容量を作ってもらってから再送してください。",
+    ],
+  ] as const)("通知失敗のbounceの理由 %s を、理由と次にすることの案内へ変換する", (bounceReason, cause, action) => {
+    const item = buildNotificationFailureActionInboxItem(createNotificationData({ channel: "email", bounceReason }), {
+      retry: vi.fn(),
+      resolve: vi.fn(),
+    });
+
+    expect(item.guidance).toEqual({ cause, action });
+  });
+
+  it("bounceの理由がない通知失敗には案内を付けない", () => {
+    const item = buildNotificationFailureActionInboxItem(createNotificationData({ channel: "email" }), {
+      retry: vi.fn(),
+      resolve: vi.fn(),
+    });
+
+    expect(item).not.toHaveProperty("guidance");
+  });
+
   it("通知チャネルの欠損とLINE表示、操作不可理由を保つ", () => {
     const withoutChannel = buildNotificationFailureActionInboxItem(createNotificationData(), {
       retry: vi.fn(),

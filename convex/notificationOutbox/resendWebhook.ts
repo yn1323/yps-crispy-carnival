@@ -6,6 +6,7 @@ import { RESEND_WEBHOOK_BODY_MAX_BYTES } from "../constants";
 import {
   isResendProviderEventType,
   isResendProviderIssueEventType,
+  readResendBounceReason,
   resendProviderIssueErrorMessage,
 } from "./resendProviderEvents";
 
@@ -16,6 +17,7 @@ type ResendWebhookPayload = {
 };
 
 type ResendEmailEventData = {
+  bounce?: unknown;
   created_at?: unknown;
   email_id?: unknown;
   tags?: unknown;
@@ -79,10 +81,12 @@ function normalizeProviderEvent(body: ResendWebhookPayload, svixId: string | nul
   };
 
   if (isResendProviderIssueEventType(body.type)) {
+    const bounceReason = body.type === "email.bounced" ? readResendBounceReason(data.bounce) : undefined;
     return {
       ...common,
       providerEventType: body.type,
       errorMessage: resendProviderIssueErrorMessage(body.type),
+      ...(bounceReason ? { bounceReason } : {}),
     };
   }
 

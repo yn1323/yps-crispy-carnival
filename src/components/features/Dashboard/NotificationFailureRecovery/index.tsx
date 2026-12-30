@@ -179,6 +179,7 @@ export function NotificationFailureRecovery({
         lastFailedAt: failure.lastFailedAt,
         canRetry: !isReadOnly && !isResendingAll && failure.canRetry,
         canResolve: !isReadOnly && !isResendingAll,
+        bounceReason: failure.bounceReason,
       },
       {
         retry: () => handleResend(failure),

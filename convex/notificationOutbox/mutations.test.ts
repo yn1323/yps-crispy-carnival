@@ -2289,6 +2289,59 @@ describe("notificationOutbox", () => {
     },
   );
 
+  it("recordResendProviderIssueは決まった2種類以外の理由を拒否し、何も記録しない", async () => {
+    const { t, shopId, staffId } = await setupShop();
+    const outboxId = await insertSentEmailOutbox(t, {
+      shopId,
+      staffId,
+      resendEmailId: "email_unknown_bounce_reason",
+    });
+
+    await expect(
+      t.mutation(internal.notificationOutbox.mutations.recordResendProviderIssue, {
+        providerEventId: "svix_unknown_bounce_reason",
+        providerEventType: "email.bounced",
+        providerEmailId: "email_unknown_bounce_reason",
+        occurredAt: Date.now() + 1000,
+        errorMessage: "email_delivery_bounced",
+        bounceReason: "550 5.1.1 user unknown" as never,
+      }),
+    ).rejects.toThrowError();
+
+    const [events, failures, outbox] = await Promise.all([
+      t.run(async (ctx) => await ctx.db.query("notificationDeliveryEvents").collect()),
+      collectFailureInbox(t),
+      t.run(async (ctx) => await ctx.db.get(outboxId)),
+    ]);
+    expect(events).toEqual([]);
+    expect(failures).toEqual([]);
+    expect(outbox).toMatchObject({ status: "sent" });
+    expect(outbox).not.toHaveProperty("resendLastEventType");
+    expect(outbox).not.toHaveProperty("resendBounceReason");
+  });
+
+  it("recordResendProviderIssueはbounce以外のeventに付いた理由を送信記録に残さない", async () => {
+    const { t, shopId, staffId } = await setupShop();
+    const outboxId = await insertSentEmailOutbox(t, {
+      shopId,
+      staffId,
+      resendEmailId: "email_failed_with_bounce_reason",
+    });
+
+    await t.mutation(internal.notificationOutbox.mutations.recordResendProviderIssue, {
+      providerEventId: "svix_failed_with_bounce_reason",
+      providerEventType: "email.failed",
+      providerEmailId: "email_failed_with_bounce_reason",
+      occurredAt: Date.now() + 1000,
+      errorMessage: "email_delivery_failed",
+      bounceReason: "permanent",
+    });
+
+    const outbox = await t.run(async (ctx) => await ctx.db.get(outboxId));
+    expect(outbox).toMatchObject({ resendLastEventType: "email.failed", resendDeliveryStatus: "failed" });
+    expect(outbox).not.toHaveProperty("resendBounceReason");
+  });
+
   it("recordResendProviderIssueは最初のdelivery_delayedを30分状態にし、重複eventで期限を延長しない", async () => {
     vi.setSystemTime(new Date("2026-06-22T05:23:00.000Z"));
     const { t, shopId, staffId } = await setupShop();

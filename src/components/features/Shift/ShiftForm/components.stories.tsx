@@ -23,7 +23,7 @@ type Story = StoryObj<typeof meta>;
 const sampleNames = ["田中次郎", "小林大輔", "佐藤花子"];
 const scheduledStatus = {
   kind: "scheduled" as const,
-  label: "提出期限の前日17:00に催促通知を自動で送ります",
+  label: "提出期限の前日17時に催促します",
 };
 const sentStatus = {
   kind: "sent" as const,

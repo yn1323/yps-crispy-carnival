@@ -158,6 +158,28 @@ describe("NotificationFailureRecovery", () => {
     expect(mocks.latestViewProps?.items).toHaveLength(2);
   });
 
+  it("bounceの理由がある失敗だけ、理由と次にすることの案内を付けて一覧へ渡す", () => {
+    render(
+      <ChakraProvider>
+        <NotificationFailureRecovery
+          shopName="渋谷店"
+          failures={[{ ...failures[0], bounceReason: "mailbox_full" }, failures[1]]}
+        >
+          {(state) => state.content}
+        </NotificationFailureRecovery>
+      </ChakraProvider>,
+    );
+
+    const items = mocks.latestViewProps?.items;
+    if (!items) throw new Error("action items are not rendered");
+    expect(items).toHaveLength(2);
+    expect(items[0].guidance).toEqual({
+      cause: "メールボックスの容量がいっぱいで届きませんでした。",
+      action: "空き容量を作ってもらってから再送してください。",
+    });
+    expect(items[1]).not.toHaveProperty("guidance");
+  });
+
   it("「すべて再送する」は受付済みIDだけを完了扱いにする", async () => {
     mocks.resendOpenFailures
       .mockResolvedValueOnce({

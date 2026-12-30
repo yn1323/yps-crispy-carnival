@@ -18,7 +18,7 @@ export const FaqArticlesSection = () => (
       <VStack align="stretch" gap={12}>
         <Box id="faq" scrollMarginTop={LANDING_HEADER_SCROLL_MARGIN_TOP}>
           <SectionHeading phrases={["よくある質問"]} textAlign="center" />
-          <Accordion.Root collapsible multiple variant="plain" mt={5}>
+          <Accordion.Root collapsible multiple variant="plain" mt={5} wordBreak="auto-phrase">
             <VStack align="stretch" gap={2.5}>
               {landingFaqs.map((faq) => (
                 <Accordion.Item

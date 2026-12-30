@@ -4,7 +4,7 @@ import {
   type PublicPaidPlan,
   type PublicPlanPrice,
   type PublicPlanPriceCatalog,
-} from "../src/domains/publicPricing";
+} from "../src/domains/publicPricing/index.ts";
 
 // 認証済み課金と同じStripe API契約を使うが、BuildロジックからConvex runtimeへは依存させない。
 const STRIPE_API_VERSION = "2026-06-24.dahlia" satisfies Stripe.LatestApiVersion;

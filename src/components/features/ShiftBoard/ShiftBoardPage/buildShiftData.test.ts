@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { Id } from "@/convex/_generated/dataModel";
-import { DEFAULT_POSITION } from "@/src/domains/shift/constants";
+import { DEFAULT_POSITION, DELETED_POSITION_COLOR } from "@/src/domains/shift/constants";
 import type { StaffType } from "@/src/domains/shift/types";
 import type { ShiftBoardData } from "../types";
-import { buildShiftData } from "./buildShiftData";
+import { buildShiftData, toShiftFormPositions } from "./buildShiftData";
 
 const date = "2026-05-21";
 const secondDate = "2026-05-22";
@@ -33,6 +33,7 @@ const baseData: ShiftBoardData = {
     reminderScheduledAt: null,
     lastReminderSentAt: null,
     draftSavedAt: null,
+    draftAutoCreated: false,
   },
   submissionPattern: { kind: "time", startTime: "09:00", endTime: "22:00" },
   staffs: [
@@ -310,7 +311,7 @@ describe("buildShiftData", () => {
     expect(shifts[0].positions.map((position) => position.shiftTypeOptionId)).toEqual(["morning", "late"]);
   });
 
-  it("削除済みpositionIdの割当は現在のデフォルトポジションへフォールバックする", () => {
+  it("一覧にないpositionIdの割当は現在のデフォルトポジションへフォールバックする", () => {
     const shifts = buildShiftData(
       makeData({
         positions: [
@@ -330,7 +331,28 @@ describe("buildShiftData", () => {
     });
   });
 
-  it("削除済みpositionと実デフォルトの隣接区間は異なる保存IDとして統合しない", () => {
+  it("一覧に既定のない店舗（サーバーが「シフト」を外して返した店舗）では、仮のIDのまま、1つ目のポジションの名前と色で表示する", () => {
+    const shifts = buildShiftData(
+      makeData({
+        positions: [
+          { _id: positionId, name: "勤務", color: "#14b8a6", isDefault: false },
+          { _id: secondPositionId, name: "キッチン", color: "#f97316", isDefault: false },
+        ],
+        shiftAssignments: [{ staffId, date, startTime: "10:00", endTime: "18:00", positionId: missingPositionId }],
+      }),
+      [staff],
+      [date],
+    );
+
+    // 保存ではポジションを付けずに送るため、IDは仮のIDのまま持つ。
+    expect(shifts[0].positions[0]).toMatchObject({
+      positionId: DEFAULT_POSITION.id,
+      positionName: "勤務",
+      color: "#14b8a6",
+    });
+  });
+
+  it("一覧にないpositionと実デフォルトの隣接区間は異なる保存IDとして統合しない", () => {
     const shifts = buildShiftData(
       makeData({
         shiftAssignments: [
@@ -351,6 +373,43 @@ describe("buildShiftData", () => {
     ).toEqual([
       { positionId, start: "09:00", end: "12:00" },
       { positionId, start: "12:00", end: "15:00" },
+    ]);
+  });
+
+  it("削除したあとも勤務が使っているポジションの割当は、IDを保ち、名前を「（削除済み）」付きにして灰色で表示する。有効なポジションの割当の色は変えない", () => {
+    const washPositionId = "position-wash" as Id<"positions">;
+    const shifts = buildShiftData(
+      makeData({
+        positions: [
+          ...baseData.positions,
+          { _id: washPositionId, name: "洗い場", color: "#a78bfa", isDefault: false, isDeleted: true },
+        ],
+        shiftAssignments: [
+          { staffId, date, startTime: "09:00", endTime: "12:00", positionId: washPositionId },
+          { staffId, date, startTime: "12:00", endTime: "15:00", positionId },
+        ],
+      }),
+      [staff],
+      [date],
+    );
+
+    expect(
+      shifts[0].positions.map(({ positionId: displayedPositionId, positionName, color, start, end }) => ({
+        positionId: displayedPositionId,
+        positionName,
+        color,
+        start,
+        end,
+      })),
+    ).toEqual([
+      {
+        positionId: washPositionId,
+        positionName: "洗い場（削除済み）",
+        color: DELETED_POSITION_COLOR,
+        start: "09:00",
+        end: "12:00",
+      },
+      { positionId, positionName: "ホール", color: "#0d9488", start: "12:00", end: "15:00" },
     ]);
   });
 
@@ -458,5 +517,283 @@ describe("buildShiftData", () => {
     ]);
     expect(buildShiftData(makeData(), [], [date])).toEqual([]);
     expect(buildShiftData(makeData(), [staff], [])).toEqual([]);
+  });
+});
+
+describe("buildShiftData: 保存済みの休憩", () => {
+  it("保存済みの勤務の休憩を読み込む", () => {
+    const shifts = buildShiftData(
+      makeData({
+        shiftAssignments: [
+          {
+            staffId,
+            date,
+            startTime: "10:00",
+            endTime: "18:00",
+            positionId,
+            breaks: [
+              { startTime: "15:00", endTime: "15:15" },
+              { startTime: "12:00", endTime: "13:00" },
+            ],
+          },
+        ],
+      }),
+      [staff],
+      [date],
+    );
+
+    expect(shifts).toEqual([
+      {
+        id: `shift-${staffId}-${date}`,
+        staffId,
+        staffName: staff.name,
+        date,
+        requestedTime: null,
+        requestedTimes: undefined,
+        requestedShiftTypeOptionIds: undefined,
+        positions: [
+          {
+            id: `seg-${staffId}-${date}-0`,
+            positionId,
+            positionName: "ホール",
+            color: "#0d9488",
+            start: "10:00",
+            end: "18:00",
+            shiftTypeOptionId: undefined,
+          },
+        ],
+        breaks: [
+          { start: "12:00", end: "13:00" },
+          { start: "15:00", end: "15:15" },
+        ],
+      },
+    ]);
+  });
+
+  it("同じ日に勤務が複数ある場合は、それぞれの休憩をその日の休憩として開始順にまとめる", () => {
+    const shifts = buildShiftData(
+      makeData({
+        shiftAssignments: [
+          {
+            staffId,
+            date,
+            startTime: "15:00",
+            endTime: "19:00",
+            positionId: secondPositionId,
+            breaks: [{ startTime: "17:00", endTime: "17:15" }],
+          },
+          {
+            staffId,
+            date,
+            startTime: "09:00",
+            endTime: "13:00",
+            positionId,
+            breaks: [{ startTime: "11:00", endTime: "11:30" }],
+          },
+        ],
+      }),
+      [staff],
+      [date],
+    );
+
+    expect(shifts.map((shift) => shift.breaks)).toEqual([
+      [
+        { start: "11:00", end: "11:30" },
+        { start: "17:00", end: "17:15" },
+      ],
+    ]);
+  });
+
+  it("時間指定で隣り合う保存済みの勤務を一本で表示しても、休憩を落とさない", () => {
+    const shifts = buildShiftData(
+      makeData({
+        shiftAssignments: [
+          {
+            staffId,
+            date,
+            startTime: "14:00",
+            endTime: "18:00",
+            positionId,
+            breaks: [{ startTime: "16:00", endTime: "16:15" }],
+          },
+          {
+            staffId,
+            date,
+            startTime: "09:00",
+            endTime: "14:00",
+            positionId,
+            breaks: [{ startTime: "12:00", endTime: "13:00" }],
+          },
+        ],
+      }),
+      [staff],
+      [date],
+    );
+
+    expect(shifts.map((shift) => shift.positions.map((position) => [position.start, position.end]))).toEqual([
+      [["09:00", "18:00"]],
+    ]);
+    expect(shifts.map((shift) => shift.breaks)).toEqual([
+      [
+        { start: "12:00", end: "13:00" },
+        { start: "16:00", end: "16:15" },
+      ],
+    ]);
+  });
+
+  it("店休日は、保存済みの勤務に休憩があっても空セルにする", () => {
+    const shifts = buildShiftData(
+      makeData({
+        recruitment: { shopClosedDates: [date] },
+        shiftAssignments: [
+          {
+            staffId,
+            date,
+            startTime: "10:00",
+            endTime: "18:00",
+            positionId,
+            breaks: [{ startTime: "12:00", endTime: "13:00" }],
+          },
+        ],
+      }),
+      [staff],
+      [date],
+    );
+
+    expect(shifts).toStrictEqual([
+      {
+        id: `shift-${staffId}-${date}`,
+        staffId,
+        staffName: staff.name,
+        date,
+        requestedTime: null,
+        positions: [],
+      },
+    ]);
+  });
+
+  it("休憩のない保存済みの勤務には、休憩の項目を足さない", () => {
+    const shifts = buildShiftData(
+      makeData({
+        shiftAssignments: [{ staffId, date, startTime: "10:00", endTime: "18:00", positionId, breaks: [] }],
+      }),
+      [staff],
+      [date],
+    );
+
+    expect(shifts).toHaveLength(1);
+    expect(shifts[0].positions).toHaveLength(1);
+    expect(Object.hasOwn(shifts[0], "breaks")).toBe(false);
+  });
+});
+
+describe("buildShiftData: 休憩を扱わない提出方法", () => {
+  it.each([
+    [
+      "パターン選択",
+      {
+        kind: "shiftType",
+        options: [{ id: "early", name: "早番", startTime: "09:00", endTime: "17:00", sortOrder: 0 }],
+      },
+      { startTime: "09:00", endTime: "17:00", optionId: "early" },
+    ],
+    ["日付選択", { kind: "dateOnly" }, { startTime: "09:00", endTime: "22:00" }],
+  ] satisfies Array<
+    [string, ShiftBoardData["submissionPattern"], { startTime: string; endTime: string; optionId?: string }]
+  >)("%sは、保存済みの勤務に休憩が残っていても読み込まず、勤務だけを読み込む", (_label, submissionPattern, time) => {
+    const shifts = buildShiftData(
+      makeData({
+        submissionPattern,
+        shiftAssignments: [
+          {
+            staffId,
+            date,
+            ...time,
+            positionId,
+            breaks: [{ startTime: "12:00", endTime: "13:00" }],
+          },
+        ],
+      }),
+      [staff],
+      [date],
+    );
+
+    expect(shifts).toHaveLength(1);
+    expect(shifts[0].positions.map((position) => position.positionId)).toEqual([positionId]);
+    expect(Object.hasOwn(shifts[0], "breaks")).toBe(false);
+  });
+});
+
+describe("buildShiftData: 希望から勤務の候補を作らない（くわしく）", () => {
+  const shiftTypePattern: ShiftBoardData["submissionPattern"] = {
+    kind: "shiftType",
+    options: [{ id: "early", name: "早番", startTime: "09:00", endTime: "17:00", sortOrder: 0 }],
+  };
+  const withoutCandidates = { createsRequestCandidates: false };
+
+  it.each([
+    ["時間指定", makeData({ requestedSlots: [{ staffId, date, startTime: "10:00", endTime: "18:00" }] })],
+    [
+      "パターン選択",
+      makeData({
+        submissionPattern: shiftTypePattern,
+        requestedSlots: [{ staffId, date, startTime: "09:00", endTime: "17:00", optionId: "early" }],
+      }),
+    ],
+    ["日付選択", makeData({ submissionPattern: { kind: "dateOnly" }, requestedDates: [{ staffId, date }] })],
+  ])("%sの希望は、勤務にせず希望の時間だけを持つ", (_label, data) => {
+    const shifts = buildShiftData(data, [staff], [date], withoutCandidates);
+
+    expect(shifts).toHaveLength(1);
+    expect(shifts[0].positions).toEqual([]);
+    expect(shifts[0].requestedTime).not.toBeNull();
+    expect(Object.hasOwn(shifts[0], "breaks")).toBe(false);
+  });
+
+  it("保存済みの勤務は、そのポジションで読み込む", () => {
+    const shifts = buildShiftData(
+      makeData({
+        requestedSlots: [{ staffId, date, startTime: "10:00", endTime: "18:00" }],
+        shiftAssignments: [{ staffId, date, startTime: "11:00", endTime: "17:00", positionId: secondPositionId }],
+      }),
+      [staff],
+      [date],
+      withoutCandidates,
+    );
+
+    expect(shifts[0].positions).toMatchObject([{ positionId: secondPositionId, start: "11:00", end: "17:00" }]);
+  });
+
+  it("指定しない場合は、今までどおり希望から既定のポジションで候補を作る", () => {
+    const shifts = buildShiftData(
+      makeData({ requestedSlots: [{ staffId, date, startTime: "10:00", endTime: "18:00" }] }),
+      [staff],
+      [date],
+    );
+
+    expect(shifts[0].positions).toMatchObject([{ positionId, start: "10:00", end: "18:00" }]);
+    expect(Object.hasOwn(shifts[0], "breaks")).toBe(false);
+  });
+});
+
+describe("toShiftFormPositions", () => {
+  it("削除したあとも勤務が使っているポジションだけ、名前に「（削除済み）」を付けて灰色にし、印と元の名前を残す。ほかのポジションは名前も色も変えない", () => {
+    expect(
+      toShiftFormPositions([
+        { _id: positionId, name: "ホール", color: "#0d9488", isDefault: true },
+        { _id: secondPositionId, name: "洗い場", color: "#a78bfa", isDefault: false, isDeleted: true },
+      ]),
+    ).toEqual([
+      { id: positionId, name: "ホール", color: "#0d9488", isDefault: true },
+      {
+        id: secondPositionId,
+        name: "洗い場（削除済み）",
+        color: DELETED_POSITION_COLOR,
+        isDefault: false,
+        isDeleted: true,
+        // 日付選択とパターン選択のピルが、打ち消し線を引いて出す名前。
+        originalName: "洗い場",
+      },
+    ]);
   });
 });
