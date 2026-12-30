@@ -56,6 +56,7 @@ export const run = migrations.runner([
   internal.migrations.m039_shops_regular_closed_days_narrow_prep.migration,
   internal.migrations.m040_recruitments_shop_closed_dates_narrow_prep.migration,
   internal.migrations.m049_notification_outbox_shop_deleted_reason.migration,
+  internal.migrations.m051_shops_add_work_position.migration,
 ]);
 
 // Widen対応版の確認と、衝突修復後にm012だけを限定再実行するために使う。

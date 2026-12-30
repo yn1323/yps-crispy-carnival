@@ -1,7 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
-import { createConvexTestWithMigrations, runMigrationToCompletion } from "../_test/migrations.test-helper";
+import {
+  createConvexTestWithMigrations,
+  createMigrationHistoryTestWithMigrations,
+  runMigrationToCompletion,
+} from "../_test/migrations.test-helper";
 import { seedStaff } from "../_test/scenarioBuilders";
 import { seedShop } from "../_test/seed";
 
@@ -51,6 +55,22 @@ const SIMPLE_ONLY = { name: "シフト", color: "#60a5fa", sortOrder: 0, isDefau
 const WORK = { name: "勤務", color: "#60a5fa", sortOrder: 1, isDefault: false, isDeleted: false };
 
 describe("m051 shops add work position", () => {
+  it("デプロイ時の一括移行で「シフト」だけの店舗に「勤務」が追加される", async () => {
+    vi.useFakeTimers();
+    try {
+      // 一括移行ではm009が廃止済みのoperatingStatusも書き込むため、履歴検証用のDBを使う。
+      const t = createMigrationHistoryTestWithMigrations();
+      const shopId = await seedShopWithPositions(t, "シフトだけの店舗", [SIMPLE_ONLY]);
+
+      await t.mutation(internal.migrations.index.run, {});
+      await t.finishAllScheduledFunctions(vi.runAllTimers);
+
+      expect(await readPositions(t, shopId)).toEqual([SIMPLE_ONLY, WORK]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("「シフト」だけの店舗に「勤務」を足し、有効なポジションのない店舗に「シフト」と「勤務」を作る。ほかの店舗は変えず、再実行しても同じ結果になる", async () => {
     const t = createConvexTestWithMigrations();
     const simpleOnlyShopId = await seedShopWithPositions(t, "シフトだけの店舗", [
