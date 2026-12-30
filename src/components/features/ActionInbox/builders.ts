@@ -1,4 +1,5 @@
 import { formatDateTime } from "@/src/domains/shift/date";
+import { type ActionInboxBounceReason, getBounceGuidance } from "./bounceGuidance";
 import type {
   ActionInboxAction,
   ActionInboxActionContext,
@@ -65,6 +66,7 @@ export type NotificationFailureActionInboxData = {
   lastFailedAt: number;
   canRetry: boolean;
   canResolve: boolean;
+  bounceReason?: ActionInboxBounceReason;
 };
 
 export type NotificationFailureActionInboxCommands = {
@@ -81,6 +83,7 @@ export function buildNotificationFailureActionInboxItem(
     category: "notification",
     statusLabel: "送信失敗",
     title: `${data.staffName}さんへ${data.notificationKindLabel}を送れませんでした`,
+    ...(data.bounceReason ? { guidance: getBounceGuidance(data.bounceReason, "staffNotification") } : {}),
     metadata: [
       { label: data.shopName, icon: "shop" },
       ...(data.channel

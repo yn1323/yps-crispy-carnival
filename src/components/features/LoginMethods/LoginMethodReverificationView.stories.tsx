@@ -207,12 +207,15 @@ export const PasswordSubmitBehavior: Story = {
   render: () => <InteractiveReverificationPreview initialState={inputState(passwordFactor, firstFactors)} />,
   parameters: { screenshot: { skip: true } },
   play: async () => {
-    const canvas = within(await within(document.body).findByRole("dialog", { name: "確認が必要です" }));
+    const dialogElement = await within(document.body).findByRole("dialog", { name: "確認が必要です" });
+    const canvas = within(dialogElement);
     const password = await canvas.findByLabelText("現在のパスワード");
     const cancelButton = await canvas.findByRole("button", { name: "キャンセル" });
     const continueButton = await canvas.findByRole("button", { name: "続ける" });
 
     await expect(cancelButton.compareDocumentPosition(continueButton)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    // Dialogが開いた直後の初期フォーカスが入る前に動かすと、後から初期フォーカスで上書きされる。
+    await waitFor(() => expect(dialogElement.contains(document.activeElement)).toBe(true));
     cancelButton.focus();
     await userEvent.tab();
     await expect(continueButton).toHaveFocus();

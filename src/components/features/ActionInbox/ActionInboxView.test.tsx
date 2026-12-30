@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ChakraProvider } from "@/src/providers/ChakraProvider";
@@ -248,6 +248,47 @@ describe("ActionInboxView", () => {
     act(() => vi.advanceTimersByTime(1));
     expect(onVisibleItemCountChange.mock.calls).toEqual([[1], [0]]);
   });
+
+  it.each(["card", "list"] as const)(
+    "%s表示で、理由が分かる項目は注意書きの代わりに理由と次にすることを出す",
+    (itemVariant) => {
+      const notification: ActionInboxItem = {
+        ...createItem(),
+        id: "notificationFailure:failure-1",
+        category: "notification",
+        statusLabel: "送信失敗",
+        title: "田中さんへシフト募集通知を送れませんでした",
+      };
+      render(
+        <ChakraProvider>
+          <ActionInboxView
+            itemVariant={itemVariant}
+            items={[
+              {
+                ...notification,
+                guidance: {
+                  cause: "メールアドレスが誤っています。",
+                  action: "受信者に確認して正しいメールアドレスに変更してください。",
+                },
+              },
+              { ...notification, id: "notificationFailure:failure-2" },
+            ]}
+          />
+        </ChakraProvider>,
+      );
+
+      const [withCause, withoutCause] = screen.getAllByRole("article");
+      expect(within(withCause).getByText("メールアドレスが誤っています。")).not.toBeNull();
+      expect(within(withCause).getByText("受信者に確認して正しいメールアドレスに変更してください。")).not.toBeNull();
+      expect(within(withCause).queryByRole("link", { name: "こちら" })).toBeNull();
+      expect(within(withCause).queryByText(/何度も失敗する場合は/)).toBeNull();
+
+      expect(within(withoutCause).getByRole("link", { name: "こちら" }).getAttribute("href")).toBe(
+        "/help/tasks/notifications",
+      );
+      expect(within(withoutCause).queryByText("メールアドレスが誤っています。")).toBeNull();
+    },
+  );
 
   it("埋め込み先では空表示を隠し、一覧のaria labelを変更できる", () => {
     const { rerender } = render(

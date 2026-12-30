@@ -1,0 +1,75 @@
+diff --git a/dist/cjs/Asset.cjs b/dist/cjs/Asset.cjs
+index 4e5f0e97c9da27d1c3b25913ccfaef98c9d2cb13..56caaf3cf29f242372dce3e2994f159704b8809d 100644
+--- a/dist/cjs/Asset.cjs
++++ b/dist/cjs/Asset.cjs
+@@ -130,10 +130,17 @@ function Script({ attrs, children, preventScriptHoist }) {
+ 		dangerouslySetInnerHTML: innerHTML
+ 	});
+ 	if (!hydrated) {
+-		if (attrs?.src) return /* @__PURE__ */ (0, react_jsx_runtime.jsx)("script", {
+-			...attrs,
+-			suppressHydrationWarning: true
+-		});
++		if (attrs?.src) {
++			if (!preventScriptHoist) return /* @__PURE__ */ (0, react_jsx_runtime.jsx)("script", {
++				...attrs,
++				suppressHydrationWarning: true
++			});
++			return /* @__PURE__ */ (0, react_jsx_runtime.jsx)("script", {
++				...attrs,
++				onLoad: noopScriptHandler,
++				suppressHydrationWarning: true
++			});
++		}
+ 		if (typeof children === "string") return /* @__PURE__ */ (0, react_jsx_runtime.jsx)("script", {
+ 			...attrs,
+ 			dangerouslySetInnerHTML: innerHTML,
+diff --git a/dist/esm/Asset.js b/dist/esm/Asset.js
+index bb376da79ee2812c03d437bf62f048f4173e64b7..e107e97ebabced883230a759d6175596c2f2f29b 100644
+--- a/dist/esm/Asset.js
++++ b/dist/esm/Asset.js
+@@ -128,10 +128,17 @@ function Script({ attrs, children, preventScriptHoist }) {
+ 		dangerouslySetInnerHTML: innerHTML
+ 	});
+ 	if (!hydrated) {
+-		if (attrs?.src) return /* @__PURE__ */ jsx("script", {
+-			...attrs,
+-			suppressHydrationWarning: true
+-		});
++		if (attrs?.src) {
++			if (!preventScriptHoist) return /* @__PURE__ */ jsx("script", {
++				...attrs,
++				suppressHydrationWarning: true
++			});
++			return /* @__PURE__ */ jsx("script", {
++				...attrs,
++				onLoad: noopScriptHandler,
++				suppressHydrationWarning: true
++			});
++		}
+ 		if (typeof children === "string") return /* @__PURE__ */ jsx("script", {
+ 			...attrs,
+ 			dangerouslySetInnerHTML: innerHTML,
+diff --git a/src/Asset.tsx b/src/Asset.tsx
+index 04cbac906403ca55f9eb9419cce234994e7d6a4d..c296e6333aa978df1c380c3df24fb1ab1536a18e 100644
+--- a/src/Asset.tsx
++++ b/src/Asset.tsx
+@@ -274,7 +274,17 @@ function Script({
+   // After hydration, return null — the useEffect handles imperative injection.
+   if (!hydrated) {
+     if (attrs?.src) {
+-      return <script {...attrs} suppressHydrationWarning />
++      if (!preventScriptHoist) {
++        return <script {...attrs} suppressHydrationWarning />
++      }
++
++      return (
++        <script
++          {...attrs}
++          onLoad={noopScriptHandler}
++          suppressHydrationWarning
++        />
++      )
+     }
+ 
+     if (typeof children === 'string') {

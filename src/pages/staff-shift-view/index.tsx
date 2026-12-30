@@ -108,6 +108,8 @@ function ShiftViewContent({ session }: { session: { sessionToken: string; recrui
         positions={data.positions}
         assignments={data.assignments}
         timeRange={data.timeRange}
+        showsShiftDetails={data.showsShiftDetails}
+        staffSortMode={data.shiftStaffSortMode}
       />
     </StaffLayout>
   );

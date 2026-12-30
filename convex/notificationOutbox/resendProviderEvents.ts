@@ -28,6 +28,23 @@ export const RESEND_PROVIDER_DELIVERY_STATUS_BY_EVENT = {
   "email.suppressed": "suppressed",
 } satisfies Record<ResendProviderIssueEventType, ResendProviderDeliveryStatus>;
 
+// 要対応のカードに専用の案内を出すbounceの理由。ほかの種類は理由なしとして扱う。
+export const RESEND_BOUNCE_REASONS = ["permanent", "mailbox_full"] as const;
+
+export type ResendBounceReason = (typeof RESEND_BOUNCE_REASONS)[number];
+
+/**
+ * `email.bounced`の`data.bounce`から、`type`と`subType`だけを読んで理由を決める。
+ * `message`と`diagnosticCode`は受信側サーバーの文で個人情報を含みうるため、読まない。
+ */
+export function readResendBounceReason(bounce: unknown): ResendBounceReason | undefined {
+  if (!bounce || typeof bounce !== "object") return undefined;
+  const { type, subType } = bounce as { type?: unknown; subType?: unknown };
+  if (type === "Permanent" && subType === "General") return "permanent";
+  if (type === "Transient" && subType === "MailboxFull") return "mailbox_full";
+  return undefined;
+}
+
 export function isResendProviderIssueEventType(value: string): value is ResendProviderIssueEventType {
   return RESEND_PROVIDER_ISSUE_EVENT_TYPES.includes(value as ResendProviderIssueEventType);
 }

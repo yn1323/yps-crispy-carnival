@@ -218,6 +218,55 @@ describe("useActionInboxController", () => {
     expect(getAction(management.actions, "取り消す")).not.toHaveProperty("disabled");
   });
 
+  it.each([
+    ["permanent", "メールアドレスが誤っています。", "招待を取り消して、正しいメールアドレスで招待し直してください。"],
+    [
+      "mailbox_full",
+      "メールボックスの容量がいっぱいで届きませんでした。",
+      "空き容量を作ってもらってから再送してください。",
+    ],
+  ] as const)("送信に失敗した管理者招待のbounceの理由 %s を、招待用の案内へ変換する", (bounceReason, cause, action) => {
+    const bouncedItems = sourceItems.map((item) =>
+      item.kind === "managerInvitation" ? { ...item, status: "sendFailed" as const, bounceReason } : item,
+    );
+    const { result } = renderHook(() =>
+      useActionInboxController({ organizationId, sourceItems: bouncedItems, onRefresh: mocks.refresh }),
+    );
+
+    expect(findItem(result.current.items, "management").guidance).toEqual({ cause, action });
+  });
+
+  it("送信失敗でない管理者招待と、理由のない管理者招待には案内を付けない", () => {
+    const limitReachedItems = sourceItems.map((item) =>
+      item.kind === "managerInvitation"
+        ? { ...item, status: "limitReached" as const, bounceReason: "permanent" as const }
+        : item,
+    );
+    const limitReached = renderHook(() =>
+      useActionInboxController({ organizationId, sourceItems: limitReachedItems, onRefresh: mocks.refresh }),
+    );
+    const withoutReason = renderHook(() =>
+      useActionInboxController({ organizationId, sourceItems, onRefresh: mocks.refresh }),
+    );
+
+    expect(findItem(limitReached.result.current.items, "management")).not.toHaveProperty("guidance");
+    expect(findItem(withoutReason.result.current.items, "management")).not.toHaveProperty("guidance");
+  });
+
+  it("通知失敗のbounceの理由を、スタッフへの通知用の案内へ変換する", () => {
+    const bouncedItems = sourceItems.map((item) =>
+      item.kind === "notificationFailure" ? { ...item, bounceReason: "permanent" as const } : item,
+    );
+    const { result } = renderHook(() =>
+      useActionInboxController({ organizationId, sourceItems: bouncedItems, onRefresh: mocks.refresh }),
+    );
+
+    expect(findItem(result.current.items, "notification").guidance).toEqual({
+      cause: "メールアドレスが誤っています。",
+      action: "受信者に確認して正しいメールアドレスに変更してください。",
+    });
+  });
+
   it("スタッフ登録申請を承認できない理由を一覧の操作へ引き継ぐ", () => {
     const unavailableItems = sourceItems.map((item) =>
       item.kind === "staffRegistration"

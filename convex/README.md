@@ -47,4 +47,4 @@ pnpm lint
 pnpm convex:migrate:status
 ```
 
-Convex、Vite、Storybookの開発サーバーはユーザーが起動するため、Codexから新規起動しない。
+Codexで開発環境を起動・確認するときは[ルートのAGENTS.md「作業環境とGit」](../AGENTS.md#作業環境とgit)に従う。

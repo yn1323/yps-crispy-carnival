@@ -9,6 +9,7 @@ import {
   buildActionInboxAction,
   buildNotificationFailureActionInboxItem,
   buildStaffRegistrationActionInboxItem,
+  getBounceGuidance,
 } from "@/src/components/features/ActionInbox";
 import { formatDateShort, formatDateTime } from "@/src/domains/shift/date";
 import { trackAppError, trackProductEvent } from "@/src/lib/webMeasurement";
@@ -267,6 +268,9 @@ export function buildActionInboxItems(
         item.status === "sendFailed"
           ? `${item.inviteeName}さんへの管理者招待を送れませんでした`
           : `${item.inviteeName}さんへの管理者招待を確認してください`,
+      ...(item.status === "sendFailed" && item.bounceReason
+        ? { guidance: getBounceGuidance(item.bounceReason, "managerInvitation") }
+        : {}),
       metadata: [
         { label: item.invitedEmail, icon: "mail" },
         { label: formatDateTime(new Date(item.occurredAt)), icon: "clock" },

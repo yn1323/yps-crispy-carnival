@@ -16,6 +16,7 @@ import {
   formatPlanPriceLine,
   getRequiredReductions,
   planLabel,
+  planLimitLabels,
   resolveBillingPlanAction,
 } from "./BillingSettings/script";
 import type {
@@ -46,8 +47,7 @@ type Props = {
 };
 
 function formatPlanLimitsDescription(plan: keyof typeof ORGANIZATION_PLAN_LIMITS, suffix: string): string {
-  const limits = ORGANIZATION_PLAN_LIMITS[plan];
-  return `利用人数${limits.maxPeople}名・店舗${limits.maxShops}件・管理者${limits.maxActiveManagers}名まで${suffix}`;
+  return `${planLimitLabels(plan).join("・")}まで${suffix}`;
 }
 
 const STATE_PRESENTATION: Record<
@@ -725,8 +725,8 @@ function PaymentInformation({
           <Stack gap={0} divideY="1px" divideColor="blackAlpha.100">
             <BillingInformationRow
               icon={LuCreditCard}
-              label="支払い方法・請求書・領収書"
-              actionLabel="支払い方法・請求書・領収書を見る"
+              label="支払い方法を変更する・領収書や請求書を確認する"
+              actionLabel="支払い方法を変更する・領収書や請求書を確認する"
               onAction={onUpdatePaymentMethod}
               disabled={!billing.canUpdatePaymentMethod}
               disabledReason={billing.paymentMethodDisabledReason}
@@ -735,9 +735,9 @@ function PaymentInformation({
             />
             <BillingInformationRow
               icon={LuMail}
-              label="請求先メールアドレス"
+              label="支払いのお知らせ先"
               value={billing.billingEmail}
-              actionLabel="請求先を変更"
+              actionLabel="お知らせ先を変更"
               onAction={onUpdateBillingEmail}
               disabled={!billing.canUpdateBillingEmail}
               disabledReason={billing.billingEmailDisabledReason}

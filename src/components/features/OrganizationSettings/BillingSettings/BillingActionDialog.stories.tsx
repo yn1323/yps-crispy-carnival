@@ -323,3 +323,10 @@ export const Mobile: Story = {
   globals: { viewport: { value: "mobile1", isRotated: false } },
   args: UpgradeToProPreviewAvailable.args,
 };
+
+export const MobileTrialStandardContinuation: Story = {
+  name: "トライアル終了後のStandard継続登録・モバイル",
+  tags: ["vrt-mobile1"],
+  globals: { viewport: { value: "mobile1", isRotated: false } },
+  args: RegisterTrialStandardContinuation.args,
+};

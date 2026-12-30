@@ -68,8 +68,9 @@ statusが`success`でも、その後に旧writerが旧形式を作ればreadines
 | m048 | `shops` | 旧`operatingStatus: "active"`だけをunset。`archived`または未知値は推測変換せず停止 |
 | m049 | `notificationOutbox` | 店舗削除による旧`shop_inactive`取消理由を`shop_deleted`へ置換 |
 | m050 | `staffs` | 両canonical ID欠損rowを、同一組織の一意な既存active人物へ厳格に照合してlink |
+| m051 | `shops` | 「くわしく」表示で使うポジションのない店舗へ「勤務」を足す。有効なポジションが1件もない店舗には「シフト」も作る |
 
-m023からm028、m030からm040、m049は固定seriesの末尾へ追加します。  m029、m041、m048、m050は固定seriesと包括runnerへ含めません。  m029は後述する権限移行gate、m041はLINE共通化のexportと全ページreadiness、m048は店舗ライフサイクルのdeploy前export検証、m050はstaff canonical linkのdry runと未解消conflict確認を満たしたdeploymentで、それぞれ専用runnerを明示実行します。  Productionのm041もrelease CIへ含めず、Convex Dashboardから手動実行します。
+m023からm028、m030からm040、m049、m051は固定seriesの末尾へ追加します。  m051の完了をProductionで確かめたあと、`TODO[narrow]: m051`を付けた分岐（シフト表の「シフト」だけの店舗の扱いと、設定ページの「ポジションが未設定です」などの表示）を外します。  m029、m041、m048、m050は固定seriesと包括runnerへ含めません。  m029は後述する権限移行gate、m041はLINE共通化のexportと全ページreadiness、m048は店舗ライフサイクルのdeploy前export検証、m050はstaff canonical linkのdry runと未解消conflict確認を満たしたdeploymentで、それぞれ専用runnerを明示実行します。  Productionのm041もrelease CIへ含めず、Convex Dashboardから手動実行します。
 
 過去のmigrationをresetして完了扱いを書き換える運用は行いません。
 
@@ -83,7 +84,7 @@ pnpm exec convex run --component migrations lib:getStatus \
   --deployment <fully-qualified-deployment>
 ```
 
-固定seriesに含むm023からm028、m030からm040、m049が、すべて`isDone: true`かつ`state: "success"`であることを確認します。  m029、m041、m048、m050を実行したdeploymentでは、専用runnerのstatusも別に記録します。
+固定seriesに含むm023からm028、m030からm040、m049、m051が、すべて`isDone: true`かつ`state: "success"`であることを確認します。  m029、m041、m048、m050を実行したdeploymentでは、専用runnerのstatusも別に記録します。
 
 失敗または未完了が一件でもあれば、schema、validator、fallbackをNarrowしません。  m029が未実行であること自体を固定seriesの失敗とは扱いませんが、旧`shopMembers` authorityを削除するNarrowは進めません。
 

@@ -1,0 +1,132 @@
+---
+kind: guide
+title: シフトの下書きを自動作成したい
+task: shift-building
+audience: manager
+keywords:
+  - 自動作成
+  - 自動
+  - 下書き
+  - 必要人数
+  - テンプレート
+  - スキル
+  - 見習い
+  - 担当外
+featureIds:
+  - shift-setup
+  - shift-board
+related:
+  - set-positions-and-breaks
+order: 40
+homeFeatured: false
+---
+
+必要人数を設定すると、スタッフの希望をもとにシフトの下書きを自動で作成できます。  
+スタッフが多い店舗に便利です。
+
+<HelpFigure
+  src="../images/auto-create-shift-draft/before-after.webp"
+  alt="シフト表で、自動作成の前は希望の点線の枠だけ、自動作成のあとはポジションと休憩のついた勤務が入っている画面"
+  width={1280}
+  height={675}
+/>
+
+
+## 必要人数とスキルを設定する
+
+自動作成の前に、ポジションごとに必要人数を設定します。  
+「時間指定」の場合は時間帯ごとに設定してください。
+
+店舗には、最初から「勤務」というポジションが1つあります。  
+ポジションを分けない店舗では、「勤務」の必要人数を設定してください。  
+ポジションの作り方は「[ポジションと休憩時間を設定する](/help/set-positions-and-breaks)」をご確認ください。
+
+1. ホームの店舗名の右にある歯車のボタンを押します。
+
+   <HelpFigure
+     src="../images/auto-create-shift-draft/home-shop-detail.webp"
+     alt="シフトリホームで、店舗名の右にある店舗詳細のボタンを枠で示した画面"
+     width={1280}
+     height={520}
+   />
+
+2. **必要人数設定**を押します。
+
+   <HelpFigure
+     src="../images/auto-create-shift-draft/shop-detail-setup.webp"
+     alt="店舗の詳細の「シフト作成」にある「必要人数設定」を枠で示した画面"
+     width={1280}
+     height={760}
+   />
+
+3. 曜日ごとに使うテンプレートを設定します。  
+   たとえば、月曜から木曜は2名、金曜だけ4名に設定できます。
+
+   <HelpFigure
+     src="../images/auto-create-shift-draft/templates.webp"
+     alt="必要人数設定の「必要人数」で、テンプレートの一覧とテンプレート利用日を枠で示した画面"
+     width={1280}
+     height={433}
+   />
+
+4. 各ポジションの必要人数を入力します。  
+   「時間指定」では時間帯ごとに、「パターン選択」では勤務パターンごとに入力します。  
+   PCとスマホで手順は同じです。
+
+   <HelpVideo
+     src="../videos/auto-create-shift-draft/staffing-band.mp4"
+     title="帯をドラッグして必要人数を設定する"
+     width={1920}
+     height={1080}
+   />
+
+5. 「スタッフのスキル」は任意で設定できます。  
+   設定すると、スキルに応じてシフトを自動作成します。  
+   「**担当外**」にしたポジションには、そのスタッフを自動で割り当てません。  
+   同じポジションを担当するスタッフが全員「**見習い**」になる時間帯には、警告が表示されます。  
+   「**一人前**」はそのポジションを一人で担当できるスタッフに設定します。
+
+   <HelpFigure
+     src="../images/auto-create-shift-draft/staff-skills.webp"
+     alt="必要人数設定の「スタッフのスキル」で、スタッフとポジションのマスを枠で示した画面"
+     width={650}
+     height={458}
+   />
+
+6. 必要人数とスキルを設定したら、「**保存する**」を押します。
+
+## シフトを自動作成する
+
+「シンプル」から「くわしく」に切り替えると、この募集の下書きは保存済みの分も含めて消えます。  
+スタッフが提出した希望シフトは消えません。
+
+1. シフト表を開き、「**表示設定**」で「くわしく」を選びます。
+
+   <HelpFigure
+     src="../images/auto-create-shift-draft/display-settings.webp"
+     alt="シフト表の「表示設定」のメニューで、「くわしく」を枠で示した画面"
+     width={1280}
+     height={340}
+   />
+
+2. PCでは「**自動作成**」を押します。
+
+   <HelpFigure
+     src="../images/auto-create-shift-draft/board-auto-create.webp"
+     alt="シフト表の右上にある「自動作成」を枠で示した画面"
+     width={1280}
+     height={300}
+   />
+
+   スマホでは「**保存・確定**」から「**シフトを自動作成**」を選びます。
+
+   <HelpFigure
+     src="../images/auto-create-shift-draft/sp-auto-create-menu.webp"
+     alt="スマートフォンのシフト表で、右上の保存と確定のメニューと「シフトを自動作成」を枠で示した画面"
+     width={300}
+     height={400}
+   />
+
+   新しい下書きを作成すると、今の下書きは残りません。
+
+3. 設定を確認して「**作成する**」を押します。

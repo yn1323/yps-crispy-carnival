@@ -3,6 +3,7 @@ import type { BillingProductPlan, OrganizationBillingView } from "../types";
 import {
   billingUnavailableMessage,
   formatBillingBoundaryDate,
+  formatRenewalInterval,
   getRequiredReductions,
   resolveBillingPlanAction,
 } from "./script";
@@ -26,6 +27,16 @@ const baseBilling: OrganizationBillingView = {
 };
 
 describe("OrganizationSettings BillingSettings", () => {
+  it.each([
+    ["month", 1, "毎月"],
+    ["month", 3, "3か月ごとに"],
+    ["week", 2, "2週間ごとに"],
+    ["day", 1, "1日ごとに"],
+    ["year", 1, "1年ごとに"],
+  ] as const)("料金の請求周期（%s × %i）に合わせて自動更新の周期を示す", (interval, intervalCount, expected) => {
+    expect(formatRenewalInterval({ interval, intervalCount })).toBe(expected);
+  });
+
   it.each([
     [{ state: "free", currentPlan: "free" }, "standard", "startPaidPlan"],
     [{ state: "free", currentPlan: "free" }, "pro", "startPaidPlan"],

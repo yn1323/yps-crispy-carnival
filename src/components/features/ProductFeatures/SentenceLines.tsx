@@ -1,10 +1,10 @@
 import { Box } from "@chakra-ui/react";
 import { splitJapaneseSentences } from "@/src/lib/japaneseSentences";
 
-/** 1文ずつ改行して表示する。スマホで単語の途中から次の行へ送られるのを防ぐ。 */
+/** 句点を残し、文ごとに改行して表示する。 */
 export function SentenceLines({ text }: { text: string }) {
   return splitJapaneseSentences(text).map((sentence) => (
-    <Box key={sentence} as="span" display="block">
+    <Box key={sentence} as="span" display="block" wordBreak="auto-phrase">
       {sentence}
     </Box>
   ));

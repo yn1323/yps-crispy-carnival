@@ -189,6 +189,9 @@ export const DemoShiftBoardPage = ({ baseDate, headerStart, heading, height = "1
           onConfirm={handleOpenConfirm}
           onShiftsChange={setShifts}
           onViewModeChange={setViewMode}
+          // 案内はデモのスタッフの順で並んだ行を、上から順に指す。
+          // 並べ方を省くと「勤務時間順」になって行の順が変わるため、「固定」を渡す。
+          staffSortMode="fixed"
         />
       </Box>
 
@@ -201,11 +204,7 @@ export const DemoShiftBoardPage = ({ baseDate, headerStart, heading, height = "1
           submitLabel="確認する"
           onClose={confirmModal.close}
         >
-          <ConfirmShiftContent
-            staffCount={mockStaffs.length}
-            periodLabel={periodLabel}
-            notificationDescription="デモでの操作は保存されず、スタッフへの通知も送られません。"
-          />
+          <ConfirmShiftContent description="デモでの操作は保存されず、スタッフへの通知も送られません。" />
         </Dialog>
 
         <ClientOnly>

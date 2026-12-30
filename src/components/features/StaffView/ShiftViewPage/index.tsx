@@ -3,9 +3,9 @@ import { useMemo } from "react";
 import type { Id } from "@/convex/_generated/dataModel";
 import type { ShiftSubmissionPattern } from "@/convex/shop/schemas";
 import { ShiftForm } from "@/src/components/features/Shift/ShiftForm";
-import { DEFAULT_POSITION } from "@/src/domains/shift/constants";
+import { DEFAULT_POSITION, DEFAULT_STAFF_SORT_MODE, UNASSIGNED_POSITION_ID } from "@/src/domains/shift/constants";
 import { getDateRange } from "@/src/domains/shift/date";
-import type { ShiftData, StaffType, TimeRange } from "@/src/domains/shift/types";
+import type { ShiftData, StaffSortMode, StaffType, TimeRange } from "@/src/domains/shift/types";
 
 const POSITIONS = [DEFAULT_POSITION];
 
@@ -16,6 +16,7 @@ type Assignment = {
   endTime: string;
   positionId: Id<"positions">;
   optionId?: string | null;
+  breaks?: Array<{ startTime: string; endTime: string }>;
 };
 
 type Props = {
@@ -24,10 +25,18 @@ type Props = {
   periodEnd: string;
   shopClosedDates: string[];
   submissionPattern: ShiftSubmissionPattern;
+  /** スタッフのページで決めた並び順で受け取る。 */
   staffs: { _id: Id<"staffs">; name: string }[];
   positions: { _id: Id<"positions">; name: string; color: string; isDefault: boolean }[];
   assignments: Assignment[];
   timeRange: TimeRange;
+  /**
+   * ポジションと休憩を見せるか。サーバーが、「くわしく」で作ったシフトで、ポジションが2つ以上あるか休憩がある場合だけtrueにする。
+   * falseでは従来の表示のままにする。
+   */
+  showsShiftDetails: boolean;
+  /** 店舗が選んだスタッフの並び替え。管理者の画面と同じ並びで出す。スタッフは変えられない。 */
+  staffSortMode?: StaffSortMode;
 };
 
 function getShiftTypeOptionIdForAssignment(assignment: Assignment, pattern: ShiftSubmissionPattern) {
@@ -46,6 +55,9 @@ function buildShiftData(
   submissionPattern: ShiftSubmissionPattern,
 ): ShiftData[] {
   const fallbackPosition = positions.find((position) => position.isDefault);
+  // 一覧にないポジションの勤務は、「シンプル」で入れた「シフト」の勤務である。名前を付けたポジションが既定の店舗では、その既定として示す。
+  // それ以外で、ポジションを分けた店舗では、ポジションを決めていない勤務として、名前を出さずに示す。
+  const marksUnassigned = !fallbackPosition && positions.length > 0;
   const positionById = new Map(
     positions.map((position) => [position._id, { name: position.name, color: position.color }]),
   );
@@ -65,17 +77,32 @@ function buildShiftData(
       );
       const positionSegments = assignment.map((item, index) => {
         const shiftTypeOptionId = getShiftTypeOptionIdForAssignment(item, submissionPattern);
+        const knownPosition = positionById.get(item.positionId);
+        if (!knownPosition && marksUnassigned) {
+          return {
+            id: `seg-${staff.id}-${date}-${index}`,
+            positionId: UNASSIGNED_POSITION_ID,
+            positionName: "",
+            color: DEFAULT_POSITION.color,
+            start: item.startTime,
+            end: item.endTime,
+            ...(shiftTypeOptionId ? { shiftTypeOptionId } : {}),
+          };
+        }
         return {
           id: `seg-${staff.id}-${date}-${index}`,
           positionId: item.positionId,
-          positionName: positionById.get(item.positionId)?.name ?? fallbackPosition?.name ?? DEFAULT_POSITION.name,
-          color: positionById.get(item.positionId)?.color ?? fallbackPosition?.color ?? DEFAULT_POSITION.color,
+          positionName: knownPosition?.name ?? fallbackPosition?.name ?? DEFAULT_POSITION.name,
+          color: knownPosition?.color ?? fallbackPosition?.color ?? DEFAULT_POSITION.color,
           start: item.startTime,
           end: item.endTime,
           ...(shiftTypeOptionId ? { shiftTypeOptionId } : {}),
         };
       });
       const requestedTimes = assignment.map((item) => ({ start: item.startTime, end: item.endTime }));
+      const breaks = assignment.flatMap((item) =>
+        (item.breaks ?? []).map((range) => ({ start: range.startTime, end: range.endTime })),
+      );
       const requestedShiftTypeOptionIds =
         submissionPattern.kind === "shiftType"
           ? positionSegments
@@ -93,6 +120,7 @@ function buildShiftData(
         requestedTimes: mirrorsAssignmentAsRequest ? requestedTimes : undefined,
         requestedShiftTypeOptionIds,
         positions: positionSegments,
+        ...(breaks.length > 0 ? { breaks } : {}),
       });
     }
   }
@@ -109,11 +137,14 @@ export function ShiftViewPage({
   positions,
   assignments,
   timeRange,
+  showsShiftDetails,
+  staffSortMode = DEFAULT_STAFF_SORT_MODE,
 }: Props) {
   const dates = useMemo(() => getDateRange(periodStart, periodEnd), [periodStart, periodEnd]);
 
   const staffTypes: StaffType[] = useMemo(
-    () => staffs.map((s) => ({ id: s._id, name: s.name, isSubmitted: true })),
+    // 受け取った順を、並びの第2キー（スタッフのページで決めた並び順）にする。
+    () => staffs.map((s, index) => ({ id: s._id, name: s.name, isSubmitted: true, displayOrder: index })),
     [staffs],
   );
 
@@ -156,6 +187,8 @@ export function ShiftViewPage({
           displayMode="confirmed"
           defaultToToday
           isReadOnly
+          initialDetailMode={showsShiftDetails}
+          staffSortMode={staffSortMode}
         />
       </Box>
     </Flex>

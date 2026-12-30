@@ -1,7 +1,8 @@
-import { Flex, Icon, Text } from "@chakra-ui/react";
+import { Flex, type FlexProps, Icon, Text } from "@chakra-ui/react";
 import { LuCheck } from "react-icons/lu";
 
-export function TrialReassurance() {
+/** justifyは、折り返した各行を寄せる位置。中央寄せの見出しの下では center を渡す。 */
+export function TrialReassurance({ justify = "flex-start" }: { justify?: FlexProps["justify"] }) {
   const conditions = [
     // 各項目は折り返さないため、幅360pxのスマートフォンにも一行で収まる長さにする。
     "カード登録不要の2か月無料トライアル",
@@ -13,6 +14,7 @@ export function TrialReassurance() {
     <Flex
       as="ul"
       align="center"
+      justify={justify}
       columnGap={5}
       rowGap={2}
       flexWrap="wrap"

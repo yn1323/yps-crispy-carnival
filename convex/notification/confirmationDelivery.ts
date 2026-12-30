@@ -65,3 +65,51 @@ export async function getPreviousConfirmationDelivery(
   }
   return { state: "undelivered", summary: primary?.status === "failed" ? "failed" : "unknown" };
 }
+
+export type PreviousConfirmationDeliveryState = PreviousConfirmationDelivery["state"];
+
+/**
+ * 前回の確定通知の配送の状態を、渡したスタッフのうち前回の通知の対象だった人について読む。
+ * 再通知の対象を決める`confirmRecruitment`と、通知の前の確認に出す`getShiftConfirmationUndelivered`が同じ判定を使う。
+ * 前回の通知がない場合と、前回の通知がこの募集と店舗の確定通知でない場合は、空のMapを返す。
+ */
+export async function listPreviousConfirmationDeliveryStates(
+  ctx: { db: DatabaseReader },
+  args: {
+    operationKey?: string;
+    recruitmentId: Id<"recruitments">;
+    shopId: Id<"shops">;
+    staffIds: readonly Id<"staffs">[];
+  },
+): Promise<Map<Id<"staffs">, PreviousConfirmationDeliveryState>> {
+  const states = new Map<Id<"staffs">, PreviousConfirmationDeliveryState>();
+  const operationKey = args.operationKey;
+  if (!operationKey) return states;
+  const operation = await ctx.db
+    .query("notificationFanoutOperations")
+    .withIndex("by_operationKey", (q) => q.eq("operationKey", operationKey))
+    .unique();
+  if (
+    operation?.kind !== "confirmation" ||
+    operation.recruitmentId !== args.recruitmentId ||
+    operation.shopId !== args.shopId ||
+    operation.supersedesActiveOperations === false
+  ) {
+    return states;
+  }
+
+  const operationStaffIds = new Set(operation.targetStaffIds);
+  const entries = await Promise.all(
+    args.staffIds.flatMap((staffId) =>
+      operationStaffIds.has(staffId)
+        ? [getPreviousConfirmationDelivery(ctx, operation, staffId).then(({ state }) => [staffId, state] as const)]
+        : [],
+    ),
+  );
+  for (const [staffId, state] of entries) states.set(staffId, state);
+  return states;
+}
+
+/** 再通知で、シフトが変わっていなくてももう一度送る状態か。送る処理が終わっていない通知も含める。 */
+export const isUndeliveredConfirmationState = (state: PreviousConfirmationDeliveryState) =>
+  state === "undelivered" || state === "queued";

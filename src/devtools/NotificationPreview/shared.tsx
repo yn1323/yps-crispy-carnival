@@ -59,17 +59,17 @@ export const legalDocuments = {
     audience: "staff",
     kind: "terms",
     title: "スタッフ向け利用規約",
-    documentVersion: "staff-terms-doc-2026-08-26",
+    documentVersion: "staff-terms-doc-2027-01-03",
     path: "/terms/staff",
-    requiredConsentVersion: "staff-terms-consent-2026-05-09",
+    requiredConsentVersion: "staff-terms-consent-2027-01-03",
   },
   privacy: {
     audience: "staff",
     kind: "privacy",
     title: "スタッフ向けプライバシーポリシー",
-    documentVersion: "staff-privacy-doc-2026-10-04",
+    documentVersion: "staff-privacy-doc-2027-01-03",
     path: "/privacy/staff",
-    requiredConsentVersion: "staff-privacy-consent-2026-08-26",
+    requiredConsentVersion: "staff-privacy-consent-2027-01-03",
   },
 } as const;
 

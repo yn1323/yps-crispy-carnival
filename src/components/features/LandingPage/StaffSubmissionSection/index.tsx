@@ -1,4 +1,4 @@
-import { Box, Container, Flex, Icon, Image, Link, SimpleGrid, Text, VStack } from "@chakra-ui/react";
+import { Box, Container, Flex, Icon, Image, Link, SimpleGrid, Text } from "@chakra-ui/react";
 import type { IconType } from "react-icons";
 import { LuArrowRight, LuCalendarDays, LuClock3, LuUsers } from "react-icons/lu";
 import submitDateSelectionImage from "@/src/assets/screens/submit-date-selection.webp";
@@ -49,7 +49,7 @@ const submissionMethods: Array<{
   {
     icon: LuUsers,
     title: "パターン選択",
-    body: "早番・遅番などから選びます",
+    body: "決まった時間帯から選びます",
     imageSrc: submitPatternSelectionImage,
     imageAlt: "パターン選択で希望シフトを提出する画面",
     stores: [{ label: "介護・施設", imageSrc: careImage }],
@@ -66,12 +66,7 @@ export const StaffSubmissionSection = () => (
     scrollMarginTop={LANDING_HEADER_SCROLL_MARGIN_TOP}
   >
     <Container maxW="7xl">
-      <VStack gap={3} textAlign="center">
-        <SectionHeading phrases={["希望シフトの出し方は", "お店に合わせて選べます"]} textAlign="center" />
-        <Text color="gray.700" fontSize={{ base: "sm", md: "md" }} fontWeight="semibold" lineHeight="1.8">
-          スタッフはアプリもログインも不要です
-        </Text>
-      </VStack>
+      <SectionHeading phrases={["希望シフトの提出方法も", "お店に合わせて選べます"]} textAlign="center" />
 
       <SimpleGrid columns={{ base: 1, md: 3 }} gap={5} mt={{ base: 8, md: 10 }}>
         {submissionMethods.map((method) => (
