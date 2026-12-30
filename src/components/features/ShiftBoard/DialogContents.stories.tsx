@@ -24,7 +24,7 @@ type Story = StoryObj<typeof meta>;
 
 export const ConfirmShift: Story = {
   args: {
-    description: "スタッフに1/20(月)〜1/26(日)のシフトがメール・LINEで届きます",
+    description: "1/20(月)〜1/26(日)のシフトを、スタッフにメールまたはLINEでお知らせします。",
     unsubmittedNames: ["山田太郎", "佐藤花子"],
   },
 };
@@ -57,7 +57,9 @@ export const ResendChanges: Story = {
 
 /** シフトは変わっていないが、前回の通知が届いていない人だけがいる。一覧の代わりに理由を書く。 */
 export const ResendUndeliveredOnly: Story = {
-  args: { description: "前回の通知が届いていないスタッフに、同じシフトがもう一度届きます" },
+  args: {
+    description: "前回の送信が完了していないスタッフや、前回の記録を確認できないスタッフに、確定シフトを再送します。",
+  },
 };
 
 export const RemindUnsubmittedSingle: Story = {

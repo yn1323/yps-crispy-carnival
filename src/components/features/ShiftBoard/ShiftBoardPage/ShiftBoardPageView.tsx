@@ -229,11 +229,9 @@ export const ShiftBoardPageView = ({
         preventClose={detailModeSwitchDialog.isSwitching}
       >
         <Text fontSize="sm" lineHeight="tall">
-          下書き、現在の状態が消えてしまいます。
+          表示を切り替えると、この募集の下書きは保存済みの分も含めてすべて消えます。
           <br />
-          よろしいですか？
-          <br />
-          （スタッフが提出した希望は残ります）
+          スタッフが提出した希望シフトは残ります。
         </Text>
       </Dialog>
 

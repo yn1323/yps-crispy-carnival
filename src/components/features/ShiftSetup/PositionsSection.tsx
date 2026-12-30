@@ -65,7 +65,7 @@ export function PositionsSection({ positions, savedPositions, canWrite, isSaving
       headingId="shift-setup-positions-heading"
       title="ポジション"
       step={1}
-      description="スタッフの担当領域を設定します。例）ホール、キッチンなど"
+      description="ホールやキッチンなど、スタッフが担当するポジションを設定します。"
       isBusy={isSaving}
       action={
         // ポジションがまだない店舗では、同じ場所に、最初の操作として目立つ「追加する」を出す。開くDialogは同じ。
@@ -118,7 +118,7 @@ export function PositionsSection({ positions, savedPositions, canWrite, isSaving
         <Alert.Root status="info" borderRadius="lg" alignItems="flex-start">
           <Alert.Indicator mt="2px" />
           <Alert.Description fontSize="sm">
-            <Text>削除したポジションは、新しい勤務に選べなくなります。</Text>
+            <Text>新しい勤務を登録するときは、削除したポジションを選べません。</Text>
             <Text>シフト表に入っている勤務は、そのまま残ります。</Text>
           </Alert.Description>
         </Alert.Root>
@@ -374,7 +374,7 @@ function PositionsForm({ positions, savedPositions, onSubmit }: FormProps) {
 
         {isRenamed && (
           <Text fontSize="sm" color="fg.muted" lineHeight="tall">
-            名称変更は確定済みシフトに適用されません。
+            ポジション名を変更しても、確定シフトには確定時の名前が表示されます。
           </Text>
         )}
       </Stack>
@@ -387,7 +387,7 @@ const SORT_INSTRUCTIONS = {
     "並べ替えるにはスペースキーを押します。上下の矢印キーで移動し、もう一度スペースキーを押して確定します。エスケープキーで取り消します。",
 };
 
-const SORT_DISABLED_REASON = "2件以上あると並べ替えできます";
+const SORT_DISABLED_REASON = "ポジションが2つ以上あると、並べ替えられます。";
 const REMOVE_DISABLED_REASON = "ポジションは1つ以上必要です";
 
 type SortablePositionItemProps = {

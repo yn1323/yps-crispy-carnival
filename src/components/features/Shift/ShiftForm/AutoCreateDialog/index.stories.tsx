@@ -173,23 +173,23 @@ export const WithBreakOption: Story = {
   args: { showsBreakOption: true },
 };
 
-/** 「休憩時間も自動作成する」を外して作ると、休憩を作らない指定を渡す。外したことは端末に覚え、閉じたあとも戻さない。 */
+/** 「休憩時間も自動で設定する」を外して作ると、休憩を作らない指定を渡す。外したことは端末に覚え、閉じたあとも戻さない。 */
 export const CreateWithoutBreaksInteractive: Story = {
   args: { showsBreakOption: true },
   parameters: { screenshot: { skip: true } },
   play: async ({ args, canvasElement }) => {
     const body = within(canvasElement.ownerDocument.body);
-    const checkbox = await body.findByRole("checkbox", { name: "休憩時間も自動作成する" });
+    const checkbox = await body.findByRole("checkbox", { name: "休憩時間も自動で設定する" });
     await expect(checkbox).toBeChecked();
 
-    await userEvent.click(body.getByText("休憩時間も自動作成する"));
+    await userEvent.click(body.getByText("休憩時間も自動で設定する"));
     await expect(checkbox).not.toBeChecked();
     await userEvent.click(body.getByRole("button", { name: "作成する" }));
 
     await expect(args.onCreate).toHaveBeenCalledTimes(1);
     await expect(args.onCreate).toHaveBeenCalledWith("rule", { includesBreaks: false });
     // このStoryは開いたままなので、閉じる操作のあとの状態を見られる。
-    await expect(body.getByRole("checkbox", { name: "休憩時間も自動作成する" })).not.toBeChecked();
+    await expect(body.getByRole("checkbox", { name: "休憩時間も自動で設定する" })).not.toBeChecked();
     await expect(window.localStorage.getItem(AUTO_CREATE_BREAK_OPTION_STORAGE_KEY)).toBe("false");
   },
 };
@@ -203,7 +203,7 @@ export const RemembersBreakOption: Story = {
   },
   play: async ({ canvasElement }) => {
     const body = within(canvasElement.ownerDocument.body);
-    await expect(await body.findByRole("checkbox", { name: "休憩時間も自動作成する" })).not.toBeChecked();
+    await expect(await body.findByRole("checkbox", { name: "休憩時間も自動で設定する" })).not.toBeChecked();
   },
 };
 

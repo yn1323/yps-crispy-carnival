@@ -1,6 +1,7 @@
 import { Box, Grid, Heading, Image, Link, List, Separator, Table, Text } from "@chakra-ui/react";
 import { Children, type ComponentProps, isValidElement, type ReactNode } from "react";
 import { HEADER_HEIGHT } from "@/src/components/templates/Header";
+import { splitJapaneseSentences } from "@/src/lib/japaneseSentences";
 import { type MdxComponents, toHeadingId } from "@/src/lib/mdx";
 
 type ResolveImageSrc = (src: string) => string;
@@ -196,8 +197,9 @@ export function ArticleImageFigure({
           textStyle="sm"
           lineHeight="1.7"
           textAlign="center"
+          whiteSpace="pre-line"
         >
-          {image.caption}
+          {splitJapaneseSentences(image.caption).join("\n")}
         </Text>
       )}
     </Box>

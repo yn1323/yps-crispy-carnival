@@ -44,12 +44,10 @@ export function BillingEmailDialog({ isOpen, billingEmail, isRunning, onClose, o
       >
         <Stack gap={4}>
           <Text fontSize="sm" color="fg.muted" lineHeight="tall">
-            お知らせ通知の送付先です。
-            <br />
-            支払い後の領収書等が届きます。
+            請求書や領収書など、支払いに関するメールの送信先です。
           </Text>
           <Field.Root required>
-            <Field.Label>新しいお知らせ先メールアドレス</Field.Label>
+            <Field.Label>新しいメールアドレス</Field.Label>
             <Input
               type="email"
               value={email}

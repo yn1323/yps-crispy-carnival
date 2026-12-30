@@ -92,7 +92,7 @@ export function ActionsMenu({
                   <Stack gap={1} minW={0}>
                     <Menu.ItemText fontWeight="semibold">シフトを自動作成</Menu.ItemText>
                     <Text id={`${descriptionId}-auto-create`} fontSize="xs" color="fg.muted" whiteSpace="normal">
-                      ルールかAIを選んで、期間の勤務を作ります
+                      希望シフトと必要人数をもとに、募集期間全体の下書きを作ります
                     </Text>
                   </Stack>
                 </Menu.Item>

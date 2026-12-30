@@ -16,8 +16,10 @@ import type {
 } from "./types";
 
 /** セクションの見出しの下に出す説明。ほかのセクションと同じく、何を設定するかを先に伝える。 */
-const SECTION_DESCRIPTION = "スタッフのスキルを設定します。スキルを押すことで切り替えられます。";
-const SINGLE_POSITION_SECTION_DESCRIPTION = "スタッフの熟練度を設定します。スキルが足りない時間帯に警告を出します。";
+const SECTION_DESCRIPTION =
+  "スタッフごとに、各ポジションのスキルを設定します。\n表のマスを押すたびにスキルが切り替わります。";
+const SINGLE_POSITION_SECTION_DESCRIPTION =
+  "スタッフごとにスキルを設定します。\n担当者が全員「見習い」の時間帯には警告が出ます。";
 const STICKY_TRANSITION = {
   transition: "top 0.3s cubic-bezier(0.4, 0, 0.2, 1)",
   "@media (prefers-reduced-motion: reduce)": { transition: "none" },
@@ -50,9 +52,9 @@ const TABLE_COLUMN_FONT_SWITCH = {
 
 /** スキルの役割に出す、3つのスキルの意味。 */
 const LEVEL_DESCRIPTIONS: Record<StaffPositionLevel, string> = {
-  newcomer: "ポジションが見習いのみの場合警告を表示します",
-  standard: "特になし。管理者の目印として利用",
-  unavailable: "自動作成時に割当たらなくなります",
+  newcomer: "そのポジションの担当者が全員「見習い」の時間帯に警告を表示します。",
+  standard: "そのポジションを一人で担当できるスタッフの目印です。",
+  unavailable: "自動作成ではこのスタッフをそのポジションに割り当てません。",
 };
 
 type Intents = Pick<ShiftSetupIntents, "onChangeStaffPositionLevel">;

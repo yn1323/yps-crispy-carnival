@@ -60,7 +60,7 @@ export function ShiftSetupView({
       )}
 
       <Text fontSize="sm" color="fg.muted" lineHeight="tall">
-        詳細にシフトを作成するための設定です。 シフトの「くわしく」表示で利用します。
+        シフト表の「くわしく」表示で使うポジション、必要人数、スタッフのスキルを設定します。
       </Text>
 
       <HelpGuideCards />

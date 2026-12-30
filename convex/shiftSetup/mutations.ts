@@ -324,7 +324,7 @@ export const applyDayTemplateToDates = managerMutation({
       const template = await ctx.db.get(templateId);
       if (!template || template.shopId !== ctx.shop._id) throw new ConvexError("Not found");
       if (template.requirements.kind !== recruitment.submissionPattern.kind) {
-        throw new ConvexError("この募集の集め方に合わないテンプレートは当てられません");
+        throw new ConvexError("このシフト募集の提出方法に合うテンプレートを選んでください。");
       }
     }
 

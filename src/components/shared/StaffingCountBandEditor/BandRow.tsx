@@ -50,11 +50,11 @@ type BandRowProps = {
   onTrackPointerDown: (event: ReactPointerEvent<HTMLDivElement>) => void;
   /** 区間（または空いた時間）を押したとき */
   onOpenSpan: (span: StaffingCountSpan) => void;
-  /** 「時間を選んで入れる」を押したとき */
+  /** 「時間帯を選んで人数を入力」を押したとき */
   onOpenPick: () => void;
 };
 
-const PICK_LABEL = "時間を選んで入れる";
+const PICK_LABEL = "時間帯を選んで人数を入力";
 // 区間どうしのすき間。人数が変わる境目を、色だけに頼らずに見分けられるようにする。
 const SPAN_GAP_PX = 2;
 // 区間の地と、行の上下のすき間。

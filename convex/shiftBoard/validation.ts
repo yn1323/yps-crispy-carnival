@@ -52,7 +52,7 @@ const ISSUE_MESSAGES: Record<AssignmentIssueCode, string> = {
   OVERLAP: "同じスタッフの同じ日で、シフトの時間帯が重なっています。",
   BREAK_LIMIT: `休憩は1つの勤務に${SHIFT_ASSIGNMENT_BREAK_LIMIT}件まで入れられます`,
   BREAK_INVALID_TIME: "休憩の終了時間は開始時間より後にしてください",
-  BREAK_OUT_OF_SHIFT: "休憩は勤務の開始より後、終了より前にしてください",
+  BREAK_OUT_OF_SHIFT: "休憩の開始は勤務開始より後、休憩の終了は勤務終了より前に設定してください。",
   BREAK_OVERLAP: "休憩の時間帯が重なっています",
 };
 

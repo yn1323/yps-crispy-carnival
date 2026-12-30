@@ -51,14 +51,14 @@ export function createHelpMdxComponents(
         return <>{children}</>;
       }
       return (
-        <Text as="p" color="gray.800" lineHeight="1.9">
+        <Text as="p" color="gray.800" lineHeight="1.9" wordBreak="auto-phrase">
           {children}
         </Text>
       );
     },
     ul: (props: ComponentProps<"ul">) => <List.Root as="ul" gap={2} ps={5} color="gray.800" {...props} />,
     ol: (props: ComponentProps<"ol">) => <List.Root as="ol" gap={2} ps={5} color="gray.800" {...props} />,
-    li: (props: ComponentProps<"li">) => <List.Item lineHeight="1.8" {...props} />,
+    li: (props: ComponentProps<"li">) => <List.Item lineHeight="1.8" wordBreak="auto-phrase" {...props} />,
     blockquote: ({ children }: ComponentProps<"blockquote">) => (
       <Box as="blockquote" borderLeftWidth="3px" borderColor="teal.500" bg="teal.50/60" px={4} py={3}>
         {children}

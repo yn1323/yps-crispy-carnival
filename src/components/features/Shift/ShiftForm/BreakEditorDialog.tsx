@@ -72,7 +72,7 @@ export const findBreakEditorError = (
   const coversWholeSegment = merged.some((range) =>
     segments.some((segment) => range.start <= segment.start && range.end >= segment.end),
   );
-  if (coversWholeSegment) return "休憩は勤務時間の一部にしてください";
+  if (coversWholeSegment) return "1つの勤務時間帯をすべて休憩にすることはできません。";
   // ポジションの違う勤務が隣り合う日は、境目をまたぐ休憩も入れられる。隣り合う勤務をひと続きとして確かめる。
   const work: Array<{ start: number; end: number }> = [];
   for (const segment of segments) {
@@ -87,7 +87,7 @@ export const findBreakEditorError = (
   const isInsideWork = merged.every((range) =>
     work.some((segment) => range.start > segment.start && range.end < segment.end),
   );
-  return isInsideWork ? null : "休憩は勤務の開始より後、終了より前にしてください";
+  return isInsideWork ? null : "休憩の開始は勤務開始より後、休憩の終了は勤務終了より前に設定してください。";
 };
 
 /** スマートフォンの編集シートで休憩を足したときの初期値。入れられる範囲の真ん中に、1時間（範囲が短ければその長さ）で入れる。 */

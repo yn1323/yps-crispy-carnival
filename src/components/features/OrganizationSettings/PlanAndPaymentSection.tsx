@@ -725,8 +725,8 @@ function PaymentInformation({
           <Stack gap={0} divideY="1px" divideColor="blackAlpha.100">
             <BillingInformationRow
               icon={LuCreditCard}
-              label="支払い方法の変更、領収書・請求書を確認する"
-              actionLabel="支払い方法の変更、領収書・請求書を確認する"
+              label="支払い方法を変更する・領収書や請求書を確認する"
+              actionLabel="支払い方法を変更する・領収書や請求書を確認する"
               onAction={onUpdatePaymentMethod}
               disabled={!billing.canUpdatePaymentMethod}
               disabledReason={billing.paymentMethodDisabledReason}

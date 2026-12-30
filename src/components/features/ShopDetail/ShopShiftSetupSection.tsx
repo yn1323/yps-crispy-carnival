@@ -26,7 +26,7 @@ export function ShopShiftSetupSection({ onOpen }: Props) {
           title="必要人数設定"
           secondary={
             <Text fontSize="sm" color="fg.muted" lineHeight="short">
-              ポジション、必要人数、休憩の決まり、スタッフの条件
+              ポジション、必要人数、スタッフのスキル
             </Text>
           }
           leading={

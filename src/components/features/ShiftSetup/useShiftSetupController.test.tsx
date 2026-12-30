@@ -355,7 +355,9 @@ describe("必要人数とスタッフの保存", () => {
     await act(async () => result.current.intents.onSaveChanges());
 
     expect(mocks.saveDayTemplates).not.toHaveBeenCalled();
-    expect(result.current.dayTemplates.issueMessages).toEqual({ [templateId]: "受付時間の外に人数が入っています" });
+    expect(result.current.dayTemplates.issueMessages).toEqual({
+      [templateId]: "受付時間外にも必要人数が設定されています",
+    });
 
     act(() =>
       result.current.intents.onChangeSegments(templateId, [
@@ -891,8 +893,8 @@ describe("AIサポート", () => {
       { positionId: kitchen, startTime: "21:00", endTime: "22:00", count: 1 },
     ]);
     expect(mocks.showSuccessToast).toHaveBeenCalledExactlyOnceWith({
-      title: "下書きを表に入れました",
-      description: "内容を確かめてから保存してください。",
+      title: "必要人数の下書きを作成しました",
+      description: "内容を確認してから保存してください。",
     });
 
     await act(async () => result.current.intents.onSaveChanges());
@@ -917,11 +919,8 @@ describe("AIサポート", () => {
   });
 
   it.each([
-    ["unavailable", "いまはAIの下書きを使えません。\n「テンプレートを作る」から手で作れます。"],
-    [
-      "rateLimited",
-      "短い時間に続けて作ったため、いまは下書きを作れません。\n少し時間をおいて、もう一度お試しください。",
-    ],
+    ["unavailable", "今はAIで下書きを作れません。\n必要人数は手動で入力できます。"],
+    ["rateLimited", "下書きの作成が短時間に集中しています。\nしばらく待ってから、もう一度お試しください。"],
   ] as const)("%s のときは、いまのテンプレートを変えず、次にできることをDialogに出す", async (status, message) => {
     mocks.suggestShiftSetup.mockResolvedValue({ status });
     const { result } = renderController();
@@ -943,7 +942,7 @@ describe("AIサポート", () => {
 
     expect(result.current.assistDialog).toMatchObject({
       isOpen: true,
-      message: "下書きに入れるテンプレートがありませんでした。\n「テンプレートを作る」から手で作れます。",
+      message: "テンプレートを作成できませんでした。\n必要人数は手動で入力できます。",
     });
     expect(result.current.pendingSections).toEqual([]);
     expect(result.current.dayTemplates.drafts.map((draft) => draft.id)).toEqual([templateId]);

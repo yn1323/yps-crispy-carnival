@@ -1266,7 +1266,7 @@ describe("organization person removal", () => {
           personId: ids.personId,
           requestId: "role-last-request",
         }),
-    ).rejects.toThrow("最後の有効管理者の管理者権限は外せません");
+    ).rejects.toThrow("有効な管理者が1人しかいないため、管理者権限を外せません。");
   });
 
   it("Freeでも2人目の管理者権限を外して1人へ戻せる", async () => {

@@ -116,12 +116,12 @@ export function FeaturesHub() {
                 ))}
               </Stack>
               <Text color="gray.700" fontSize="sm" lineHeight="1.8">
-                <SentenceLines text="シフトはPDF・Excel出力に対応。Excelから二次加工可能。" />
+                <SentenceLines text="シフト表はPDF・Excel・CSVで保存できます。Excelで保存した表は、あとから編集できます。" />
               </Text>
             </InfoPanel>
             <InfoPanel title="料金プランと機能">
               <Text color="gray.700" fontSize="sm" lineHeight="1.8">
-                <SentenceLines text="プランごとの機能差はありません。スタッフ、店舗、管理者数で料金が変わります。" />
+                <SentenceLines text="どのプランでも同じ機能を使えます。プランによって、料金と利用人数・店舗数・管理者数の上限が異なります。" />
               </Text>
               <Link
                 href="/#pricing"

@@ -311,7 +311,7 @@ function ChangeRow({ change }: { change: ProductFeatureChange }) {
         </Heading>
         {change.body && (
           <Text color="gray.700" fontSize={{ base: "sm", md: "md" }} lineHeight="1.9">
-            <SentenceLines text={change.body} withoutPeriod />
+            <SentenceLines text={change.body} />
           </Text>
         )}
       </VStack>

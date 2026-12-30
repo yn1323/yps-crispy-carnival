@@ -85,7 +85,7 @@ const CONFIRM_STEP = {
   target: '[data-tour="confirm-button"]',
   placement: "bottom-end",
   title: "確定する",
-  content: "スタッフにシフトが届きます。",
+  content: "スタッフに届くお知らせを見てみましょう。",
 } as const;
 
 export const HANDS_ON_TOUR_STEPS: Record<HandsOnVariant, TourStep[]> = {
@@ -97,7 +97,7 @@ export const HANDS_ON_TOUR_STEPS: Record<HandsOnVariant, TourStep[]> = {
       // 範囲を選ぶと、選んだ範囲の下にメニューが開く。メニューと重ならないよう、行の右端の下に出す。
       placement: "bottom-end",
       title: "休憩時間を設定する",
-      content: "渡辺さんの勤務の12時から13時をドラッグしましょう。",
+      content: "渡辺さんの勤務時間のうち、12時から13時までをドラッグしましょう。",
     },
     // 開いたメニューの「休憩」を照らす。メニューと重ならないよう、項目の左に出す。
     menuItemStep(HANDS_ON_BREAK_MENU_ITEM, "「休憩」を選びましょう"),
@@ -107,7 +107,7 @@ export const HANDS_ON_TOUR_STEPS: Record<HandsOnVariant, TourStep[]> = {
   // そのあとは、佐藤さんにホールを任せ、途中をキッチンに変える話に沿って進める。
   detail: [
     { ...REQUEST_STEP, content: REQUEST_CONTENT.detail },
-    storyStep("佐藤さんに17時〜22時にホールを担当してもらいます。"),
+    storyStep("17時から22時まで、佐藤さんにホールを担当してもらいます。"),
     { target: HANDS_ON_HALL_CHIP, placement: "bottom-end", content: "右上のホールを押しましょう" },
     { target: rowOf(SATO_STAFF_ID), placement: "bottom", content: "17時〜22時をドラッグしましょう" },
     storyStep("やっぱり18時〜20時はキッチンを担当してもらいましょう。"),
@@ -191,7 +191,7 @@ const spRequestStep = (variant: HandsOnVariant): HandsOnSpGuideStep => ({
 
 const SP_EDIT_STEPS: HandsOnSpGuideStep[] = [
   { target: rowOf(SATO_STAFF_ID), title: "佐藤さんのカードをタップしましょう", todo: 1 },
-  { target: HANDS_ON_SP_TIME_ROW, title: "開始と終了で、17:00〜22:00を選びましょう", todo: 1 },
+  { target: HANDS_ON_SP_TIME_ROW, title: "開始時間に17:00、終了時間に22:00を選びましょう。", todo: 1 },
   // 共通のダイアログでは、決める側のボタンを後ろの枠に置く。
   { target: `${OPEN_DIALOG} [data-dialog-action="end"] > button`, title: "「変更する」を押しましょう", todo: 1 },
 ];

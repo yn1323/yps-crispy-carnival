@@ -255,7 +255,8 @@ describe("確定後の変更", () => {
     expect(result.current.viewModel.confirmDialog).toMatchObject({
       title: "確定してスタッフに通知しますか？",
       submitLabel: "確定する",
-      description: "勤務時間を変更したスタッフにのみ通知します",
+      description:
+        "勤務日や勤務時間などが変わったスタッフに通知します。\n前回の送信が完了していない人や、前回の記録を確認できない人も対象です。",
     });
     expect(result.current.viewModel.confirmDialog.changes).toEqual(changeList);
 
@@ -307,7 +308,7 @@ describe("確定後の変更", () => {
       title: "確定してスタッフに通知しますか？",
       hasSubmit: true,
       isCheckingResendTargets: false,
-      description: "前回の通知が届いていないスタッフに、同じシフトがもう一度届きます",
+      description: "前回の送信が完了していないスタッフや、前回の記録を確認できないスタッフに、確定シフトを再送します。",
       changes: [],
     });
   });

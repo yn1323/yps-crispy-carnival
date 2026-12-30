@@ -549,7 +549,7 @@ export const addOrganizationPeopleToShop = managerMutation({
       throw new ConvexError("追加するスタッフを選んでください。");
     }
     if (args.personIds.length > STAFF_ADD_ENTRIES_MAX) {
-      throw new ConvexError(`スタッフは一度に${STAFF_ADD_ENTRIES_MAX}件まで追加できます`);
+      throw new ConvexError(`一度に追加できるスタッフは${STAFF_ADD_ENTRIES_MAX}名までです。`);
     }
     if (new Set(args.personIds).size !== args.personIds.length) {
       throw new ConvexError("同じスタッフが複数選ばれています。\n画面を更新して、もう一度お試しください。");

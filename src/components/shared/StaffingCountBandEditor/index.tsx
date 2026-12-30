@@ -77,7 +77,7 @@ type FormTarget = {
   positionId: string;
   startMinutes: number;
   endMinutes: number;
-  /** pickは「時間を選んで入れる」から開いた。閉じたあとのフォーカスを、押したボタンへ戻すために持つ。 */
+  /** pickは「時間帯を選んで人数を入力」から開いた。閉じたあとのフォーカスを、押したボタンへ戻すために持つ。 */
   opener: "span" | "pick";
   /** 開くたびに変える番号。同じポジションで開き直したときも、欄へフォーカスを移し直す。 */
   token: number;
@@ -85,7 +85,7 @@ type FormTarget = {
    * 人数の入った1つの区間を押して開いた場合に持つ、その区間の編集。
    * 時間を変えるたびに、開いたときの人数（base）の上で、元の区間（from）を新しい時間へ置き換える。
    * 開いたときの人数から作り直すので、伸ばしてから縮め直すと、重ねた隣の人数は元に戻る。
-   * なぞって選んだ範囲と、「時間を選んで入れる」から開いた範囲では持たない（人数を選ぶまで入れない）。
+   * なぞって選んだ範囲と、「時間帯を選んで人数を入力」から開いた範囲では持たない（人数を選ぶまで入れない）。
    */
   edit: { base: StaffingSegment[]; from: StaffingSegmentRange; count: number } | null;
 };
@@ -194,7 +194,7 @@ export const StaffingCountBandEditor = ({
 
   /**
    * 欄を閉じたあとのフォーカスの戻り先。
-   * 「時間を選んで入れる」から開いた場合はそのボタン、区間から開いた場合は、選んだ範囲の開始を含む区間へ戻す。
+   * 「時間帯を選んで人数を入力」から開いた場合はそのボタン、区間から開いた場合は、選んだ範囲の開始を含む区間へ戻す。
    */
   const getFormFocusTarget = useCallback((): HTMLElement | null => {
     const root = rootRef.current;
@@ -294,8 +294,12 @@ export const StaffingCountBandEditor = ({
         <Alert.Root status="warning" borderRadius="lg" alignItems="flex-start" flexWrap="wrap">
           <Alert.Indicator mt={1} />
           <Alert.Content minW={0}>
-            <Alert.Title>受付時間の外に人数が入っています</Alert.Title>
-            {!isReadOnly && <Alert.Description>受付時間に合わせると外の人数が消えます</Alert.Description>}
+            <Alert.Title>受付時間外にも必要人数が設定されています</Alert.Title>
+            {!isReadOnly && (
+              <Alert.Description>
+                「受付時間に合わせる」を押すと、受付時間外に設定した人数が削除されます。
+              </Alert.Description>
+            )}
           </Alert.Content>
           {!isReadOnly && (
             <Button

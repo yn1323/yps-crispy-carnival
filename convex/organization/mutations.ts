@@ -1476,7 +1476,7 @@ export async function removeManagerRoleForActor(
     throw expectedConvexError("plan_limit", "現在の契約状態では、管理者権限を変更できません。");
   }
   if (!(await hasOtherValidActiveManager(ctx, actor.organization._id, person._id))) {
-    throw expectedConvexError("business_rule", "最後の有効管理者の管理者権限は外せません。");
+    throw expectedConvexError("business_rule", "有効な管理者が1人しかいないため、管理者権限を外せません。");
   }
 
   const staffs = await ctx.db

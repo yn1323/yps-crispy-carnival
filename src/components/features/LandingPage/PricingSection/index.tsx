@@ -55,9 +55,9 @@ export function PricingSection({ prices }: PricingSectionProps) {
           <VStack gap={3} textAlign="center">
             <SectionHeading phrases={["料金プラン"]} textAlign="center" />
             <Text color="gray.700" fontSize={{ base: "md", md: "lg" }} fontWeight="semibold" lineHeight="1.8">
-              全プランで同じ機能が利用できます。
+              どのプランでも同じ機能を使えます。
               <br />
-              人数、店舗数の上限が異なります。
+              プランによって、利用人数・店舗数・管理者数の上限が異なります。
             </Text>
           </VStack>
 

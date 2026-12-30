@@ -59,9 +59,9 @@ function AssistForm({ disabled, message, hasTemplates, onRequest }: FormProps) {
     <chakra.form id={FORM_ID} noValidate onSubmit={handleSubmit}>
       <Stack gap={4}>
         <Text fontSize="sm" color="fg.muted" lineHeight="tall">
-          店の状況を書くと、曜日ごとの必要人数の下書きを作ります。
+          店の状況を入力すると、AIが曜日ごとの必要人数を提案します。
           <br />
-          下書きは編集中の内容に入るだけで、保存するまで設定は変わりません。
+          下書きを保存するまで、店舗の設定は変わりません。
         </Text>
 
         <Field.Root>
@@ -70,7 +70,7 @@ function AssistForm({ disabled, message, hasTemplates, onRequest }: FormProps) {
             value={situation}
             maxLength={SHIFT_SETUP_ASSIST_SITUATION_MAX_LENGTH}
             rows={5}
-            placeholder="平日は昼が混みます。金曜と土日は夜まで忙しく、キッチンに2人ほしいです。"
+            placeholder={"平日は昼が混みます。\n金曜と土日は夜まで忙しく、キッチンに2人ほしいです。"}
             bg="white"
             disabled={disabled}
             onChange={(event) => setSituation(event.target.value)}

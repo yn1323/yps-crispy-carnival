@@ -97,8 +97,8 @@ const CONFIRM_ROWS = [
 export const ConfirmMessage: Story = {
   args: { scene: "confirmMessage", confirmRows: CONFIRM_ROWS },
   play: async ({ canvasElement }) => {
-    await walkTour(["スタッフごとにシフトが届きます", "個別の勤務日・時間が届きます"]);
-    await waitFor(() => expect(screen.getByText("先ほどの全体画面のシフトも必要に応じて確認できます")).toBeVisible(), {
+    await walkTour(["スタッフごとにシフトが届きます", "自分の勤務日と勤務時間が表示されます。"]);
+    await waitFor(() => expect(screen.getByText("このボタンから全員の確定シフトを確認できます。")).toBeVisible(), {
       timeout: 3000,
     });
     await expect(screen.queryByRole("button", { name: "次へ" })).not.toBeInTheDocument();
@@ -106,14 +106,17 @@ export const ConfirmMessage: Story = {
   },
 };
 
-/** くわしく表示の確定のお知らせ。勤務の説明に、ポジションは「全員のシフトを確認」から見られることを添える。 */
+/** くわしく表示の確定のお知らせ。勤務の説明に、ポジションは「全員のシフトを確認する」から見られることを添える。 */
 export const ConfirmMessageWithPositionNote: Story = {
   args: { scene: "confirmMessage", confirmRows: CONFIRM_ROWS, showsPositionNote: true },
   play: async () => {
     await walkTour(["スタッフごとにシフトが届きます"]);
-    await waitFor(() => expect(screen.getByText("※ポジションは「全員のシフトを確認」から見れます")).toBeVisible(), {
-      timeout: 3000,
-    });
+    await waitFor(
+      () => expect(screen.getByText("ポジションは「全員のシフトを確認する」から見られます。")).toBeVisible(),
+      {
+        timeout: 3000,
+      },
+    );
   },
 };
 
