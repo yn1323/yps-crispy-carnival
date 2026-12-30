@@ -180,7 +180,7 @@ const UnsubmittedNotice = ({ names }: { names: readonly string[] }) => {
       py={2.5}
     >
       <Text as="h3" id={titleId} fontSize="sm" fontWeight={800} lineHeight="short" color="orange.800">
-        未提出者は確定すると希望シフトを提出できなくなります
+        確定すると、未提出者はシフト提出ができなくなります
       </Text>
       <Text mt={1} fontSize="sm" color="orange.900">
         {names.join("・")}
